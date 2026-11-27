@@ -151,7 +151,7 @@ func (h *GeofenceHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	pz, err := parseZoneForm(r)
 	if err != nil {
 		http.SetCookie(w, flashCookie("flash_error", err.Error()))
-		http.Redirect(w, r, routeGeofences+"/"+geofenceID+"/edit", http.StatusSeeOther)
+		redirectLocal(w, r, routeGeofences+"/"+geofenceID+"/edit")
 		return
 	}
 	err = h.crudUC.Update(r.Context(), application.UpdateZoneCommand{
@@ -161,7 +161,7 @@ func (h *GeofenceHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		http.SetCookie(w, flashCookie("flash_error", "Update failed: "+err.Error()))
-		http.Redirect(w, r, routeGeofences+"/"+geofenceID+"/edit", http.StatusSeeOther)
+		redirectLocal(w, r, routeGeofences+"/"+geofenceID+"/edit")
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Geofence updated"))

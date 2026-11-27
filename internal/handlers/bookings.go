@@ -313,7 +313,7 @@ func (h *BookingHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+bookingID, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 func (h *BookingHandlers) Complete(w http.ResponseWriter, r *http.Request) {
@@ -329,7 +329,7 @@ func (h *BookingHandlers) Complete(w http.ResponseWriter, r *http.Request) {
 		bookingActionFailed(h, w, r, err, "Could Not Complete Booking")
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+bookingID, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 func (h *BookingHandlers) Delete(w http.ResponseWriter, r *http.Request) {
@@ -365,7 +365,7 @@ func (h *BookingHandlers) Confirm(w http.ResponseWriter, r *http.Request) {
 		bookingActionFailed(h, w, r, err, "Could Not Confirm Booking")
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+bookingID, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 func (h *BookingHandlers) Cancel(w http.ResponseWriter, r *http.Request) {
@@ -381,7 +381,7 @@ func (h *BookingHandlers) Cancel(w http.ResponseWriter, r *http.Request) {
 		bookingActionFailed(h, w, r, err, "Could Not Cancel Booking")
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+bookingID, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 // ── S5: Bookings kanban board (Spec 22 §2.4, §4.2) ──────────────────────

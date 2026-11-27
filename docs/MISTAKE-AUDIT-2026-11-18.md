@@ -1403,3 +1403,24 @@ High-severity detail (evidence, impact, fix) is in the appendix table below.
 - **Impact:** ensureJobCard reads an existing open card and then inserts (line 336) with no transaction and no unique index (00123_work_orders.sql declares only indexes, no constraint on open cards). Handlers run EvaluateSchedules inline in the request goroutine (internal/handlers/maintenance.go:205-207) while the ticker's Run calls it too (worker.go:78,89), and every server replica has its own worker, so two sweeps can both see 'no open card' and insert one. The duplicate stays open after the first is completed, produces a second service record/cost on close, and the comment at worker.go:288 ('Open exactly one job card per cause') is not enforced.
 - **Fix:** Add a partial unique index (e.g. UNIQUE(tenant_id, vehicle_id, COALESCE(schedule_id,'')) WHERE status NOT IN ('done','cancelled')) and insert with ON CONFLICT DO NOTHING, and/or serialize worker sweeps with a mutex so check+insert is single-writer.
 
+
+## Review pass — 2026-11-27 (independent security + CI review of the fix batch)
+
+Two follow-up defects were found in the fix branch itself and are now closed
+(regression-tested):
+
+| ID | Defect | Fix | Regression test |
+|---|---|---|---|
+| RC-1 (critical) | Migration 00192 rebuilt `invoices` inside a normal transaction while production SQLite runs `foreign_keys=ON`; `DROP TABLE invoices` silently cascade-deleted every `payments` row (ON DELETE CASCADE) or aborted on NO-ACTION children (credit notes/geofence/freight audits) — upgrade either lost money history or crash-looped boot | `NO TRANSACTION` + `PRAGMA foreign_keys=OFF` (00126 rebuild pattern) + explicit column lists; integrity asserted by the test | `db/migrations_00192_test.go` (FK ON, live invoice+payment+credit-note rows, up/down/re-up) |
+| RC-2 (critical) | Razorpay order→invoice binding was never wired in `main()`: unbound use cases were injected over the handler's bound ones, so the public `/pay/{id}/razorpay/verify` still trusted a valid HMAC pair alone (the C-3 bypass stayed live) | single `newRazorpayUseCases` construction path with the persisted binding attached to both use cases; boot refuses unbound wiring | `cmd/server/razorpay_wiring_test.go` |
+
+Additional audit items closed in the same pass: H8 (`MarkPaid` cross-tenant
+IDOR), H2 (redirect XSS via quotes in the datastar sink), H3 (pre-00191
+accounting-sync rows stranded with `tenant_id=''` — backfilled by migration
+`00193`, remaining rows reported loudly by the consumer), plus medium items
+`/api/v2` rate-limiter inheritance, atomic OTP attempt budget, payout-webhook
+dedupe key from the signed body, duplicate webhook route, hard-coded supplier
+GSTIN fallback, Casbin `rows.Err()` check, dead `tenantFileGuard`, and a
+discarded settlement tenant-lookup error. `db/schema.sql`, `docs/ROADMAP`,
+`docs/09`, the migration index and `docs/RELEASES` were refreshed for the
+00190–00193 chain (187 migrations/engine, 182 tables).

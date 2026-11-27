@@ -79,6 +79,12 @@ func (uc *CreateRazorpayOrderUseCase) WithOrderBinding(store orderstore.Store) *
 	return uc
 }
 
+// HasOrderBinding reports whether the order->invoice binding store is wired.
+// main() asserts it at boot: an unbound verify use case fails open.
+func (uc *CreateRazorpayOrderUseCase) HasOrderBinding() bool {
+	return uc != nil && uc.orders != nil
+}
+
 // Execute validates the invoice balance and creates the order server-side.
 // The client-supplied amount is never used — the balance is authoritative.
 func (uc *CreateRazorpayOrderUseCase) Execute(ctx context.Context, cmd CreateRazorpayOrderCommand) (*CreateRazorpayOrderResult, error) {
@@ -177,6 +183,12 @@ func (uc *VerifyRazorpayPaymentUseCase) WithPaymentGateway(gw razorpay.PaymentGa
 func (uc *VerifyRazorpayPaymentUseCase) WithOrderBinding(store orderstore.Store) *VerifyRazorpayPaymentUseCase {
 	uc.orders = store
 	return uc
+}
+
+// HasOrderBinding reports whether the order->invoice binding store is wired.
+// main() asserts it at boot: an unbound verify use case fails open.
+func (uc *VerifyRazorpayPaymentUseCase) HasOrderBinding() bool {
+	return uc != nil && uc.orders != nil
 }
 
 // Execute verifies the HMAC signature AND the gateway-side binding, then

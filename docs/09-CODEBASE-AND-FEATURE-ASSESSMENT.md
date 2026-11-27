@@ -1,6 +1,6 @@
 # 09 — Codebase & Feature Assessment
 
-> Evidence-based snapshot of built state, quality, and honest gaps. Refreshed survey date: **2026-11-11**, commit `4a3b07f` (branch `feat/trip-fuel-rollup`). Supersedes the `41345ca` (2026-11-10), `544247ca` (2026-09-10), `3f015a8b` (2026-09-08) and `ea5b078` surveys; deltas called out per section. This refresh records the executed end-state migrations (ADR Phases 2–3 complete) and the first Phase 4 cleanup inventory. Delta **2026-11-17** (`1bc51d5`, PR #49 audit hardening): migration chain extended to `00189` (183 files/engine, 181 tables), `db/schema.sql` regenerated, handlers/ zero-SQL invariant held; measured counts below refreshed where the chain moved. `docs/*.md` supersede on conflict (per `docs/ROADMAP.md` header rule).
+> Evidence-based snapshot of built state, quality, and honest gaps. Refreshed survey date: **2026-11-11**, commit `4a3b07f` (branch `feat/trip-fuel-rollup`). Supersedes the `41345ca` (2026-11-10), `544247ca` (2026-09-10), `3f015a8b` (2026-09-08) and `ea5b078` surveys; deltas called out per section. This refresh records the executed end-state migrations (ADR Phases 2–3 complete) and the first Phase 4 cleanup inventory. Delta **2026-11-17** (`1bc51d5`, PR #49 audit hardening): migration chain extended to `00189` (183 files/engine, 181 tables), `db/schema.sql` regenerated, handlers/ zero-SQL invariant held. Delta **2026-11-27** (`b66f701`, audit-batch branch): chain extended to `00193` (187 files/engine, 182 tables), `db/schema.sql` regenerated for migrations `00190`–`00192`; measured counts below refreshed where the chain moved. `docs/*.md` supersede on conflict (per `docs/ROADMAP.md` header rule).
 
 ---
 
@@ -19,14 +19,14 @@
 | ADR ratchet — `internal/agent/tools.go` | **0** raw SQL, **0** `env.Services` refs, 1,027 lines (was 1,186 lines / 1 SQL site / legacy service container) | same ratchet; Phase 3 complete at `a20aabf` |
 | Legacy service container remaining live use | **231** `Services.*` call sites in `internal/handlers` across **21 fields**; container **30 fields** — Phase 4 increment 4 re-verified deletion blockers: `Experiments` (A/B admin handlers use legacy write/read API; 9 test refs), `FounderSignals` (write/ack path + audit wiring; 10 test refs), `PNL` (handlers + console money strip + nightly cron `GenerateDailySnapshot`; 13 test refs) — tests count as blockers, so nothing deleted yet | `grep` 2026-11-11 |
 | Security gate | **Partial locally** — golangci-lint 0 issues across all branch changes; `govulncheck` + `-race` are CI-only on this android/arm64 host | `golangci-lint --new-from-rev=origin` 2026-11-10 |
-| Migrations | **183 files each engine, head `00189_kharcha_read_permission.sql`**, next free `00190`, SQLite + PG mirrors | `git ls-files db/migrations*` 2026-11-17 |
-| Schema | **181 tables / 285 indexes** | regenerated `db/schema.sql` 2026-11-17 (all 183 migrations, goose v189) |
-| Internal packages | 90 top-level / 215 Go packages under `./internal/...` | `go list` 2026-11-17 |
+| Migrations | **187 files each engine, head `00193_backfill_accounting_sync_tenant.sql`**, next free `00194`, SQLite + PG mirrors | `git ls-files db/migrations*` 2026-11-27 |
+| Schema | **182 tables / 287 indexes** | regenerated `db/schema.sql` 2026-11-27 (all 187 migrations, goose v193) |
+| Internal packages | 90 top-level / 217 Go packages under `./internal/...` | `go list` 2026-11-27 |
 | TODO/FIXME/HACK markers in `internal/` + `cmd/` | **0** | `grep -rn 'TODO\|FIXME\|HACK' --include='*.go'` |
 | Packages without tests | 54 of 215 (`./internal/...`) | `go list -f` 2026-11-17 |
 | OpenAPI | 206 hand-maintained paths (`openapi.yaml`); new driver payout routes not all spec'd | `grep -cE '^  /' openapi.yaml` |
 | CI | 8 workflows; aggregate gate + backend build/test, security, mobile, PG parity, Playwright, deploy, restore drill, perf/mutation | `.github/workflows/` |
-| PG rehearsal | **v185**, PG 18.2: 179/179 table parity, down→0→up clean, `-tags pg_integration` green, PG boot smokes 200; migrations `00186`–`00189` PG ports apply via CI `pg-parity` (PG 16, `goose up`) | `docs/tech-specs/c2-pg-cutover-runbook.md`; `.github/workflows/ci.yml` |
+| PG rehearsal | **v185**, PG 18.2: 179/179 table parity, down→0→up clean, `-tags pg_integration` green, PG boot smokes 200; migrations `00186`–`00193` PG ports apply via CI `pg-parity` (PG 16, `goose up`) | `docs/tech-specs/c2-pg-cutover-runbook.md`; `.github/workflows/ci.yml` |
 
 ### Deltas since `544247ca` (2026-09-10 → 2026-11-10, refreshed 2026-11-11)
 - **Architecture end-state executed (ADR Phases 2–3 complete)**: `internal/handlers/` raw SQL `245 → 0` at `e3dd6fe` (~40 handler files migrated into owning slice application packages; the CI ratchet now asserts zero rather than a cap), `internal/agent/tools.go` raw SQL `1 → 0` and legacy `env.Services` references `0` at `a20aabf` (20 tools now schema + argument mapping + delegate; 1,186 → 1,027 lines), and the pre-existing E-way-bill cross-tenant presentation/detail/write exposure was fixed at `504ddef` (reads scoped through `trips.tenant_id`, fail-closed, cross-tenant indistinguishable from unknown). Phase 4 cleanup inventory (2026-11-11): every legacy service still has live callers, so no component is safely deletable yet.
@@ -34,16 +34,17 @@
 - **Money movement**: real **RazorpayX payout rail** (IMPS, penny-drop verification, signed webhook reconciliation, exactly-once wallet compensation), driver + admin payout UI, and a **stuck-payout sweep** (00184) that alerts when a payout sits in initiated/processing past threshold.
 - **Privacy/retention**: business-data retention worker (00183 indexes; video 90d, audit/breach 3y, consents/DSAR 5y) and **driver KYC post-tenure purge** (00185: deactivated_at/kyc_purged_at, KYC fields + documents + local blobs purged after 3y, financial ledger preserved).
 - **Reports/ops**: scheduled report delivery now real — email (SMTP pool/direct MX) and **webhook** (signed JSON + artifact, per-channel honest PENDING_DELIVERY/FAILED); backups are **AES-256 encrypted** with a decrypt-verifying monthly drill.
-- **PG readiness**: two-phase migration helper + identity resync, `sqlite2pg --check` tenant-orphan gate, full PG 18.2 rehearsal at v185; the `00186`–`00189` PG ports are covered by the CI `pg-parity` job on PG 16 (`goose up`).
+- **PG readiness**: two-phase migration helper + identity resync, `sqlite2pg --check` tenant-orphan gate, full PG 18.2 rehearsal at v185; the `00186`–`00193` PG ports are covered by the CI `pg-parity` job on PG 16 (`goose up`).
 - **Mobile honesty (P0)**: removed fabricated Paisa balance/settlements, demo login credentials, fake nav/EWB/dispatch data, fake e-POD consignee defaults; added a source ratchet test.
 - Multi-tenancy now **fail-closed by default** (`MULTI_TENANT_ENABLED=true`); legacy orphan-tenant users warn at boot with remediation SQL.
 - **Audit hardening (PR #49, `1bc51d5` + review-pass `d8a112f`, 2026-11-17)**: migrations `00186`–`00189` split kharcha read/approve RBAC (admin + org_admin keep money authorization, dispatcher loses expense approval, drivers lose tenant-wide expense read), persist one-time password-reset/verify tokens (`00187`) and add a per-account login throttle (`00188`); Razorpay verify now binds order↔invoice server-side and records the captured amount; `/uploads/*` is served through a tenant-scoped `files` ACL; single-tenant mode fails closed on foreign-tenant users. Migration chain: 183 files/engine, head `00189`, next free `00190`.
+- **Audit batch (2026-11-19, `b66f701`)**: 4/4 critical and 61/64 high defects from `docs/MISTAKE-AUDIT-2026-11-18.md` fixed with red-proven tests (SOS persist-fail acknowledgement, settlement client-money rejection, Razorpay order→invoice binding `00190`, canonical trip statuses), plus OTP/reset-token replay races, Host-derived reset links, EWB/FASTag/accounting/cold-chain tenant scoping, per-tenant invoice numbering (`00192`) and accounting-sync tenant ownership (`00191`). Migration chain: 187 files/engine, head `00193`, next free `00194`.
 
 ## 2. What is genuinely strong
 
-1. **Testing is real, not vanity.** 164 test-bearing Go packages (of 226; 0 FAIL per PR #49) with coverage floors enforced (61.2% total, 67.3% money paths); 68 mobile suites / 426 test cases in CI; ratchet tests pin typography, mock honesty, tenant isolation, locale parity, migration parity, mobile fake-data.
+1. **Testing is real, not vanity.** 167 test-bearing Go packages (of 229; 0 FAIL on the audit-batch branch) with coverage floors enforced (61.2% total, 67.3% money paths); 67 mobile test files in CI; ratchet tests pin typography, mock honesty, tenant isolation, locale parity, migration parity, mobile fake-data.
 2. **Hygiene discipline.** 0 TODO/FIXME/HACK markers in 148.7k LOC; tenant lint at 0 warnings; security lint ratcheted to changed code.
-3. **Migration governance.** 183-file append-only dual-engine history with ownership index and reserved-slot discipline (head `00189`, next free `00190`); v185 fully rehearsed on real PG 18.2 (up/down/re-up, 179/179 parity) with `00186`–`00189` PG ports covered by the PG-16 `pg-parity` job.
+3. **Migration governance.** 187-file append-only dual-engine history with ownership index and reserved-slot discipline (head `00193`, next free `00194`); v185 fully rehearsed on real PG 18.2 (up/down/re-up, 179/179 parity) with `00186`–`00193` PG ports covered by the PG-16 `pg-parity` job.
 4. **Docs do not lie.** Roadmap/RELEASES/retention schedule self-report mock providers, pending creds, single-node limits; this survey supersedes stale claims (mock OCR ₹3000, thin OpenAPI, 99.98% status, 134 migrations).
 5. **DDD islands done right.** `internal/booking/` and the new settlement payout seam (`internal/settlement/payout`, `monitor`) follow `docs/CONTRIBUTING.md` boundaries; domain does not import `net/http`/`database/sql`.
 6. **Money safety is designed, not hoped.** Payout debit + instruction are one unit, provider failure/reversal compensates exactly once, webhook signature mandatory, stuck payouts escalate, KYC purge is idempotent, backups encrypted.
@@ -89,8 +90,8 @@
 | Dimension | Score | Basis |
 |---|---|---|
 | Security & tenancy | 9/10 | fail-closed multi-tenant default, tenant isolation triggers/tests, webhook HMACs, encrypted bank data/backups; full `security-check.sh` is CI-only here |
-| Migrations & data governance | 9/10 | 183-file append-only dual-engine chain, head 00189 (next free 00190), ownership index, PG 18.2 v185 rehearsal (parity + down/up) + PG-16 pg-parity for 00186–00189 |
-| Testing | 9/10 | 164 test-bearing Go packages (of 226; 0 FAIL per PR #49) + coverage floors (61.2% / money 67.3%), 68 mobile suites/426 test cases, ratchets; 54 no-test internal packages (of 215) and thin mobile branch margin remain |
+| Migrations & data governance | 9/10 | 187-file append-only dual-engine chain, head 00193 (next free 00194), ownership index, PG 18.2 v185 rehearsal (parity + down/up) + PG-16 pg-parity for 00186–00193 |
+| Testing | 9/10 | 167 test-bearing Go packages (of 229; 0 FAIL on the audit-batch branch) + coverage floors (61.2% / money 67.3%), 67 mobile test files, ratchets; 55 no-test internal packages (of 217) and thin mobile branch margin remain |
 | Architecture consistency | **8/10** (was 6) | end-state ADR executed: handlers/ raw SQL 245→0 with `assert.Zero` ratchet (`e3dd6fe`), agent/tools.go 0 SQL + 0 `env.Services` refs at 1,027 lines (`a20aabf`), EWB cross-tenant exposure fixed (`504ddef`), ~40 handler files migrated to slices; residual: 241 live `Services.*` handler call sites + large capped god-files (Phase 4) |
 | Feature depth / prod readiness | 7/10 (was 6) | payout rail, retention (incl KYC), report delivery, encrypted backups, measured trust surface shipped; live provider creds, PG cutover, hardware, off-host restore proof still missing |
 | Documentation honesty | 9/10 | roadmap/RELEASES/retention schedule self-report; this refresh replaces stale claims |
@@ -112,7 +113,7 @@
 
 ## 7. Sources
 
-- `/data/data/com.termux/files/home/dsh-verify/final-suite.log` — `go test -shuffle ./internal/... ./test/...`, 2026-11-10 (148 ok / 0 FAIL at `41345ca`); counts refreshed 2026-11-17 at `1bc51d5`: `go list ./...` = 226 packages (164 carry tests), `git ls-files db/migrations*` = 183/183, regenerated `db/schema.sql` = 181 tables / 285 indexes
+- `/data/data/com.termux/files/home/dsh-verify/final-suite.log` — `go test -shuffle ./internal/... ./test/...`, 2026-11-10 (148 ok / 0 FAIL at `41345ca`); counts refreshed 2026-11-27 at `b66f701` (audit-batch branch): `go list ./...` = 229 packages (167 carry tests), `git ls-files db/migrations*` = 187/187, regenerated `db/schema.sql` = 182 tables / 287 indexes
 - `/data/data/com.termux/files/home/dsh-verify/mobile-coverage.log` — `jest --coverage`, 2026-11-10
 - `go tool cover -func=coverage.out`; `scripts/check-coverage.sh` floors; `golangci-lint --new-from-rev=origin`
 - `docs/tech-specs/c2-pg-cutover-runbook.md` (PG 18.2 v185 rehearsal); `docs/RELEASES.md`; `docs/ROADMAP.md`; `docs/PLAN-fleetx-parity-2026-10-28.md`

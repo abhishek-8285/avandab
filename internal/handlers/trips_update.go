@@ -84,5 +84,5 @@ func (h *TripHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID.String(), http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID.String())
 }

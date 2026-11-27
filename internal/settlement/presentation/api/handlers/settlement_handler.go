@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -238,15 +240,17 @@ func (h *SettlementHandler) RazorpayPayoutWebhook(w http.ResponseWriter, r *http
 	}
 
 	if eventID == "" {
-		// In production, header is mandatory. Fallback only permitted in local test environments with explicit event payload.
-		var raw map[string]interface{}
-		_ = json.Unmarshal(body, &raw)
-		if ev, ok := raw["event"].(string); ok && ev != "" {
-			eventID = "rzp_ev_" + ev
-		} else {
-			httpx.JSON(w, http.StatusBadRequest, map[string]string{"error": "X-Razorpay-Event-Id header is required"})
+		// The X-Razorpay-Event-Id header is NOT covered by the HMAC, so a
+		// stripped/mutated header must not change the idempotency key (or
+		// collapse unrelated events onto one key). Derive a deterministic id
+		// from the SIGNED body instead: the same delivery replays to the same
+		// key, a different delivery cannot collide.
+		if len(body) == 0 {
+			httpx.JSON(w, http.StatusBadRequest, map[string]string{"error": "empty webhook body"})
 			return
 		}
+		sum := sha256.Sum256(body)
+		eventID = "body:" + hex.EncodeToString(sum[:])
 	}
 
 	if err := h.svc.ProcessProviderWebhook(r.Context(), tenantID, eventID, signature, body); err != nil {

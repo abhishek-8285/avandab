@@ -371,16 +371,19 @@ func (uc *ConsolidateInvoicesUseCase) resolveDueDate(ctx context.Context, cmd Co
 	return invoiceDate.AddDate(0, 0, termsDays)
 }
 
-// consolidationGSTRates derives the intra/inter-state split exactly like the
-// legacy handler: supplier state defaults to 27 / the bootstrap GSTIN, the
-// customer state comes from its GSTIN prefix else its state code, and the
-// company GST toggle/rate govern whether tax applies at all.
+// consolidationGSTRates derives the intra/inter-state split: the supplier
+// state comes from the tenant's configured company state (with the GST number
+// prefix taking precedence when present); the customer state comes from its
+// GSTIN prefix else its state code; the company GST toggle/rate govern whether
+// tax applies at all. No supplier GSTIN is fabricated: if the tenant has not
+// configured one, only the state code is available for the split (audit M5 —
+// a hard-coded GSTIN stamped another entity's statutory identity).
 func consolidationGSTRates(cust *customer.Customer, settings ConsolidationSettings) (cgstRate, sgstRate, igstRate float64) {
 	supplierState := "27"
-	supplierGSTIN := "27AABCU9603R1ZX"
 	if settings.StateCode != "" {
 		supplierState = settings.StateCode
 	}
+	supplierGSTIN := ""
 	if settings.GSTNumber != nil && *settings.GSTNumber != "" {
 		supplierGSTIN = *settings.GSTNumber
 	}

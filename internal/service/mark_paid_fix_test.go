@@ -99,3 +99,31 @@ func TestMarkPaid_IdempotentAndAdvanceError(t *testing.T) {
 		assert.Error(t, err, "advance status update failure must be returned, not swallowed")
 	})
 }
+
+// TestMarkPaid_CrossTenantNotFound guards audit 2026-11-18 H8: MarkPaid was
+// the one settlement mutation the batch had not tenant-scoped, so an approver
+// in another org holding a settlement UUID could mark it paid.
+func TestMarkPaid_CrossTenantNotFound(t *testing.T) {
+	dbConn, svcs, _ := setupComplianceTestDB(t)
+	ownerCtx := shared.ContextWithTenantID(context.Background(), shared.TenantID("tenant-1"))
+	settlementID := seedMarkPaidSettlement(t, ownerCtx, dbConn, svcs, "trip-mp-xt")
+
+	foreignCtx := shared.ContextWithTenantID(context.Background(), shared.TenantID("tenant-b"))
+	_, err := svcs.Settlements.MarkPaid(foreignCtx, settlementID, "pay-attacker", time.Now())
+	require.ErrorIs(t, err, service.ErrSettlementNotFound,
+		"another tenant must not be able to mark the settlement paid")
+
+	var status string
+	require.NoError(t, dbConn.QueryRow(`SELECT status FROM driver_settlements WHERE id = ?`, settlementID).Scan(&status))
+	assert.NotEqual(t, "paid", status, "status must not change for a foreign tenant")
+
+	// Missing tenant also fails closed.
+	_, err = svcs.Settlements.MarkPaid(context.Background(), settlementID, "pay-x", time.Now())
+	require.Error(t, err, "no tenant in context must fail closed")
+
+	// Positive control: the owning tenant can still mark it paid.
+	_, err = svcs.Settlements.MarkPaid(ownerCtx, settlementID, "pay-owner", time.Now())
+	require.NoError(t, err)
+	require.NoError(t, dbConn.QueryRow(`SELECT status FROM driver_settlements WHERE id = ?`, settlementID).Scan(&status))
+	assert.Equal(t, "paid", status)
+}

@@ -66,7 +66,7 @@ func (failingRand) Read([]byte) (int, error) { return 0, errors.New("forced rand
 // OTP rand.Int path sees the injected failure.
 type fixedIDGen struct{}
 
-func (fixedIDGen) GenerateUUID() string                 { return "fixed-uuid" }
+func (fixedIDGen) GenerateUUID() string                   { return "fixed-uuid" }
 func (fixedIDGen) GenerateDisplayID(prefix string) string { return prefix + "-fixed" }
 
 // #19: rand.Int error used to be discarded, then otpN.Int64() nil-deref panicked.

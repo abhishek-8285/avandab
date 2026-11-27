@@ -16,7 +16,7 @@ import (
 type failingBus struct{ err error }
 
 func (b failingBus) Publish(_ context.Context, _ events.Event) error { return b.err }
-func (b failingBus) Subscribe(_ string, _ events.Handler) func()      { return func() {} }
+func (b failingBus) Subscribe(_ string, _ events.Handler) func()     { return func() {} }
 
 func TestSafePublishLogsFailure(t *testing.T) {
 	var buf bytes.Buffer

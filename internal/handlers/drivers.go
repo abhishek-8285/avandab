@@ -261,7 +261,7 @@ func (h *DriverHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/drivers/"+driverID, http.StatusSeeOther)
+	redirectLocal(w, r, "/drivers/"+driverID)
 }
 
 func (h *DriverHandlers) Delete(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +316,7 @@ func (h *DriverHandlers) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		h.renderFragment(w, r, "driver_view.html", nil)
 		return
 	}
-	http.Redirect(w, r, "/drivers/"+driverID, http.StatusSeeOther)
+	redirectLocal(w, r, "/drivers/"+driverID)
 }
 
 func strPtr(s string) *string {

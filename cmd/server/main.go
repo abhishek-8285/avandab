@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -90,7 +89,6 @@ import (
 
 	paymentApp "transport-app/internal/payment/application"
 	paymentHandlers "transport-app/internal/payment/presentation/api/handlers"
-	"transport-app/internal/payment/razorpay"
 
 	tripApp "transport-app/internal/trip/application"
 	tripHandlers "transport-app/internal/trip/presentation/api/handlers"
@@ -255,48 +253,6 @@ func serveLLMs(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	_, _ = w.Write([]byte(seoLLMs))
-}
-
-// tenantFileGuard gates the /uploads/* file server on the requested file's
-// tenant. Only files with a tenant row are gated; untracked static assets
-// (customer logos saved straight to disk) keep the old behavior.
-// shortcut: untracked paths stay readable by any authenticated user; upgrade
-// when those assets are recorded in the files table too.
-func tenantFileGuard(db *sql.DB, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rel := strings.TrimPrefix(r.URL.Path, "/")
-		// Decode before deciding: %70od must be treated as pod.
-		if decoded, decErr := url.PathUnescape(rel); decErr == nil {
-			rel = decoded
-		}
-		// POD assets are signature-only. A doubled slash or encoded segment
-		// can fall through the dedicated /uploads/pod/* child into this
-		// catch-all, so refuse the directory here as well.
-		if rel == "pod" || strings.HasPrefix(strings.ToLower(rel), "pod/") {
-			w.Header().Set("Cache-Control", "no-store")
-			http.NotFound(w, r)
-			return
-		}
-		// Traversal guard: only clean relative paths reach the file server.
-		if rel == "" || rel == "." || filepath.IsAbs(rel) ||
-			strings.Contains(rel, "..") || strings.Contains(rel, "\\") ||
-			filepath.ToSlash(filepath.Clean(rel)) != rel {
-			w.Header().Set("Cache-Control", "no-store")
-			http.NotFound(w, r)
-			return
-		}
-		if db != nil {
-			var owner string
-			err := db.QueryRowContext(r.Context(),
-				`SELECT tenant_id FROM files WHERE path = $1 LIMIT 1`, rel).Scan(&owner)
-			if err == nil && owner != string(shared.TenantIDFromContext(r.Context())) {
-				w.Header().Set("Cache-Control", "no-store")
-				http.NotFound(w, r)
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 func main() {
@@ -847,10 +803,15 @@ func run() error {
 		authSvc,
 	)
 	razorpayWebhookUC := paymentApp.NewRazorpayWebhookUseCase(recordPayment, sqlUoW, cfg.RazorpayWebhook, realClock)
-	razorpayClient := razorpay.NewRazorpayClient(cfg.RazorpayKeyID, cfg.RazorpayKeySecret)
-	razorpayOrderUC := paymentApp.NewCreateRazorpayOrderUseCase(sqlUoW, razorpayClient, cfg.RazorpayKeyID)
-	razorpayVerifyUC := paymentApp.NewVerifyRazorpayPaymentUseCase(sqlUoW, recordPayment, razorpayClient, cfg.RazorpayKeySecret, realClock).
-		WithPaymentGateway(razorpayClient)
+	// Binding store is wired in one place (razorpay_wiring.go). An unbound
+	// verify use case trusts the HMAC tuple alone, so refuse to boot: the
+	// public /pay verify routes are unauthenticated invite for exactly that
+	// bypass (audit C-3).
+	razorpayOrderUC, razorpayVerifyUC := newRazorpayUseCases(database, sqlUoW, recordPayment, cfg, realClock)
+	if !razorpayOrderUC.HasOrderBinding() || !razorpayVerifyUC.HasOrderBinding() {
+		logger.Error("Razorpay order->invoice binding is not wired; refusing to start (unauthenticated verify would fail open)")
+		os.Exit(1)
+	}
 	paymentAPIHandler := paymentHandlers.NewAPIPaymentHandler(recordPayment, getPayment, listPayments, reversePayment, listPaymentsByInvoice, razorpayWebhookUC, razorpayOrderUC, razorpayVerifyUC, authSvc)
 	if app.Payments != nil {
 		app.Payments.SetRazorpayUseCases(razorpayOrderUC, razorpayVerifyUC)
@@ -1175,11 +1136,6 @@ func run() error {
 	// Linkage: admin records provider_subscription_id via /tenants/{id}/plan.
 	subscriptionWebhook := entitlementAPI.NewWebhookHandler(subscriptionSvc, cfg.RazorpayWebhook)
 	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/billing/webhooks/razorpay", subscriptionWebhook.ServeHTTP)
-	// Payout provider webhook: Razorpay cannot send a session/Bearer token, so
-	// it must be public. The use case verifies the HMAC and resolves the payout
-	// globally; no tenant is trusted from the caller.
-	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/webhooks/payouts/razorpay", settlementAPIHandler.RazorpayPayoutWebhook)
-
 	// Public: device GPS ingestion (own hardware + mobile app) — authenticated via
 	// X-Device-Token header (HMAC-SHA256), not session/Bearer token.
 	if cfg.Telemetry.Enabled {
@@ -1448,7 +1404,13 @@ func run() error {
 	// Deprecated v2 alias routes (rewrite to v1) plus /api/v2/health.
 	// Aliased routes require the same API auth as v1; the public health check
 	// is mounted separately so probes stay unauthenticated.
-	apiversion.MountV2(r, middleware.RequireAPIAuth(authStore, apiSecret, tenantResolver), http.HandlerFunc(healthChecker.HealthHandler), bookingAPIHandler, tripAPIHandler, invoiceAPIHandler, paymentAPIHandler)
+	apiversion.MountV2WithStacks(r,
+		middleware.RequireAPIAuth(authStore, apiSecret, tenantResolver),
+		// v1 applies this per-tenant noisy-neighbor cap; the alias must
+		// inherit it or tenants bypass it by calling /api/v2 (audit M1).
+		[]func(http.Handler) http.Handler{middleware.RateLimitTenantDistributed(appCache, 0)},
+		http.HandlerFunc(healthChecker.HealthHandler),
+		bookingAPIHandler, tripAPIHandler, invoiceAPIHandler, paymentAPIHandler)
 
 	// ── AI Agent: multi-agent orchestrator + RL learning + approvals ────
 	if cfg.Agent.Enabled {

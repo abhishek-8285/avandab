@@ -52,9 +52,9 @@ func TestBackupDeploymentCopiesEveryOverwritableFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for rel, want := range map[string]string{
-		"server":                    "new-binary",
-		"current_version.txt":       "v2",
-		"start.sh":                  "start",
+		"server":                          "new-binary",
+		"current_version.txt":             "v2",
+		"start.sh":                        "start",
 		filepath.Join("assets", "app.js"): "js",
 	} {
 		got, err := os.ReadFile(filepath.Join(backup, rel))

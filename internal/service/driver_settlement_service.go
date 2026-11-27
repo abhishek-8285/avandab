@@ -125,7 +125,9 @@ func (s *DriverSettlementService) GenerateSettlement(ctx context.Context, tripID
 	}
 	tenantID := string(shared.TenantIDFromContext(ctx))
 	if tenantID == "" {
-		_ = db.QueryRowContext(ctx, `SELECT tenant_id FROM trips WHERE id = $1`, tripID).Scan(&tenantID)
+		if err := db.QueryRowContext(ctx, `SELECT tenant_id FROM trips WHERE id = $1`, tripID).Scan(&tenantID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("lookup trip tenant: %w", err)
+		}
 	}
 	if tenantID == "" {
 		return nil, fmt.Errorf("settlement tenant is required")
@@ -809,10 +811,17 @@ func (s *DriverSettlementService) MarkPaid(ctx context.Context, settlementID, pa
 	}
 	db := getter.DB()
 
+	// Tenant fail-closed: MarkPaid mutates money state, so a settlement id
+	// from another org must resolve as "not found" (audit 2026-11-18 H8).
+	tenantID := string(shared.TenantIDFromContext(ctx))
+	if tenantID == "" {
+		return nil, fmt.Errorf("settlement tenant is required")
+	}
+
 	var currentStatus string
 	var tripID, driverID string
 	var netPayout float64
-	err := db.QueryRowContext(ctx, `SELECT status, trip_id, driver_id, net_payout FROM driver_settlements WHERE id = $1`, settlementID).
+	err := db.QueryRowContext(ctx, `SELECT status, trip_id, driver_id, net_payout FROM driver_settlements WHERE id = $1 AND tenant_id = $2`, settlementID, tenantID).
 		Scan(&currentStatus, &tripID, &driverID, &netPayout)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -831,8 +840,8 @@ func (s *DriverSettlementService) MarkPaid(ctx context.Context, settlementID, pa
 	res, err := db.ExecContext(ctx, `
 		UPDATE driver_settlements
 		SET status = 'paid', payment_ref = $1, paid_at = $2, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $3 AND status <> 'paid'
-	`, paymentRef, paidAtStr, settlementID)
+		WHERE id = $3 AND tenant_id = $4 AND status <> 'paid'
+	`, paymentRef, paidAtStr, settlementID, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -850,8 +859,8 @@ func (s *DriverSettlementService) MarkPaid(ctx context.Context, settlementID, pa
 	// callers need to know the advances are out of sync.
 	if _, err := db.ExecContext(ctx, `
 		UPDATE driver_advance_requests SET status = 'paid'
-		WHERE settlement_id = $1 AND status = 'approved'
-	`, settlementID); err != nil {
+		WHERE settlement_id = $1 AND tenant_id = $2 AND status = 'approved'
+	`, settlementID, tenantID); err != nil {
 		return nil, fmt.Errorf("mark attached advances paid: %w", err)
 	}
 

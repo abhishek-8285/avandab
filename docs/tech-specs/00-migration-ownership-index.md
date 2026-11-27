@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00192_invoice_number_per_tenant.sql`; next free slot is `00193`.
+`00193_backfill_accounting_sync_tenant.sql`; next free slot is `00194`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
@@ -188,6 +188,7 @@ which always allocate head-ward from the maximum above.
 | 00190 | razorpay_order_binding — order→invoice binding table (`razorpay_orders`) for webhook idempotency and tenant-scoped order lookup | Payment integrity |
 | 00191 | accounting_sync_tenant — add `tenant_id` to `accounting_sync_log` | Multi-tenancy |
 | 00192 | invoice_number_per_tenant — make invoice numbers unique per tenant instead of globally | Multi-tenancy |
+| 00193 | backfill_accounting_sync_tenant — data backfill of the pre-00191 accounting sync queue (tenant from referenced invoice/payment/settlement); unresolvable rows stay `''` and are reported by the sync consumer | Audit H3 follow-up |
 | 00193+ | future specs | reserved |
 
 ## Implementation rule

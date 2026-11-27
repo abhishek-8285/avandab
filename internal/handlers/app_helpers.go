@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 )
@@ -37,3 +38,16 @@ func abbrString(s string, max int) string {
 // in-memory spill threshold, so without MaxBytesReader an oversized upload
 // still exhausts temp disk (gosec G120).
 const maxMultipartBodyBytes = 12 << 20
+
+// writeDatastarRedirect answers a Datastar fragment request with a JS redirect.
+// A raw Write bypasses html/template escaping, so the target is JSON-encoded:
+// a quote or "</script>" in it must not break out of the script (audit H2).
+func writeDatastarRedirect(w http.ResponseWriter, targetURL string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	encoded, err := json.Marshal(targetURL)
+	if err != nil {
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	_, _ = w.Write([]byte("<script>window.location.href=" + string(encoded) + "</script>"))
+}

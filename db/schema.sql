@@ -48,7 +48,7 @@ CREATE TABLE accounting_sync_log (
     last_error       TEXT,
     created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+, tenant_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE alert_rules (
     id              TEXT PRIMARY KEY,
     source          TEXT NOT NULL REFERENCES alert_sources(name),
@@ -1383,9 +1383,9 @@ CREATE TABLE invoice_sequences (
     prefix         TEXT NOT NULL DEFAULT 'INV',
     PRIMARY KEY (financial_year, tenant_id)
 );
-CREATE TABLE invoices (
+CREATE TABLE "invoices" (
     id             TEXT PRIMARY KEY,
-    invoice_number TEXT NOT NULL UNIQUE,
+    invoice_number TEXT NOT NULL,
     booking_id     TEXT NOT NULL,
     customer_id    TEXT NOT NULL,
     trip_id        TEXT,
@@ -1395,7 +1395,21 @@ CREATE TABLE invoices (
     total          REAL NOT NULL,
     payment_status TEXT NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'paid', 'partially_paid')),
     created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')), tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, paid_amount REAL NOT NULL DEFAULT 0.0, status TEXT NOT NULL DEFAULT 'outstanding', due_date DATETIME, cgst REAL NOT NULL DEFAULT 0, sgst REAL NOT NULL DEFAULT 0, igst REAL NOT NULL DEFAULT 0, irn TEXT, irn_ack_no TEXT, irn_ack_date TEXT, signed_qr TEXT, ewb_number TEXT, irn_cancelled_at TIMESTAMP,
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    tenant_id      TEXT DEFAULT '1' NOT NULL,
+    version        INTEGER NOT NULL DEFAULT 1,
+    paid_amount    REAL NOT NULL DEFAULT 0.0,
+    status         TEXT NOT NULL DEFAULT 'outstanding',
+    due_date       DATETIME,
+    cgst           REAL NOT NULL DEFAULT 0,
+    sgst           REAL NOT NULL DEFAULT 0,
+    igst           REAL NOT NULL DEFAULT 0,
+    irn            TEXT,
+    irn_ack_no     TEXT,
+    irn_ack_date   TEXT,
+    signed_qr      TEXT,
+    ewb_number     TEXT,
+    irn_cancelled_at TIMESTAMP,
     FOREIGN KEY (booking_id) REFERENCES bookings(id),
     FOREIGN KEY (customer_id) REFERENCES customers(id),
     FOREIGN KEY (trip_id) REFERENCES trips(id)
@@ -1799,6 +1813,14 @@ CREATE TABLE provider_events (
     payload           TEXT NOT NULL,
     processed_at      DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+CREATE TABLE razorpay_orders (
+    order_id     TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    invoice_id   TEXT NOT NULL,
+    amount_paise INTEGER NOT NULL,
+    currency     TEXT NOT NULL DEFAULT 'INR',
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE reefer_temperature_excursions (
     id                        TEXT PRIMARY KEY,
@@ -2838,6 +2860,8 @@ CREATE INDEX idx_access_reviews_tenant_due
 CREATE INDEX idx_accmap_entity ON accounting_mapping(entity_type, entity_id);
 CREATE INDEX idx_accsync_idem ON accounting_sync_log(idempotency_key);
 CREATE INDEX idx_accsync_status ON accounting_sync_log(status);
+CREATE INDEX idx_accsync_tenant_status
+    ON accounting_sync_log (tenant_id, status, created_at);
 CREATE INDEX idx_advances_driver_status
   ON driver_advance_requests(driver_id, status);
 CREATE INDEX idx_advances_settlement
@@ -3051,6 +3075,7 @@ CREATE INDEX idx_invoices_due_date ON invoices(due_date);
 CREATE UNIQUE INDEX idx_invoices_irn ON invoices(irn) WHERE irn IS NOT NULL;
 CREATE INDEX idx_invoices_status ON invoices(status);
 CREATE INDEX idx_invoices_tenant ON invoices(tenant_id);
+CREATE UNIQUE INDEX idx_invoices_tenant_number ON invoices(tenant_id, invoice_number);
 CREATE INDEX idx_invoices_tenant_payment_status ON invoices(tenant_id, payment_status);
 CREATE UNIQUE INDEX idx_invoices_tenant_trip_unique
     ON invoices(tenant_id, trip_id)
@@ -3149,6 +3174,8 @@ CREATE UNIQUE INDEX idx_raw_dedup ON telemetry_raw_events(imei, provider_msg_id)
 CREATE INDEX idx_raw_device_time ON telemetry_raw_events(device_time DESC);
 CREATE INDEX idx_raw_imei_time ON telemetry_raw_events(imei, device_time DESC);
 CREATE INDEX idx_raw_received ON telemetry_raw_events(received_at);
+CREATE INDEX idx_razorpay_orders_invoice
+    ON razorpay_orders (tenant_id, invoice_id);
 CREATE INDEX idx_reefer_excursions_tenant_veh
     ON reefer_temperature_excursions(tenant_id, vehicle_id, status);
 CREATE INDEX idx_reefer_profiles_tenant

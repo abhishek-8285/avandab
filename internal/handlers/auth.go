@@ -397,9 +397,7 @@ func (h *AuthHandlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isDatastarRequest(r) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		encoded, _ := json.Marshal(targetURL)
-		_, _ = w.Write([]byte("<script>window.location.href=" + string(encoded) + "</script>"))
+		writeDatastarRedirect(w, targetURL)
 		return
 	}
 
@@ -571,8 +569,7 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isDatastarRequest(r) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte("<script>window.location.href='" + targetURL + "'</script>"))
+		writeDatastarRedirect(w, targetURL)
 		return
 	}
 
@@ -851,8 +848,7 @@ func (h *AuthHandlers) SaveUserOnboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isDatastarRequest(r) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte("<script>window.location.href='" + targetURL + "'</script>"))
+		writeDatastarRedirect(w, targetURL)
 		return
 	}
 

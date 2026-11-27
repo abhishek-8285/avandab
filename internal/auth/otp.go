@@ -93,6 +93,14 @@ func otpClaimKey(codeHash string) string {
 	return "auth:otp:claim:" + codeHash
 }
 
+// otpAttemptsKey is the per-code failed-attempt counter. It must be an atomic
+// counter (not the JSON record's Attempts field): a read-modify-write race
+// across replicas lets a parallel wrong-guess burst record far fewer attempts
+// than it actually made, weakening OTPMaxAttempts (audit 2026-11-18 M2).
+func otpAttemptsKey(codeHash string) string {
+	return "auth:otp:attempts:" + codeHash
+}
+
 // cacheTTL keeps the throttle window alive even for short-lived test codes.
 func (s *OTPStore) cacheTTL() time.Duration {
 	if s.ttl < OTPResendThrottle {
@@ -248,19 +256,34 @@ func (s *OTPStore) verifyCached(phone, code string) bool {
 		return false
 	}
 
-	rec.Attempts++
-	if rec.Attempts > OTPMaxAttempts {
-		_ = s.cache.Delete(ctx, key)
-		return false
-	}
-	data, err := json.Marshal(rec)
-	if err == nil {
-		err = s.cache.Set(ctx, key, data, s.cacheTTL())
-	}
-	if err != nil {
-		// Never leave a code usable after a failed attempt write.
-		_ = s.cache.Delete(ctx, key)
-		return false
+	if atomic {
+		// Atomic per-code attempt counter: a burst of parallel guesses is
+		// counted exactly, so the cap cannot be outrun by concurrency.
+		if attempts, incErr := inc.Increment(ctx, otpAttemptsKey(rec.CodeHash), s.cacheTTL()); incErr != nil {
+			// Fail closed: an uncountable attempt must not extend the budget.
+			_ = s.cache.Delete(ctx, key)
+			return false
+		} else if attempts > int64(OTPMaxAttempts) {
+			_ = s.cache.Delete(ctx, key)
+			return false
+		}
+	} else {
+		// Backends without atomic increments fall back to the local-mutex
+		// path (single process only) and the record's own counter.
+		rec.Attempts++
+		if rec.Attempts > OTPMaxAttempts {
+			_ = s.cache.Delete(ctx, key)
+			return false
+		}
+		data, err := json.Marshal(rec)
+		if err == nil {
+			err = s.cache.Set(ctx, key, data, s.cacheTTL())
+		}
+		if err != nil {
+			// Never leave a code usable after a failed attempt write.
+			_ = s.cache.Delete(ctx, key)
+			return false
+		}
 	}
 	if !CompareToken(code, rec.CodeHash) {
 		return false
@@ -278,6 +301,11 @@ func (s *OTPStore) verifyCached(phone, code string) bool {
 	// accepted, otherwise a failed delete makes the code replayable.
 	if err := s.cache.Delete(ctx, key); err != nil {
 		return false
+	}
+	if atomic {
+		// The claim marker and the attempt counter are single-use state from
+		// a redeemed code; drop the counter so it does not outlive its code.
+		_ = s.cache.Delete(ctx, otpAttemptsKey(rec.CodeHash))
 	}
 	return true
 }

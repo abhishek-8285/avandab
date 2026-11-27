@@ -136,5 +136,5 @@ func (h *VehicleHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		h.failPage(w, r, err, http.StatusBadRequest, "Vehicle Update Failed")
 		return
 	}
-	http.Redirect(w, r, "/vehicles/"+vehicleID, http.StatusSeeOther)
+	redirectLocal(w, r, "/vehicles/"+vehicleID)
 }

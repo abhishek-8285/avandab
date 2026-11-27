@@ -1,5 +1,5 @@
 -- +goose Up
--- 00180: bind a Razorpay order to the invoice it was created for.
+-- 00190: bind a Razorpay order to the invoice it was created for.
 -- /verify previously checked only order|payment HMAC, so any valid order pair
 -- could settle an arbitrary invoice. The binding row makes that impossible.
 CREATE TABLE IF NOT EXISTS razorpay_orders (

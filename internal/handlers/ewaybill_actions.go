@@ -49,7 +49,7 @@ func (h *EWayBillHandlers) GenerateForTrip(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 // GetForTrip returns the latest EWB record for a trip.
@@ -129,7 +129,7 @@ func (h *EWayBillHandlers) AttachPartB(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if record.TripID != "" {
-		http.Redirect(w, r, "/trips/"+record.TripID, http.StatusSeeOther)
+		redirectLocal(w, r, "/trips/"+record.TripID)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -173,7 +173,7 @@ func (h *EWayBillHandlers) Extend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if record.TripID != "" {
-		http.Redirect(w, r, "/trips/"+record.TripID, http.StatusSeeOther)
+		redirectLocal(w, r, "/trips/"+record.TripID)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -207,7 +207,7 @@ func (h *EWayBillHandlers) Cancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if record.TripID != "" {
-		http.Redirect(w, r, "/trips/"+record.TripID, http.StatusSeeOther)
+		redirectLocal(w, r, "/trips/"+record.TripID)
 		return
 	}
 	w.WriteHeader(http.StatusOK)

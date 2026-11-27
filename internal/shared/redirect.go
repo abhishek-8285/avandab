@@ -21,9 +21,15 @@ func SafeRedirect(raw string) string {
 		return ""
 	}
 	// Reject every raw control byte (browsers strip several of them, turning
-	// "/\x0b/evil.com" into "//evil.com") and backslashes.
+	// "/\x0b/evil.com" into "//evil.com"), backslashes, and characters that
+	// break out of a quoted JS/HTML sink ("'", '"', '<', '>'); callers must be
+	// able to embed the result in an inline script or attribute safely.
 	for i := 0; i < len(raw); i++ {
-		if raw[i] == '\\' || raw[i] < 0x20 || raw[i] == 0x7f {
+		switch raw[i] {
+		case '\\', '\'', '"', '<', '>':
+			return ""
+		}
+		if raw[i] < 0x20 || raw[i] == 0x7f {
 			return ""
 		}
 	}
@@ -41,8 +47,11 @@ func SafeRedirect(raw string) string {
 	if !strings.HasPrefix(u.Path, "/") {
 		return ""
 	}
-	// Percent-encoded control characters decode into u.Path; reject them too.
-	if strings.IndexFunc(u.Path, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+	// Percent-encoded control/quote characters decode into u.Path; reject them
+	// too so nothing previously encoded survives into the final redirect value.
+	if strings.IndexFunc(u.Path, func(r rune) bool {
+		return r < 0x20 || r == 0x7f || r == '\'' || r == '"' || r == '<' || r == '>'
+	}) >= 0 {
 		return ""
 	}
 	return u.RequestURI()

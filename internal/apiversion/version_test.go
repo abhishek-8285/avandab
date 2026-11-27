@@ -120,3 +120,43 @@ func TestVersionsHandler_Discovery(t *testing.T) {
 		t.Errorf("versions count = %d, want %d", len(doc.Versions), len(Supported))
 	}
 }
+
+// The deprecated /api/v2 alias must inherit the same post-auth middleware
+// stack as v1 (audit 2026-11-18 M1: tenant rate limiter was bypassable via the
+// alias). The dedicated health endpoint stays outside that stack.
+func TestMountV2WithStacks_AppliesExtraMiddlewareToAliasOnly(t *testing.T) {
+	var stackRuns int
+	extra := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stackRuns++
+			w.Header().Set("X-Extra-Stack", "applied")
+			next.ServeHTTP(w, r)
+		})
+	}
+	auth := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Auth", "applied")
+			next.ServeHTTP(w, r)
+		})
+	}
+
+	r := chi.NewRouter()
+	MountV2WithStacks(r, auth, []func(http.Handler) http.Handler{extra}, nil, stubRegistrar{})
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v2/ping", nil))
+	if rec.Code != http.StatusOK || stackRuns != 1 {
+		t.Fatalf("alias: code=%d extraRuns=%d, want 200 and one run", rec.Code, stackRuns)
+	}
+	if rec.Header().Get("X-Auth") != "applied" || rec.Header().Get("X-Extra-Stack") != "applied" {
+		t.Fatalf("alias missing middleware headers: auth=%q extra=%q",
+			rec.Header().Get("X-Auth"), rec.Header().Get("X-Extra-Stack"))
+	}
+
+	stackRuns = 0
+	health := httptest.NewRecorder()
+	r.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/api/v2/health", nil))
+	if stackRuns != 0 {
+		t.Fatalf("/api/v2/health ran the auth/limit stack %d times; health is unauthenticated", stackRuns)
+	}
+}

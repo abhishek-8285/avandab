@@ -250,7 +250,7 @@ func (h *TripHandlers) flashAndRedirect(w http.ResponseWriter, r *http.Request, 
 		name = "flash_success"
 	}
 	http.SetCookie(w, &http.Cookie{Name: name, Value: url.QueryEscape(msg), Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 10})
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) List(w http.ResponseWriter, r *http.Request) {
@@ -773,7 +773,7 @@ func (h *TripHandlers) Schedule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) extractAssignParams(r *http.Request, key string) (string, bool, string) {
@@ -963,7 +963,7 @@ func (h *TripHandlers) AssignDriver(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "assigned", "trip_id": tripID, "driver_id": driverID})
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) AssignVehicle(w http.ResponseWriter, r *http.Request) {
@@ -1031,7 +1031,7 @@ func (h *TripHandlers) AssignVehicle(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "assigned", "trip_id": tripID, "vehicle_id": vehicleID})
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) StartTrip(w http.ResponseWriter, r *http.Request) {
@@ -1049,7 +1049,7 @@ func (h *TripHandlers) StartTrip(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) ReachPickup(w http.ResponseWriter, r *http.Request) {
@@ -1063,7 +1063,7 @@ func (h *TripHandlers) ReachPickup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) StartTransit(w http.ResponseWriter, r *http.Request) {
@@ -1077,7 +1077,7 @@ func (h *TripHandlers) StartTransit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) Deliver(w http.ResponseWriter, r *http.Request) {
@@ -1091,7 +1091,7 @@ func (h *TripHandlers) Deliver(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) CompleteTrip(w http.ResponseWriter, r *http.Request) {
@@ -1224,7 +1224,7 @@ func (h *TripHandlers) CompleteTrip(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	http.Redirect(w, r, "/trips/"+tripIDParam, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripIDParam)
 }
 
 func (h *TripHandlers) CancelTrip(w http.ResponseWriter, r *http.Request) {
@@ -1238,7 +1238,7 @@ func (h *TripHandlers) CancelTrip(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 func (h *TripHandlers) ReachStop(w http.ResponseWriter, r *http.Request) {
@@ -1263,7 +1263,7 @@ func (h *TripHandlers) ReachStop(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "arrived", "stop_id": stopID, "trip_id": tripID})
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }
 
 // safePODExtension returns a sanitized, whitelisted extension for saved POD files.
@@ -1889,5 +1889,5 @@ func (h *TripHandlers) CompleteStop(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "completed", "stop_id": stopID, "trip_id": tripID})
 		return
 	}
-	http.Redirect(w, r, "/trips/"+tripID, http.StatusSeeOther)
+	redirectLocal(w, r, "/trips/"+tripID)
 }

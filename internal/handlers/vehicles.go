@@ -439,7 +439,7 @@ func (h *VehicleHandlers) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		h.renderFragment(w, r, "vehicle_view.html", nil)
 		return
 	}
-	http.Redirect(w, r, "/vehicles/"+vehicleID, http.StatusSeeOther)
+	redirectLocal(w, r, "/vehicles/"+vehicleID)
 }
 
 // parseRequiredDate parses a mandatory YYYY-MM-DD compliance date. Empty or
@@ -575,7 +575,7 @@ func (h *VehicleHandlers) CreatePoint(w http.ResponseWriter, r *http.Request) {
 		h.failPage(w, r, err, http.StatusBadRequest, "Vehicle Action Failed")
 		return
 	}
-	http.Redirect(w, r, "/vehicles/"+vehicleID, http.StatusSeeOther)
+	redirectLocal(w, r, "/vehicles/"+vehicleID)
 }
 
 // RecordMeasurement records an SOP IK11 measuring document against a point.
@@ -620,7 +620,7 @@ func (h *VehicleHandlers) RecordMeasurement(w http.ResponseWriter, r *http.Reque
 	if vehicleID == "" {
 		vehicleID = r.URL.Query().Get("vehicle_id")
 	}
-	http.Redirect(w, r, "/vehicles/"+vehicleID, http.StatusSeeOther)
+	redirectLocal(w, r, "/vehicles/"+vehicleID)
 }
 
 func (h *VehicleHandlers) SendCommand(w http.ResponseWriter, r *http.Request) {

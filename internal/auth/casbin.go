@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -67,6 +68,9 @@ func (a *DBAdapter) LoadPolicy(m model.Model) error {
 			_ = m.AddPolicy("p", "p", []string{roleName, resource, action})
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("load role permissions: %w", err)
+	}
 
 	// 2. Load user roles
 	gRows, err := a.db.QueryContext(context.Background(), `
@@ -86,6 +90,9 @@ func (a *DBAdapter) LoadPolicy(m model.Model) error {
 			return err
 		}
 		_ = m.AddPolicy("g", "g", []string{userID, roleName})
+	}
+	if err := gRows.Err(); err != nil {
+		return fmt.Errorf("load user roles: %w", err)
 	}
 
 	return nil

@@ -28,6 +28,10 @@ type TriggerResult struct {
 	Dispatched        int `json:"dispatched"`
 	Failed            int `json:"failed"`
 	SkippedDuplicates int `json:"skipped_duplicates"`
+	// Unattributed counts queued rows with no tenant ownership. 00193
+	// backfills what it can; whatever remains can never be exported per-tenant
+	// and is surfaced loudly here instead of disappearing silently (audit H3).
+	Unattributed int `json:"unattributed"`
 }
 
 // ReconcileResult represents the reconciliation summary.
@@ -221,6 +225,23 @@ func (c *Consumer) TriggerSync(ctx context.Context, tenantID string, sinceMinute
 	if tenantID == "" {
 		return res, fmt.Errorf("accounting sync: tenant is required")
 	}
+
+	// Loud failure for stranded pre-00191 rows (audit H3): they were queued
+	// before per-tenant ownership existed and 00193 could not resolve their
+	// entity. Never let them vanish from every sync without an operational
+	// signal.
+	var unattributed int
+	if err := c.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM accounting_sync_log
+		WHERE tenant_id = '' AND status IN ('pending', 'failed')`).Scan(&unattributed); err != nil {
+		return res, fmt.Errorf("count unattributed accounting rows: %w", err)
+	}
+	if unattributed > 0 {
+		res.Unattributed = unattributed
+		slog.Default().Error("[accounting:consumer] accounting sync rows have no tenant ownership; they cannot be exported until repaired",
+			"unattributed", unattributed)
+	}
+
 	timeClause := ""
 	var args []any
 	args = append(args, tenantID)

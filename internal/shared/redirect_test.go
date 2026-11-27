@@ -29,6 +29,14 @@ func TestSafeRedirect_RejectsControlAndSeparatorPayloads(t *testing.T) {
 		{"encoded vertical tab", "/%0b/evil.com", ""},
 		{"absolute url", "https://evil.com/x", ""},
 		{"relative without slash", "trips/123", ""},
+
+		// Audit H2: a quote survives url.Parse/RequestURI untouched, so an
+		// inline-script sink concatenating the raw redirect could break out.
+		{"single quote payload", "/x';alert(document.domain)//", ""},
+		{"double quote payload", "/x\"onmouseover=alert(1)//", ""},
+		{"angle bracket payload", "/x<script>alert(1)</script>", ""},
+		{"encoded single quote", "/x%27;alert(1)//", ""},
+		{"encoded double quote", "/x%22;alert(1)//", ""},
 	}
 
 	for _, tc := range cases {
