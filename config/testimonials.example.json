@@ -1,0 +1,20 @@
+[
+  {
+    "quote": "Dispatch used to take three hours every morning. Now it is done before chai.",
+    "name": "Sample Operator",
+    "role": "Fleet owner",
+    "company": "22 trucks, Delhi NCR"
+  },
+  {
+    "quote": "Detention and fuel leaks were invisible until we saw them per trip.",
+    "name": "Sample Manager",
+    "role": "Ops head",
+    "company": "3PL, Pune"
+  },
+  {
+    "quote": "Drivers stopped calling for POD status. The customer portal answers them.",
+    "name": "Sample Director",
+    "role": "Director",
+    "company": "45 trucks, Bengaluru"
+  }
+]

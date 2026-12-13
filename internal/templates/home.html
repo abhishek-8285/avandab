@@ -143,20 +143,29 @@
         }
 
         /* Full feature matrix */
-        .feat-intro{margin-bottom:2rem;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;border-bottom:2px solid color-mix(in srgb,var(--color-primary) 10%,transparent);padding-bottom:1rem}
-        .feat-count{display:inline-flex;align-items:center;gap:.5rem;background:color-mix(in srgb,var(--color-primary) 10%,transparent);color:var(--color-primary);font-weight:800;font-size:.8rem;border-radius:9999px;padding:.45rem 1rem}
+        .feat-intro{margin-bottom:1.5rem;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;padding-bottom:.5rem}
+        .feat-count{display:inline-block;color:var(--color-secondary);font-weight:800;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;padding:0}
         .feat-intro .mini-title{border-bottom:none;margin:0;padding-bottom:0}
         .feat-groups{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:1.25rem}
         @media(min-width:768px){.feat-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(min-width:1280px){.feat-groups{grid-template-columns:repeat(3,minmax(0,1fr))}}
-        .feat-group{background:var(--color-background);border:1px solid var(--color-border-subtle);border-radius:1rem;padding:1.5rem;transition:border-color .2s ease-in-out,box-shadow .2s ease-in-out,transform .2s ease-in-out}
-        .feat-group:hover{border-color:rgba(0,104,95,.4);box-shadow:0 10px 28px -8px rgba(0,64,55,.14);transform:translateY(-3px)}
-        .fg-head{display:flex;align-items:center;gap:.65rem;margin-bottom:1.05rem}
-        .fg-icon{width:38px;height:38px;border-radius:.65rem;background:color-mix(in srgb,var(--color-primary) 10%,transparent);color:var(--color-primary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+        .feat-group{background:transparent;border:0;border-top:1px solid var(--color-border-subtle);border-radius:0;padding:1.15rem 0 1.35rem}
+        .fg-head{display:flex;align-items:center;gap:.65rem;margin-bottom:.75rem}
+        .fg-icon{width:24px;height:24px;border-radius:0;background:transparent;color:var(--color-on-surface);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+        .fg-icon svg{width:22px;height:22px}
         .fg-head h3{font-family:'Outfit',sans-serif;font-weight:800;font-size:1rem;color:var(--color-on-surface);line-height:1.3}
-        .fg-chips{display:flex;flex-wrap:wrap;gap:.45rem}
-        .fg-chips span{font-size:.72rem;font-weight:700;color:var(--color-secondary);background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:9999px;padding:.32rem .72rem;transition:color .15s,border-color .15s;cursor:default}
-        .fg-chips span:hover{color:var(--color-primary);border-color:rgba(0,104,95,.4)}
+        /* Plain metadata line instead of pill chips. */
+        .fg-chips{display:block;font-size:.8rem;line-height:1.7;color:var(--color-secondary)}
+        .fg-chips span{font-size:inherit;font-weight:500;color:inherit;background:none;border:0;border-radius:0;padding:0}
+        .fg-chips span+span::before{content:" · ";color:var(--color-text-muted)}
+        /* FAQ: native details/summary, no JS. */
+        .faq{border-top:1px solid var(--color-border-subtle)}
+        .faq-item{border-bottom:1px solid var(--color-border-subtle)}
+        .faq-item summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;cursor:pointer;list-style:none;padding:1.05rem 0;font-weight:600;font-size:.95rem;line-height:1.4;color:var(--color-on-surface)}
+        .faq-item summary::-webkit-details-marker{display:none}
+        .faq-item summary svg{flex-shrink:0;width:18px;height:18px;color:var(--color-secondary);transition:transform .2s ease}
+        .faq-item[open] summary svg{transform:rotate(180deg)}
+        .faq-item p{margin:0;padding:0 2rem 1.1rem 0;font-size:.9rem;line-height:1.65;color:var(--color-secondary)}
         .fg-desc{font-size:.82rem;line-height:1.55;color:var(--color-secondary);margin:-0.35rem 0 .9rem}
         .feat-groups.personas{grid-template-columns:repeat(1,minmax(0,1fr))}
         @media(min-width:640px){.feat-groups.personas{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -343,8 +352,9 @@
         .step-chip b{width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--color-primary) 12%,transparent);display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
         .story-card h2{font-family:'Outfit','Satoshi','Plus Jakarta Sans',sans-serif;font-weight:800;font-size:1.45rem;line-height:1.25;color:var(--color-on-surface);margin-bottom:.7rem}
         .story-card p{font-size:.92rem;line-height:1.6;color:var(--color-secondary);margin:0}
-        .pain-tags{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1.1rem}
-        .pain-tags span{font-size:.68rem;font-weight:700;color:var(--color-secondary);border:1px solid var(--color-border-subtle);border-radius:999px;padding:.25rem .65rem;background:color-mix(in srgb,var(--color-surface-container-lowest) 70%,transparent)}
+        .pain-tags{display:block;margin-top:.9rem;font-size:.76rem;line-height:1.7;color:var(--color-secondary)}
+        .pain-tags span{font-size:inherit;font-weight:500;color:inherit;border:0;border-radius:0;padding:0;background:none}
+        .pain-tags span+span::before{content:" · ";color:var(--color-text-muted)}
         .chapter-solved .story-card{border-color:color-mix(in srgb,var(--color-primary) 50%,transparent);box-shadow:0 30px 80px color-mix(in srgb,var(--color-primary) 22%,transparent)}
         .solved-points{list-style:none;margin:1.1rem 0 0;padding:0;display:grid;gap:.5rem}
         .solved-points li{display:flex;gap:.55rem;align-items:flex-start;font-size:.85rem;color:var(--color-on-surface);font-weight:600}
@@ -1018,11 +1028,11 @@
                     <li>{{t "home.s5_f4"}}</li>
                 </ul>
                 <div class="cta-row">
-                    <a href="#benefits" style="background-color: var(--color-primary) !important; color: var(--color-surface-container-lowest) !important;" class="px-7 py-3.5 rounded-full font-bold text-sm shadow-md transition duration-150 flex items-center justify-center gap-2 hover:-translate-y-px">
+                    <a href="#benefits" style="background-color: var(--color-primary) !important; color: var(--color-surface-container-lowest) !important;" class="px-7 py-3.5 rounded-full font-semibold text-sm shadow-md transition duration-150 flex items-center justify-center gap-2 hover:-translate-y-px">
                         {{t "home.story_more"}}
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
                     </a>
-                    <a href="/login" class="px-7 py-3.5 rounded-full border border-border-subtle bg-surface-container-lowest text-on-surface-variant font-bold text-sm hover:bg-surface-container-low transition duration-150 shadow-xs flex items-center justify-center hover:-translate-y-px">
+                    <a href="/login" class="px-7 py-3.5 rounded-full border border-border-subtle bg-surface-container-lowest text-on-surface-variant font-semibold text-sm hover:bg-surface-container-low transition duration-150 shadow-xs flex items-center justify-center hover:-translate-y-px">
                         Take the wheel
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                     </a>
@@ -1278,8 +1288,9 @@
                 <p class="text-secondary text-sm sm:text-base">{{t "home.cmp_sub"}}</p>
             </div>
 
-            <div class="overflow-x-auto ecasb-card overflow-hidden">
-                <table class="w-full text-left border-collapse text-sm">
+            <p class="sm:hidden text-xs text-text-muted mb-2">{{t "home.cmp_swipe"}}</p>
+            <div class="overflow-x-auto ecasb-card">
+                <table class="w-full text-left border-collapse text-sm" style="min-width:560px">
                     <thead>
                         <tr class="border-b border-border-subtle bg-surface-container-low">
                             <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">{{t "home.cmp_feature"}}</th>
@@ -1309,6 +1320,66 @@
         </div>
     </section>
 
+    {{if .Testimonials}}
+    <!-- Real customer quotes only; hidden entirely until config/testimonials.json exists. -->
+    <section id="stories" class="py-20 border-t border-border-subtle bg-background">
+        <div class="max-w-6xl mx-auto px-6">
+            <div class="mb-12 space-y-2 text-center sm:text-left reveal">
+                <p class="text-eyebrow text-primary">{{t "home.ts_eyebrow"}}</p>
+                <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface">{{t "home.ts_title"}}</h2>
+                <p class="text-secondary text-sm sm:text-base">{{t "home.ts_sub"}}</p>
+            </div>
+            <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+                {{range .Testimonials}}
+                <figure class="border-t border-border-subtle pt-5">
+                    <blockquote class="font-display text-lg leading-snug text-on-surface">“{{.Quote}}”</blockquote>
+                    <figcaption class="mt-4 text-sm text-secondary">
+                        <span class="font-semibold text-on-surface">{{.Name}}</span>{{if .Role}}<span> · {{.Role}}</span>{{end}}{{if .Company}}<span>, {{.Company}}</span>{{end}}
+                    </figcaption>
+                </figure>
+                {{end}}
+            </div>
+        </div>
+    </section>
+    {{end}}
+
+    <!-- Answers to the questions fleet owners actually ask; no invented proof. -->
+    <section id="faq" class="py-20 border-t border-border-subtle bg-surface-container-lowest">
+        <div class="max-w-3xl mx-auto px-6">
+            <div class="mb-10 space-y-2 reveal">
+                <p class="text-eyebrow text-primary">{{t "home.faq_eyebrow"}}</p>
+                <h2 class="font-display font-semibold text-2xl sm:text-3xl text-on-surface">{{t "home.faq_title"}}</h2>
+                <p class="text-secondary text-sm sm:text-base">{{t "home.faq_sub"}}</p>
+            </div>
+            <div class="faq">
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q1"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a1"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q2"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a2"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q3"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a3"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q4"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a4"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q5"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a5"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q6"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a6"}}</p>
+                </details>
+            </div>
+        </div>
+    </section>
+
     <!-- ECASB Footer -->
     </main>
     <div class="pb-16 md:pb-0">
@@ -1317,9 +1388,8 @@
 
     <!-- Sticky Mobile Conversion Dock (Visible only on mobile devices) -->
     <aside id="mobile-sticky-dock" class="md:hidden fixed bottom-0 inset-x-0 z-40 p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] bg-surface-container-lowest/95 backdrop-blur-md border-t border-border-subtle shadow-[0_-4px_16px_rgba(0,0,0,0.12)] flex items-center gap-2" aria-label="{{t "home.dock_label"}}">
-        <a href="https://wa.me/918285336507?text=Hi%20Avandab,%20I%20want%20a%20demo%20of%20the%20fleet%20platform" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm active:scale-[0.98] transition">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 shrink-0"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.52 11.66c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.02-1.25-.75-.67-1.26-1.5-1.41-1.75-.14-.25-.02-.39.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1 0 1.24.9 2.44 1.03 2.61.13.17 1.77 2.7 4.29 3.78.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.06-.1-.22-.16-.47-.29"/></svg>
-            <span>{{t "home.dock_wa"}}</span>
+        <a href="https://wa.me/918285336507?text=Hi%20Avandab,%20I%20want%20a%20demo%20of%20the%20fleet%20platform" target="_blank" rel="noopener noreferrer" aria-label="{{t "home.dock_wa"}}" class="w-11 flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm active:scale-[0.98] transition">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 shrink-0"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.52 11.66c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.02-1.25-.75-.67-1.26-1.5-1.41-1.75-.14-.25-.02-.39.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1 0 1.24.9 2.44 1.03 2.61.13.17 1.77 2.7 4.29 3.78.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.06-.1-.22-.16-.47-.29"/></svg>
         </a>
         <a href="/register" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm active:scale-[0.98] transition">
             <span>{{t "home.dock_start"}}</span>
