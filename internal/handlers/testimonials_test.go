@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,14 @@ func TestParseTestimonials(t *testing.T) {
 
 	t.Run("empty array yields nothing", func(t *testing.T) {
 		require.Empty(t, parseTestimonials([]byte(`[]`)))
+	})
+
+	// Ratchet: the shipped example must stay unrenderable, so a copy-paste of
+	// config/testimonials.example.json can never publish invented quotes.
+	t.Run("shipped example yields nothing", func(t *testing.T) {
+		raw, err := os.ReadFile("../../config/testimonials.example.json")
+		require.NoError(t, err)
+		require.Empty(t, parseTestimonials(raw))
 	})
 }
 

@@ -16,6 +16,9 @@ type Testimonial struct {
 	Name    string `json:"name"`
 	Role    string `json:"role"`
 	Company string `json:"company"`
+	// Sample marks entries in config/testimonials.example.json. They are never
+	// rendered, so copying the example file cannot publish invented quotes.
+	Sample bool `json:"sample,omitempty"`
 }
 
 var (
@@ -52,6 +55,9 @@ func parseTestimonials(raw []byte) []Testimonial {
 	}
 	kept := make([]Testimonial, 0, len(all))
 	for _, t := range all {
+		if t.Sample {
+			continue
+		}
 		if t.Quote != "" && t.Name != "" {
 			kept = append(kept, t)
 		}
