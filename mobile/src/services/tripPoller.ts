@@ -3,7 +3,7 @@ import { useAuthStore } from '../stores/authStore';
 import { RetryableOperation } from '../utils/retry';
 import { NotificationService } from './notificationService';
 
-interface PendingTrip {
+interface PendingOffer {
   id: string;
 }
 
@@ -32,38 +32,44 @@ function generateUuid(): string {
 }
 
 /**
- * Autonomous trip-acceptance loop: polls pending trips every interval and
- * auto-claims each one via POST /trips/{id}/assign-driver with an idempotency
- * key cached per trip. All failures are swallowed + warned — never crashes.
+ * Autonomous dispatch-acceptance loop: polls the driver's pending dispatch
+ * offers every interval and accepts each one through the driver command API
+ * (ACCEPT_OFFER), which is the tenant-scoped, permission-correct path for a
+ * driver session. All failures are swallowed + warned — never crashes.
+ *
+ * It deliberately does not POST to /trips/{id}/assign-driver: that is the
+ * dispatcher endpoint (requires trips:assign, which drivers must not hold)
+ * and it polls a status no trip can have. Offers are the real driver
+ * dispatch contract (GET /drivers/me/offers → POST /drivers/me/commands).
  */
 class TripPollerService {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private driverId: string | null = null;
   private isPolling = false;
   private lastPollAt: number | null = null;
   private acceptedCount = 0;
-  private acceptedTripIds: Set<string> = new Set();
-  private idempotencyKeys: Map<string, string> = new Map();
+  private acceptedOfferIds: Set<string> = new Set();
+  private commandIds: Map<string, string> = new Map();
   private listeners: Set<TripAcceptedListener> = new Set();
   private assignMaxRetries = 3;
   private assignBaseDelayMs = 5000;
 
-  start(driverId?: string, intervalMs = 30000, options: TripPollerOptions = {}): void {
+  // driverId is kept for call-site compatibility (App.tsx passes the active
+  // id); offers and commands are resolved server-side from the bearer token.
+  start(_driverId?: string, intervalMs = 30000, options: TripPollerOptions = {}): void {
     if (this.pollTimer) return;
-    this.driverId = driverId ?? this.resolveDriverId();
     this.assignMaxRetries = options.assignMaxRetries ?? 3;
     this.assignBaseDelayMs = options.assignBaseDelayMs ?? 5000;
     this.pollTimer = setInterval(() => {
       void this.pollOnce();
     }, intervalMs);
-    console.log(`[TRIP POLLER] Auto-accept polling started (${intervalMs / 1000}s interval)`);
+    console.log(`[TRIP POLLER] Dispatch-offer polling started (${intervalMs / 1000}s interval)`);
   }
 
   stop(): void {
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
-      console.log('[TRIP POLLER] Auto-accept polling stopped');
+      console.log('[TRIP POLLER] Dispatch-offer polling stopped');
     }
   }
 
@@ -85,26 +91,21 @@ class TripPollerService {
   /** Test/diagnostic hook: full state reset including the timer. */
   reset(): void {
     this.stop();
-    this.driverId = null;
     this.isPolling = false;
     this.lastPollAt = null;
     this.acceptedCount = 0;
-    this.acceptedTripIds.clear();
-    this.idempotencyKeys.clear();
+    this.acceptedOfferIds.clear();
+    this.commandIds.clear();
     this.listeners.clear();
   }
 
-  private resolveDriverId(): string | null {
-    const user = useAuthStore.getState().user;
-    return user?.driverId ?? user?.id ?? null;
-  }
-
-  // One key per trip id, generated once and reused across retries/polls.
-  private getIdempotencyKey(tripId: string): string {
-    let key = this.idempotencyKeys.get(tripId);
+  // One command id per offer, generated once and reused across retries/polls
+  // so the server-side command ledger stays idempotent.
+  private getCommandId(offerId: string): string {
+    let key = this.commandIds.get(offerId);
     if (!key) {
       key = generateUuid();
-      this.idempotencyKeys.set(tripId, key);
+      this.commandIds.set(offerId, key);
     }
     return key;
   }
@@ -124,89 +125,94 @@ class TripPollerService {
     this.isPolling = true;
     try {
       const token = useAuthStore.getState().token;
-      // Server resolves "me" from the bearer token
-      const url = `${getApiBaseURL()}/api/v1/trips?driver_id=me&status=pending`;
-      const res = await fetch(url, {
+      const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/offers`, {
         headers: {
           Accept: 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       if (!res.ok) {
-        console.warn(`[TRIP POLLER] Poll failed: HTTP ${res.status}`);
+        console.warn(`[TRIP POLLER] Offer poll failed: HTTP ${res.status}`);
         return;
       }
       const data: unknown = await res.json();
-      const trips = this.extractTrips(data);
-      for (const trip of trips) {
-        await this.assign(trip.id, token);
+      const offers = this.extractOffers(data);
+      for (const offer of offers) {
+        await this.accept(offer.id, token);
       }
     } catch (err) {
       // Never let the loop crash
-      console.warn('[TRIP POLLER] Poll failed:', err instanceof Error ? err.message : err);
+      console.warn('[TRIP POLLER] Offer poll failed:', err instanceof Error ? err.message : err);
     } finally {
       this.lastPollAt = Date.now();
       this.isPolling = false;
     }
   }
 
-  // Tolerate array root or {trips: []} / {data: []} envelope shapes.
-  private extractTrips(data: unknown): PendingTrip[] {
+  // Tolerate array root or {offers: []} / {data: []} envelope shapes.
+  private extractOffers(data: unknown): PendingOffer[] {
     let raw: unknown = data;
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       const obj = raw as Record<string, unknown>;
-      raw = Array.isArray(obj.trips) ? obj.trips : Array.isArray(obj.data) ? obj.data : [];
+      raw = Array.isArray(obj.offers) ? obj.offers : Array.isArray(obj.data) ? obj.data : [];
     }
     if (!Array.isArray(raw)) return [];
-    return raw.filter((t): t is PendingTrip => !!t && typeof (t as PendingTrip).id === 'string');
+    return raw.filter((o): o is PendingOffer => !!o && typeof (o as PendingOffer).id === 'string');
   }
 
-  private async assign(tripId: string, token: string | null): Promise<void> {
-    const key = this.getIdempotencyKey(tripId);
-    // Self-claim: the server requires driver_id (empty body 400s) and the
-    // poller claims for the logged-in driver. No resolved driver → skip
-    // instead of POSTing a body the server must reject.
-    const driverId = this.driverId;
-    if (!driverId) return;
+  /**
+   * Accept one offer via the driver command API.
+   * Resolves to null when the server reports a terminal rejection (offer
+   * expired/taken/already answered) so retries stop; otherwise resolves to the
+   * assigned trip id ("" when the server did not echo one).
+   */
+  private async accept(offerId: string, token: string | null): Promise<void> {
+    const commandId = this.getCommandId(offerId);
     const op = new RetryableOperation({
       maxRetries: this.assignMaxRetries,
       baseDelayMs: this.assignBaseDelayMs,
     });
     try {
-      const status = await op.execute(async () => {
-        const res = await fetch(
-          `${getApiBaseURL()}/api/v1/trips/${encodeURIComponent(tripId)}/assign-driver`,
-          {
-            method: 'POST',
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/json',
-              'Idempotency-Key': key,
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({ driver_id: driverId }),
+      const tripId = await op.execute(async () => {
+        const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/commands`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-        );
-        // 409 = already claimed — success, don't retry
-        if (res.status === 409) return res.status;
-        if (!res.ok) throw new Error(`Assign failed: HTTP ${res.status}`);
-        return res.status;
+          body: JSON.stringify({
+            command_id: commandId,
+            type: 'ACCEPT_OFFER',
+            payload: { offer_id: offerId },
+          }),
+        });
+        // 409/422 = offer already taken, expired or answered: terminal.
+        if (res.status === 409 || res.status === 422) return null;
+        if (!res.ok) throw new Error(`Accept failed: HTTP ${res.status}`);
+        const body = (await res.json().catch(() => null)) as
+          | { success?: boolean; trip_id?: string }
+          | null;
+        if (body && body.success === false) return null;
+        return body && typeof body.trip_id === 'string' ? body.trip_id : '';
       });
-      // Notify once per accepted trip even if later polls re-POST it
-      if (!this.acceptedTripIds.has(tripId)) {
-        this.acceptedTripIds.add(tripId);
+      if (tripId === null) return;
+      // Notify once per accepted offer even if later polls re-send it
+      if (!this.acceptedOfferIds.has(offerId)) {
+        this.acceptedOfferIds.add(offerId);
         this.acceptedCount += 1;
-        this.emitAccepted({ tripId });
+        const subject = tripId || offerId;
+        this.emitAccepted({ tripId: subject });
         NotificationService.showDispatchNotification(
-          tripId,
+          subject,
           'Avandab Logistics Hub',
           'Assigned Consignee Route',
         ).catch(() => {});
       }
-      console.log(`[TRIP POLLER SUCCESS] Trip ${tripId} auto-accepted (HTTP ${status})`);
+      console.log(`[TRIP POLLER SUCCESS] Offer ${offerId} accepted`);
     } catch (err) {
       console.warn(
-        `[TRIP POLLER] Auto-accept failed for ${tripId}:`,
+        `[TRIP POLLER] Auto-accept failed for ${offerId}:`,
         err instanceof Error ? err.message : err,
       );
     }

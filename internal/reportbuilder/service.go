@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -558,12 +559,34 @@ func (s *Service) ListExecutions(ctx context.Context, tenantID string, filter Li
 
 // Helpers
 
+// csvSafe neutralizes spreadsheet formula injection: a cell beginning with
+// =, +, -, @, tab or CR is executed as a formula by Excel/Sheets. Prefixing
+// with an apostrophe keeps the value as text (the apostrophe is not shown).
+func csvSafe(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		// Keep plain numbers numeric ("-9.1"), only neutralize formulas.
+		if _, err := strconv.ParseFloat(s, 64); err == nil {
+			return s
+		}
+		return "'" + s
+	}
+	return s
+}
+
 func GenerateCSV(result *QueryResult) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 
 	// Header row
-	if err := w.Write(result.Columns); err != nil {
+	safeColumns := make([]string, len(result.Columns))
+	for i, col := range result.Columns {
+		safeColumns[i] = csvSafe(col)
+	}
+	if err := w.Write(safeColumns); err != nil {
 		return nil, fmt.Errorf("failed to write CSV header: %w", err)
 	}
 
@@ -586,6 +609,7 @@ func GenerateCSV(result *QueryResult) ([]byte, error) {
 					record[i] = fmt.Sprintf("%v", v)
 				}
 			}
+			record[i] = csvSafe(record[i])
 		}
 		if err := w.Write(record); err != nil {
 			return nil, fmt.Errorf("failed to write CSV row: %w", err)

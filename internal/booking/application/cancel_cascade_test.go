@@ -167,9 +167,13 @@ func TestCancelBooking_CompletedTripUntouched(t *testing.T) {
 	require.NoError(t, tripApp.NewDeliverUseCase(unitOfWork, clk).Execute(ctx, tripApp.DeliverCommand{TripID: tripID, TenantID: tenantID}))
 	require.NoError(t, tripApp.NewCompleteTripUseCase(unitOfWork, clk).Execute(ctx, tripApp.CompleteTripCommand{TripID: tripID, TenantID: tenantID}))
 
-	require.NoError(t, NewCancelBookingUseCase(unitOfWork, clk).Execute(ctx, CancelBookingCommand{
+	// The trip's completion also completes its booking, so cancelling it is
+	// refused (and can never release already-consumed quota).
+	err = NewCancelBookingUseCase(unitOfWork, clk).Execute(ctx, CancelBookingCommand{
 		BookingID: bookingID, TenantID: tenantID,
-	}))
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "completed")
 
 	tripRepo := tripSQL.NewTripRepository(db)
 	got, err := tripRepo.Find(ctx, tripID, tenantID)

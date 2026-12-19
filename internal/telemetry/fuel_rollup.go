@@ -116,12 +116,18 @@ func LoadFuelRollup(ctx context.Context, db *sql.DB, tripID string) (*FuelRollup
 // fetch caps each call; a single call silently keeps only the oldest slice of
 // a long trip, understating distance/duration/KMPL.
 func fetchAllTripPoints(ctx context.Context, db *sql.DB, tenantID, tripID string) ([]HistoryPoint, error) {
+	return fetchAllTripPointsRange(ctx, db, tenantID, "", tripID, nil, nil)
+}
+
+// fetchAllTripPointsRange is fetchAllTripPoints with the optional filters the
+// playback endpoint accepts (vehicle, from, to).
+func fetchAllTripPointsRange(ctx context.Context, db *sql.DB, tenantID, vehicleID, tripID string, since, until *time.Time) ([]HistoryPoint, error) {
 	const pageSize = 5000
 	var all []HistoryPoint
 	var after *time.Time
 	var afterID string
 	for {
-		pts, truncated, nextFrom, nextID, err := fetchHistoryPointsWithCursor(ctx, db, tenantID, "", tripID, nil, nil, after, afterID, pageSize)
+		pts, truncated, nextFrom, nextID, err := fetchHistoryPointsWithCursor(ctx, db, tenantID, vehicleID, tripID, since, until, after, afterID, pageSize)
 		if err != nil {
 			return nil, err
 		}

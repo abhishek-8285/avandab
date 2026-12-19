@@ -1,5 +1,5 @@
 // Package database centralizes DB engine selection behind config so moving
-// from SQLite to Postgres/MySQL is an env-only change (DATABASE_DRIVER +
+// from SQLite to Postgres is an env-only change (DATABASE_DRIVER +
 // DATABASE_URL), never a code change. All SQL drivers are registered here at
 // import time; callers only ever see *sql.DB.
 package database
@@ -12,9 +12,7 @@ import (
 	"sync"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql" // registers "mysql" driver
 	"github.com/jackc/pgx/v5/stdlib"
-
 	"github.com/pressly/goose/v3"
 	"modernc.org/sqlite" // registers "sqlite" driver + connection hook
 )
@@ -49,14 +47,12 @@ func init() {
 const (
 	DriverSQLite   = "sqlite"
 	DriverPostgres = "postgres"
-	DriverMySQL    = "mysql"
 )
 
 // sqlDrivers maps config driver names to database/sql registration names.
 var sqlDrivers = map[string]string{
 	DriverSQLite:   "sqlite",
 	DriverPostgres: "pgx-rebind",
-	DriverMySQL:    "mysql",
 }
 
 // drivers remembers which engine each opened handle speaks, so query code
@@ -106,7 +102,7 @@ func Open(ctx context.Context, cfg Settings, logger *slog.Logger) (*sql.DB, erro
 	driver := normalizeDriver(cfg.GetDriver())
 	regName, ok := sqlDrivers[driver]
 	if !ok {
-		return nil, fmt.Errorf("database: unsupported driver %q (use sqlite, postgres or mysql)", cfg.GetDriver())
+		return nil, fmt.Errorf("database: unsupported driver %q (use sqlite or postgres)", cfg.GetDriver())
 	}
 	if cfg.GetURL() == "" {
 		return nil, fmt.Errorf("database: empty DSN for driver %q", driver)
@@ -184,8 +180,6 @@ func GooseDialect(driver string) goose.Dialect {
 	switch normalizeDriver(driver) {
 	case DriverPostgres:
 		return goose.DialectPostgres
-	case DriverMySQL:
-		return goose.DialectMySQL
 	default:
 		return goose.DialectSQLite3
 	}

@@ -152,9 +152,9 @@ func (h *TelemetryDeviceHandlers) BulkRegister(w http.ResponseWriter, r *http.Re
 	}
 	ctx := h.withTenant(r.Context())
 
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
-		http.Error(w, "Failed to read body", http.StatusBadRequest)
+		http.Error(w, "Payload too large", http.StatusRequestEntityTooLarge)
 		return
 	}
 

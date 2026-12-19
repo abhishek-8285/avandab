@@ -341,7 +341,7 @@ func run() error {
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Open the configured DB engine (sqlite | postgres | mysql) via the
+	// Open the configured DB engine (sqlite | postgres) via the
 	// config-driven factory — switching engines never touches this file.
 	database, err := appdb.Open(ctx, &cfg.Database, logger)
 	if err != nil {
@@ -737,7 +737,7 @@ func run() error {
 	cancelBookingUC := bookingApp.NewCancelBookingUseCase(sqlUoW, realClock).WithUsageMeter(subscriptionSvc)
 	updateBookingUC := bookingApp.NewUpdateBookingUseCase(sqlUoW)
 	completeBookingUC := bookingApp.NewCompleteBookingUseCase(sqlUoW, realClock)
-	deleteBookingUC := bookingApp.NewDeleteBookingUseCase(sqlUoW)
+	deleteBookingUC := bookingApp.NewDeleteBookingUseCase(sqlUoW).WithUsageMeter(subscriptionSvc)
 	getBookingUC := bookingApp.NewGetBookingUseCase(sqlUoW)
 	listBookingsUC := bookingApp.NewListBookingsUseCase(sqlUoW)
 

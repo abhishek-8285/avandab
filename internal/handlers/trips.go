@@ -878,8 +878,7 @@ func (h *TripHandlers) handleComplianceBlock(w http.ResponseWriter, r *http.Requ
 		return true
 	}
 	tenant := shared.MustTenantID(r.Context())
-	// Best-effort like the legacy inline writes: a failed override record must
-	// not change the dispatch response (errors surface in the log only).
+	// Fail closed: an override without its audit record is not an override.
 	if err := h.recordOverrideUC.Execute(r.Context(), tripapp.RecordDispatchOverrideCommand{
 		TenantID:     tenant,
 		TripID:       tripID,
@@ -889,8 +888,15 @@ func (h *TripHandlers) handleComplianceBlock(w http.ResponseWriter, r *http.Requ
 		Reason:       reason,
 		OverriddenBy: user.UserID,
 	}); err != nil {
-		slog.WarnContext(r.Context(), "dispatch override recording failed",
+		slog.ErrorContext(r.Context(), "dispatch override recording failed; assignment blocked",
 			slog.String("trip_id", tripID), slog.Any("error", err))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"error":  "override_record_failed",
+			"detail": "dispatch override could not be recorded; assignment blocked",
+		})
+		return true
 	}
 	return false
 }

@@ -59,7 +59,7 @@ func TestOpen_UnsupportedDriver(t *testing.T) {
 }
 
 func TestOpen_EmptyDSN(t *testing.T) {
-	for _, driver := range []string{"sqlite", "postgres", "mysql"} {
+	for _, driver := range []string{"sqlite", "postgres"} {
 		s := &testSettings{driver: driver}
 		if _, err := database.Open(context.Background(), s, nil); err == nil {
 			t.Errorf("Open(%s) with empty DSN = nil error, want error", driver)

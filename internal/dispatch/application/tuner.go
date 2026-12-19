@@ -263,14 +263,54 @@ func (s *TunerService) merge(ctx context.Context, tx *sql.Tx, tenantID shared.Te
 	if err != nil {
 		return fmt.Errorf("find keep route: %w", err)
 	}
-	// Append all other routes' stops onto the keeper, per-route order kept.
-	_, err = tx.ExecContext(ctx, `
-		UPDATE planned_stops SET route_id=?, status='pending', planned_eta=NULL, planned_duration_min=NULL,
-			seq = seq + (SELECT COALESCE((SELECT COUNT(*) FROM planned_stops WHERE route_id = ?), 0)) + 1000
-		 WHERE tenant_id=? AND run_id=? AND route_id != '' AND route_id != ?`,
-		keepID, keepID, string(tenantID), runID, keepID)
+	// Append all other routes' stops onto the keeper, per-route order kept and
+	// each route offset past everything already on the keeper (a single
+	// constant offset made merged routes collide with each other).
+	var maxSeq int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(seq), 0) FROM planned_stops WHERE tenant_id=? AND route_id=?`,
+		string(tenantID), keepID).Scan(&maxSeq); err != nil {
+		return fmt.Errorf("read keep route seq: %w", err)
+	}
+
+	mergeRouteIDs, err := func() ([]string, error) {
+		rows, err := tx.QueryContext(ctx,
+			`SELECT id FROM planned_routes WHERE tenant_id=? AND run_id=? AND id != ? ORDER BY seq ASC`,
+			string(tenantID), runID, keepID)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = rows.Close() }()
+		var ids []string
+		for rows.Next() {
+			var rid string
+			if err := rows.Scan(&rid); err != nil {
+				return nil, err
+			}
+			ids = append(ids, rid)
+		}
+		return ids, rows.Err()
+	}()
 	if err != nil {
 		return err
+	}
+
+	for _, rid := range mergeRouteIDs {
+		var routeMax int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(seq), 0) FROM planned_stops WHERE tenant_id=? AND route_id=?`,
+			string(tenantID), rid).Scan(&routeMax); err != nil {
+			return fmt.Errorf("read merged route seq: %w", err)
+		}
+		offset := maxSeq + 1000
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE planned_stops SET route_id=?, status='pending', planned_eta=NULL, planned_duration_min=NULL,
+				seq = seq + ?
+			 WHERE tenant_id=? AND run_id=? AND route_id=?`,
+			keepID, offset, string(tenantID), runID, rid); err != nil {
+			return err
+		}
+		maxSeq = offset + routeMax
 	}
 	// Empty routes disappear.
 	_, err = tx.ExecContext(ctx,

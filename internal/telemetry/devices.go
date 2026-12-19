@@ -346,6 +346,25 @@ func tenantFromContext(ctx context.Context) (string, error) {
 	return string(t), nil
 }
 
+// validateVehicleOwnership refuses to bind a device to a vehicle outside the
+// caller's tenant (a caller-supplied vehicle_id must never cross orgs).
+func (s *DeviceService) validateVehicleOwnership(ctx context.Context, tenantID string, vehicleID *string) error {
+	if vehicleID == nil || *vehicleID == "" {
+		return nil
+	}
+	db := s.store.dbFromContext(ctx)
+	var n int
+	if err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM vehicles WHERE id = $1 AND tenant_id = $2`,
+		*vehicleID, tenantID).Scan(&n); err != nil {
+		return fmt.Errorf("validate vehicle ownership: %w", err)
+	}
+	if n == 0 {
+		return errors.New("vehicle not found in tenant")
+	}
+	return nil
+}
+
 // RegisterDevice inserts a device in `inventory` state (Spec 01 §3).
 func (s *DeviceService) RegisterDevice(ctx context.Context, cmd RegisterDeviceCommand) (string, error) {
 	tenantID, err := tenantFromContext(ctx)
@@ -357,6 +376,9 @@ func (s *DeviceService) RegisterDevice(ctx context.Context, cmd RegisterDeviceCo
 	}
 	if cmd.DeviceType == "" {
 		cmd.DeviceType = DeviceTypeHardware
+	}
+	if err := s.validateVehicleOwnership(ctx, tenantID, cmd.VehicleID); err != nil {
+		return "", err
 	}
 
 	d := Device{
@@ -416,6 +438,9 @@ func (s *DeviceService) BulkRegister(ctx context.Context, cmds []RegisterDeviceC
 				return err
 			} else if n > 0 {
 				return ErrDuplicateDevice
+			}
+			if err := s.validateVehicleOwnership(txCtx, tenantID, c.VehicleID); err != nil {
+				return err
 			}
 		}
 

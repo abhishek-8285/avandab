@@ -863,6 +863,8 @@ func (h *InvoiceHandlers) GenerateIRN(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusConflict)
 		case errors.Is(err, invoiceapp.ErrIRNAlreadyGenerated):
 			http.Error(w, err.Error(), http.StatusConflict)
+		case errors.Is(err, invoiceapp.ErrIRNInvoiceCancelled):
+			http.Error(w, err.Error(), http.StatusConflict)
 		case errors.As(err, &loadErr):
 			http.Error(w, "Database error", http.StatusInternalServerError)
 		case errors.As(err, &storeErr):

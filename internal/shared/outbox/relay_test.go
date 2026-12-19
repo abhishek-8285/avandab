@@ -163,3 +163,24 @@ func TestRelayDispatchesAndMarksPublished(t *testing.T) {
 		t.Fatalf("unexpected payload: %#v", got.Payload)
 	}
 }
+
+// TestRelay_DeadLetteredEventIsNotRetried pins M88: after maxAttempts the
+// poison event must leave the selection loop instead of resetting its counters.
+func TestRelay_DeadLetteredEventIsNotRetried(t *testing.T) {
+	relay := NewRelay(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	relay.interval = time.Millisecond
+
+	if relay.shouldSkip("ev-poison") {
+		t.Fatal("fresh event must not be skipped")
+	}
+	for i := 0; i < maxAttempts; i++ {
+		relay.markFailed("ev-poison", "relayTestEvent")
+	}
+	if !relay.shouldSkip("ev-poison") {
+		t.Fatal("dead-lettered event must be skipped on later dispatches")
+	}
+	relay.markPublished("ev-poison")
+	if relay.shouldSkip("ev-poison") {
+		t.Fatal("markPublished clears the dead-letter entry")
+	}
+}

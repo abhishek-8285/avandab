@@ -3300,6 +3300,9 @@ CREATE INDEX idx_video_livestream_created_at ON video_livestream_sessions(starte
 CREATE INDEX idx_video_livestream_tenant_veh
     ON video_livestream_sessions(tenant_id, vehicle_id, status);
 CREATE INDEX idx_vlp_trip ON vehicle_latest_position(trip_id);
+CREATE UNIQUE INDEX idx_work_orders_open_dedupe
+    ON work_orders (tenant_id, vehicle_id, COALESCE(schedule_id, ''))
+    WHERE status IN ('open', 'assigned', 'in_progress', 'on_hold');
 CREATE INDEX idx_work_orders_tenant_status
     ON work_orders(tenant_id, status, created_at DESC);
 CREATE INDEX idx_work_orders_vehicle

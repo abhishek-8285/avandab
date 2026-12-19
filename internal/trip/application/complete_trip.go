@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	bookingdomain "transport-app/internal/booking/domain"
+	bookingagg "transport-app/internal/booking/domain/aggregate"
 	"transport-app/internal/repository"
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/ports"
@@ -83,6 +85,21 @@ func (uc *CompleteTripUseCase) Execute(ctx context.Context, cmd CompleteTripComm
 		if uc.meter != nil && t.BookingID != nil && *t.BookingID != "" {
 			if err := uc.meter.CommitBooking(txCtx, repository.TxFromContext(txCtx), cmd.TenantID, *t.BookingID); err != nil {
 				return err
+			}
+		}
+		// Close the booking with its trip: leaving it "confirmed" makes a
+		// finished job look cancellable and would release consumed quota.
+		if t.BookingID != nil && *t.BookingID != "" {
+			if bookingRepo, ok := txCtx.Repositories().Bookings().(bookingdomain.BookingRepository); ok {
+				b, err := bookingRepo.Find(txCtx, bookingagg.BookingID(*t.BookingID), cmd.TenantID)
+				if err == nil && b.Status == bookingagg.BookingConfirmed {
+					if err := b.Complete(now); err != nil {
+						return err
+					}
+					if err := bookingRepo.Save(txCtx, b); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		logAudit(txCtx, ActionComplete, string(t.ID), nil, nil)

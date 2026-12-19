@@ -206,15 +206,22 @@ func (r *MaintenanceRepository) IsMaintenanceBlocked(ctx context.Context, vehicl
 		SELECT dtc_code FROM dtc_events
 		WHERE vehicle_id = $1 AND severity = 'critical' AND resolved_at IS NULL
 		ORDER BY occurred_at DESC LIMIT 1`, vehicleID).Scan(&dtcCode)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		// Fail closed: an unreadable safety signal must not look like "clear".
+		return true, "maintenance status unavailable", fmt.Errorf("check critical DTCs: %w", err)
+	}
 	if err == nil && dtcCode != "" {
 		hasCriticalDTC = true
 	}
 
 	var activeWOID string
-	_ = r.db.QueryRowContext(ctx, `
+	err = r.db.QueryRowContext(ctx, `
 		SELECT id FROM work_orders
 		WHERE vehicle_id = $1 AND status IN ('in_progress', 'assigned')
 		LIMIT 1`, vehicleID).Scan(&activeWOID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return true, "maintenance status unavailable", fmt.Errorf("check active work orders: %w", err)
+	}
 	hasActiveWO := activeWOID != ""
 
 	isDue := due.Valid && due.String != ""
@@ -735,8 +742,8 @@ func (r *MaintenanceRepository) FindOpenWorkOrder(ctx context.Context, tenantID,
 	return w, nil
 }
 
-// TransitionWorkOrder moves a card along open → assigned → in_progress → done
-// (on_hold loops back). Terminal cards (done/cancelled) are immutable;
+// TransitionWorkOrder moves a card along the allowed state machine
+// (open → assigned/in_progress → … → done). Terminal cards are immutable;
 // closing stamps closed_at. Cross-org transitions affect zero rows.
 func (r *MaintenanceRepository) TransitionWorkOrder(ctx context.Context, tenantID, id, toStatus string) error {
 	switch toStatus {
@@ -745,36 +752,87 @@ func (r *MaintenanceRepository) TransitionWorkOrder(ctx context.Context, tenantI
 	default:
 		return fmt.Errorf("maintenance: unknown work order status %q", toStatus)
 	}
+
+	var fromStatus string
+	err := r.db.QueryRowContext(ctx,
+		`SELECT status FROM work_orders WHERE id = $1 AND tenant_id = $2`, id, tenantID).Scan(&fromStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("maintenance: work order not found")
+	}
+	if err != nil {
+		return err
+	}
+	if fromStatus == toStatus {
+		return nil
+	}
+	if !allowedWorkOrderTransition(fromStatus, toStatus) {
+		return fmt.Errorf("maintenance: cannot transition work order from %s to %s", fromStatus, toStatus)
+	}
+
 	var res sql.Result
-	var err error
 	if toStatus == domain.WorkOrderDone || toStatus == domain.WorkOrderCancelled {
 		res, err = r.db.ExecContext(ctx, `
 			UPDATE work_orders SET status = $1, closed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-			WHERE id = $2 AND tenant_id = $3 AND status NOT IN ('done','cancelled')`,
-			toStatus, id, tenantID)
+			WHERE id = $2 AND tenant_id = $3 AND status = $4`,
+			toStatus, id, tenantID, fromStatus)
 	} else {
 		res, err = r.db.ExecContext(ctx, `
 			UPDATE work_orders SET status = $1, updated_at = CURRENT_TIMESTAMP
-			WHERE id = $2 AND tenant_id = $3 AND status NOT IN ('done','cancelled')`,
-			toStatus, id, tenantID)
+			WHERE id = $2 AND tenant_id = $3 AND status = $4`,
+			toStatus, id, tenantID, fromStatus)
 	}
 	if err != nil {
 		return err
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("maintenance: work order not found or already terminal")
+		return errors.New("maintenance: work order changed concurrently")
 	}
 	return nil
 }
 
+// allowedWorkOrderTransition is the explicit state machine. forward-only
+// progress plus on_hold round-trips; terminal states have no outgoing edges.
+func allowedWorkOrderTransition(from, to string) bool {
+	allowed := map[string]map[string]bool{
+		domain.WorkOrderOpen: {
+			domain.WorkOrderAssigned:   true,
+			domain.WorkOrderInProgress: true,
+			domain.WorkOrderOnHold:     true,
+			domain.WorkOrderDone:       true,
+			domain.WorkOrderCancelled:  true,
+		},
+		domain.WorkOrderAssigned: {
+			domain.WorkOrderInProgress: true,
+			domain.WorkOrderOnHold:     true,
+			domain.WorkOrderDone:       true,
+			domain.WorkOrderCancelled:  true,
+		},
+		domain.WorkOrderInProgress: {
+			domain.WorkOrderOnHold:    true,
+			domain.WorkOrderDone:      true,
+			domain.WorkOrderCancelled: true,
+		},
+		domain.WorkOrderOnHold: {
+			domain.WorkOrderAssigned:   true,
+			domain.WorkOrderInProgress: true,
+			domain.WorkOrderDone:       true,
+			domain.WorkOrderCancelled:  true,
+		},
+	}
+	return allowed[from][to]
+}
+
 // AssignWorkOrder sets mechanic/vendor and moves open cards to assigned.
+// Empty fields keep their stored value: a status-only transition must not
+// clear an existing assignee/vendor.
 func (r *MaintenanceRepository) AssignWorkOrder(ctx context.Context, tenantID, id, assignee, vendor string) error {
 	if tenantID == "" || id == "" {
 		return errors.New("maintenance: tenant and work order id required")
 	}
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE work_orders SET assignee = $1, vendor = $2,
+		UPDATE work_orders SET assignee = COALESCE(NULLIF($1, ''), assignee),
+			vendor = COALESCE(NULLIF($2, ''), vendor),
 			status = CASE WHEN status = 'open' THEN 'assigned' ELSE status END,
 			updated_at = CURRENT_TIMESTAMP
 		WHERE id = $3 AND tenant_id = $4 AND status NOT IN ('done','cancelled')`,

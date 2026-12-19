@@ -11,6 +11,7 @@ import (
 	"transport-app/internal/alerts/domain"
 	"transport-app/internal/alerts/repository"
 	"transport-app/internal/middleware"
+	"transport-app/internal/shared"
 )
 
 // AlertHandlers manages alert viewing, acknowledgment, and resolution.
@@ -121,7 +122,7 @@ func (h *AlertHandlers) MarkAllRead(w http.ResponseWriter, r *http.Request) {
 		userID = user.UserID
 	}
 
-	_ = h.repo.MarkAllRead(r.Context(), userID)
+	_ = h.repo.MarkAllRead(r.Context(), userID, string(shared.TenantIDFromContext(r.Context())))
 	http.Redirect(w, r, "/alerts", http.StatusSeeOther)
 }
 

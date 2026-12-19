@@ -228,8 +228,16 @@ func copyMergeTable(ctx context.Context, src *sql.DB, ex execer, qx queryer, m *
 	keyIdx := indexOf(cols, m.Key)
 	idIdx := indexOf(cols, "id")
 	ph := placeholders(len(cols))
-	stmt := fmt.Sprintf(`INSERT INTO "%s" ("%s") VALUES (%s) ON CONFLICT DO NOTHING`,
-		m.Table, strings.Join(cols, `","`), strings.Join(ph, ","))
+	// Conflict target is the primary key: a no-op then really means "row
+	// already present", so clearing its old quarantine is safe. A conflict on
+	// any other unique constraint raises and is quarantined instead of being
+	// silently treated as a successful copy.
+	conflictClause := " ON CONFLICT DO NOTHING"
+	if idIdx >= 0 {
+		conflictClause = ` ON CONFLICT ("id") DO NOTHING`
+	}
+	stmt := fmt.Sprintf(`INSERT INTO "%s" ("%s") VALUES (%s)%s`,
+		m.Table, strings.Join(cols, `","`), strings.Join(ph, ","), conflictClause)
 	for rows.Next() {
 		vals := scanRow(rows, len(cols))
 		sid := stringify(deref(vals[idIdx]))

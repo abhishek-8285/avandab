@@ -275,6 +275,30 @@ func TrustForwardedHeaders(remoteAddr string) bool {
 	return trustForwardedHeaders(remoteAddr)
 }
 
+// trustedProxyNets parses TRUST_PROXY_CIDRS once per call.
+func trustedProxyNets() []*net.IPNet {
+	raw := os.Getenv("TRUST_PROXY_CIDRS")
+	if raw == "" {
+		return nil
+	}
+	var nets []*net.IPNet
+	for _, entry := range strings.Split(raw, ",") {
+		if _, network, err := net.ParseCIDR(strings.TrimSpace(entry)); err == nil {
+			nets = append(nets, network)
+		}
+	}
+	return nets
+}
+
+func isTrustedProxyIP(ip net.IP, nets []*net.IPNet) bool {
+	for _, n := range nets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 // ClientIP extracts the client IP from the request. When behind a trusted proxy,
 // it checks CF-Connecting-IP, X-Real-IP, and X-Forwarded-For; otherwise, it returns RemoteAddr.
 func ClientIP(r *http.Request) string {
@@ -295,12 +319,18 @@ func ClientIP(r *http.Request) string {
 			}
 		}
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			// XFF is append-only: the leftmost entry is caller-controlled,
+			// each trusted hop appends what it saw on the right. Walk from
+			// the right and skip configured proxies to find the client.
+			nets := trustedProxyNets()
 			parts := strings.Split(xff, ",")
-			if len(parts) > 0 {
-				candidate := strings.TrimSpace(parts[0])
-				if parsed := net.ParseIP(candidate); parsed != nil {
-					return parsed.String()
+			for i := len(parts) - 1; i >= 0; i-- {
+				candidate := strings.TrimSpace(parts[i])
+				parsed := net.ParseIP(candidate)
+				if parsed == nil || isTrustedProxyIP(parsed, nets) {
+					continue
 				}
+				return parsed.String()
 			}
 		}
 	}

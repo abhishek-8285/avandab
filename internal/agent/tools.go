@@ -717,49 +717,7 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 				return jsonString(alerts)
 			},
 		},
-		{
-			Name:        "extend_ewaybill",
-			Description: "Request e-way bill extension for a trip. Requires trip id. Subject to geofence evidence gate.",
-			Resource:    "trips",
-			Action:      "update",
-			Parameters: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"trip_id": optStr("required trip id to extend eway bill for"),
-				},
-				"required": []string{"trip_id"},
-			},
-			Handler: func(ctx context.Context, args json.RawMessage) (string, error) {
-				var in struct {
-					TripID string `json:"trip_id"`
-				}
-				if err := json.Unmarshal(args, &in); err != nil {
-					return "", err
-				}
-				if in.TripID == "" {
-					return "", fmt.Errorf("trip_id is required")
-				}
-				svc := env.EWayBill
-				if svc == nil {
-					return "eway bill service not available", nil
-				}
-				rec, err := svc.GetByTripForTenant(ctx, in.TripID, string(shared.TenantIDFromContext(ctx)))
-				if err != nil {
-					return fmt.Sprintf("no eway bill found for trip %s", in.TripID), nil
-				}
-				if rec.Status != "active" {
-					return fmt.Sprintf("eway bill %s is not active (status: %s)", rec.EwbNumber, rec.Status), nil
-				}
-				updated, err := svc.Extend(ctx, rec.EwbNumber, ewaybill.ExtendRequest{
-					EwbNumber: rec.EwbNumber,
-					Reason:    "extended via ops assistant",
-				})
-				if err != nil {
-					return fmt.Sprintf("extend failed for ewb %s: %v", rec.EwbNumber, err), nil
-				}
-				return fmt.Sprintf("extended ewb %s until %s", updated.EwbNumber, updated.ValidUntil.Format(time.RFC3339)), nil
-			},
-		},
+		extendEWayBillTool(env),
 		{
 			Name:        "list_work_orders",
 			Description: "List maintenance job cards (work orders) for the org, optionally filtered by status (open, assigned, in_progress, on_hold, done, cancelled).",

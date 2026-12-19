@@ -30,14 +30,15 @@ type Trip struct {
 type TripStatus string
 
 const (
-	TripDraft     TripStatus = "draft"
-	TripScheduled TripStatus = "scheduled"
-	TripAssigned  TripStatus = "assigned"
-	TripStarted   TripStatus = "started"
-	TripInTransit TripStatus = "in_transit"
-	TripDelivered TripStatus = "delivered"
-	TripCompleted TripStatus = "completed"
-	TripCancelled TripStatus = "cancelled"
+	TripDraft         TripStatus = "draft"
+	TripScheduled     TripStatus = "scheduled"
+	TripAssigned      TripStatus = "assigned"
+	TripStarted       TripStatus = "started"
+	TripReachedPickup TripStatus = "reached_pickup"
+	TripInTransit     TripStatus = "in_transit"
+	TripDelivered     TripStatus = "delivered"
+	TripCompleted     TripStatus = "completed"
+	TripCancelled     TripStatus = "cancelled"
 )
 
 // ActiveTripStatuses are statuses that indicate a trip is currently in progress.
@@ -45,6 +46,7 @@ var ActiveTripStatuses = []TripStatus{
 	TripScheduled,
 	TripAssigned,
 	TripStarted,
+	TripReachedPickup,
 	TripInTransit,
 	TripDelivered,
 }

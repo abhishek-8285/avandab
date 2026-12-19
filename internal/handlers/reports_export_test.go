@@ -88,6 +88,28 @@ func TestWriteCSV_TruncationAndLinkHeader(t *testing.T) {
 	assert.Equal(t, `</reports/trips.csv?offset=3>; rel="next"`, w.Header().Get("Link"))
 }
 
+func TestWriteCSV_FormulaInjectionIsNeutralized(t *testing.T) {
+	w := httptest.NewRecorder()
+	header := []string{"=cmd|' /C calc'!A0", "Safe"}
+	rows := [][]string{
+		{"=HYPERLINK(\"http://evil\",\"x\")", "ok"},
+		{"+1+1", "@SUM(A1)"},
+		{"-2+3", "\tlead"},
+	}
+
+	writeCSV(w, "test.csv", header, rows, 10, "")
+
+	content := string(w.Body.Bytes()[3:])
+	for _, dangerous := range []string{"\n=cmd", ",=HYPERLINK", "\n+1+1", ",@SUM", "\n-2+3", ",\tlead"} {
+		assert.NotContains(t, content, dangerous, "spreadsheet formula must not start a cell")
+	}
+	assert.Contains(t, content, "'=cmd")
+	assert.Contains(t, content, "'=HYPERLINK")
+	assert.Contains(t, content, "'+1+1")
+	assert.Contains(t, content, "'@SUM(A1)")
+	assert.Contains(t, content, "'-2+3")
+}
+
 func TestGenerateReportPDF_MagicBytes(t *testing.T) {
 	header := []string{"Metric", "Value"}
 	rows := [][]string{{"Revenue", "15000.00"}, {"Trips", "42"}}

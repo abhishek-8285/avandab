@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 	appdb "transport-app/internal/database"
@@ -450,7 +451,7 @@ func (r *sqlAlertRepository) ResolveOpenBySourceType(ctx context.Context, source
 	return res.RowsAffected()
 }
 
-func (r *sqlAlertRepository) MarkAllRead(ctx context.Context, userID string) error {
+func (r *sqlAlertRepository) MarkAllRead(ctx context.Context, userID, tenantID string) error {
 	now := time.Now().UTC()
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE alerts
@@ -458,7 +459,7 @@ func (r *sqlAlertRepository) MarkAllRead(ctx context.Context, userID string) err
 		    acked_by = $1,
 		    acked_at = $2,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE status = 'open' AND (user_id = $3 OR user_id IS NULL)`, userID, now, userID)
+		WHERE tenant_id = $4 AND status = 'open' AND (user_id = $3 OR user_id IS NULL)`, userID, now, userID, tenantID)
 	return err
 }
 
@@ -587,7 +588,7 @@ func (r *sqlAlertRepository) InboxCounts(ctx context.Context, tenantID string) (
 // InboxAck acknowledges from the inbox. Returns false when the row was not
 // in ack_status='open' (Spec 22 edge case 10: second admin's ack is a
 // harmless no-op).
-func (r *sqlAlertRepository) InboxAck(ctx context.Context, alertID, userID string) (bool, error) {
+func (r *sqlAlertRepository) InboxAck(ctx context.Context, alertID, userID, tenantID string) (bool, error) {
 	now := time.Now().UTC()
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE alerts
@@ -597,7 +598,7 @@ func (r *sqlAlertRepository) InboxAck(ctx context.Context, alertID, userID strin
 		    acked_by = $1,
 		    acked_at = $2,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE id = $3 AND ack_status = 'open'`, userID, now, alertID)
+		WHERE id = $3 AND tenant_id = $4 AND ack_status = 'open'`, userID, now, alertID, tenantID)
 	if err != nil {
 		return false, err
 	}
@@ -608,13 +609,13 @@ func (r *sqlAlertRepository) InboxAck(ctx context.Context, alertID, userID strin
 // InboxSnooze hides an open alert until until. Only open rows can be
 // snoozed; re-fires while snoozed increment the same row via dedup without
 // lifting the snooze (Spec 22 edge case 7).
-func (r *sqlAlertRepository) InboxSnooze(ctx context.Context, alertID, userID string, until time.Time) (bool, error) {
+func (r *sqlAlertRepository) InboxSnooze(ctx context.Context, alertID, userID, tenantID string, until time.Time) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE alerts
 		SET ack_status = 'snoozed',
 		    snoozed_until = $1,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE id = $2 AND ack_status = 'open'`, until, alertID)
+		WHERE id = $2 AND tenant_id = $3 AND ack_status = 'open'`, until, alertID, tenantID)
 	if err != nil {
 		return false, err
 	}
@@ -624,23 +625,24 @@ func (r *sqlAlertRepository) InboxSnooze(ctx context.Context, alertID, userID st
 
 // InboxSnoozeAll batch-snoozes open alerts by id; returns how many rows it
 // actually moved (already-handled ids are skipped silently).
-func (r *sqlAlertRepository) InboxSnoozeAll(ctx context.Context, ids []string, userID string, until time.Time) (int64, error) {
+func (r *sqlAlertRepository) InboxSnoozeAll(ctx context.Context, ids []string, userID, tenantID string, until time.Time) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
 	placeholders := strings.Repeat("?,", len(ids))
 	placeholders = placeholders[:len(placeholders)-1]
-	args := make([]any, 0, len(ids)+2)
+	args := make([]any, 0, len(ids)+3)
 	args = append(args, until)
 	for _, id := range ids {
 		args = append(args, id)
 	}
+	args = append(args, tenantID)
 	rebound, rerr := appdb.Rebind(`
 		UPDATE alerts
 		SET ack_status = 'snoozed',
 		    snoozed_until = $1,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE ack_status = 'open' AND id IN (` + placeholders + `)`)
+		WHERE ack_status = 'open' AND tenant_id = $` + strconv.Itoa(len(ids)+2) + ` AND id IN (` + placeholders + `)`)
 	if rerr != nil {
 		return 0, rerr
 	}

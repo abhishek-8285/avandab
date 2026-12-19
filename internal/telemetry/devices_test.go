@@ -226,3 +226,53 @@ func TestDeviceService_ResolveQuarantine_AssignExisting(t *testing.T) {
 	require.NotNil(t, e)
 	assert.Equal(t, QuarantineStatusResolved, e.Status)
 }
+
+// TestDeviceService_RegisterDevice_RejectsForeignVehicle pins M66: a
+// caller-supplied vehicle_id must not bind a device to another tenant's
+// vehicle.
+func TestDeviceService_RegisterDevice_RejectsForeignVehicle(t *testing.T) {
+	db := newTestIngestorDB(t)
+	svc := newTestDeviceService(t, db)
+	insertTestVehicle(t, db, "v-own")
+	_, err := db.Exec(`INSERT INTO vehicles
+		(id, registration_number, vehicle_number, vehicle_type, capacity, insurance_expiry, fitness_expiry, permit_expiry, tenant_id)
+		VALUES ('v-foreign', 'REG-F', 'MH-F', 'truck', 15, date('now','+1 year'), date('now','+1 year'), date('now','+1 year'), '2')`)
+	require.NoError(t, err)
+
+	foreign := "v-foreign"
+	_, err = svc.RegisterDevice(tenantCtx(), RegisterDeviceCommand{IMEI: "X1", VehicleID: &foreign})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "vehicle not found in tenant")
+	n, _ := NewDeviceStore(db).CountByIMEI(tenantCtx(), "1", "X1")
+	assert.Equal(t, 0, n, "rejected registration must not persist")
+
+	missing := "v-missing"
+	_, err = svc.RegisterDevice(tenantCtx(), RegisterDeviceCommand{IMEI: "X2", VehicleID: &missing})
+	require.Error(t, err)
+
+	own := "v-own"
+	_, err = svc.RegisterDevice(tenantCtx(), RegisterDeviceCommand{IMEI: "X3", VehicleID: &own})
+	require.NoError(t, err)
+}
+
+// TestDeviceService_BulkRegister_RejectsForeignVehicle keeps the batch atomic.
+func TestDeviceService_BulkRegister_RejectsForeignVehicle(t *testing.T) {
+	db := newTestIngestorDB(t)
+	svc := newTestDeviceService(t, db)
+	insertTestVehicle(t, db, "v-own")
+	_, err := db.Exec(`INSERT INTO vehicles
+		(id, registration_number, vehicle_number, vehicle_type, capacity, insurance_expiry, fitness_expiry, permit_expiry, tenant_id)
+		VALUES ('v-foreign', 'REG-F', 'MH-F', 'truck', 15, date('now','+1 year'), date('now','+1 year'), date('now','+1 year'), '2')`)
+	require.NoError(t, err)
+
+	own, foreign := "v-own", "v-foreign"
+	_, err = svc.BulkRegister(tenantCtx(), []RegisterDeviceCommand{
+		{IMEI: "B-OK", VehicleID: &own},
+		{IMEI: "B-BAD", VehicleID: &foreign},
+	})
+	require.Error(t, err)
+	for _, imei := range []string{"B-OK", "B-BAD"} {
+		n, _ := NewDeviceStore(db).CountByIMEI(tenantCtx(), "1", imei)
+		assert.Equal(t, 0, n, "batch with a foreign vehicle must roll back %s", imei)
+	}
+}

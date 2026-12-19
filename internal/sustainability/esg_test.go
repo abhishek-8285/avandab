@@ -187,6 +187,9 @@ func TestESG_PeriodicSnapshotAndBRSRReport(t *testing.T) {
 	brsr, err := useCase.GetBRSRReport(ctx, tenantID, now.Format("2006"))
 	require.NoError(t, err)
 	assert.InDelta(t, 0.27, brsr.Scope1EmissionsTonne, 0.01)
+	// Scope 3 must not be a second slice of the same Scope 1 emissions.
+	assert.Zero(t, brsr.Scope3Category4Tonne)
+	assert.InDelta(t, brsr.Scope1EmissionsTonne, brsr.TotalEmissionsTonne, 0.001)
 	assert.Equal(t, 1000.0, brsr.TotalDistanceKM)
 	assert.InDelta(t, 50.0, brsr.GreenFleetSharePct, 0.1) // 500km / 1000km = 50%
 }

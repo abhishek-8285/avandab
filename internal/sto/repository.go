@@ -543,31 +543,47 @@ func (r *SQLRepository) AwardBidTransaction(ctx context.Context, tenantID, listi
 	driverIDVal := winningBid.DriverID
 	vehicleIDVal := winningBid.VehicleID
 
-	// Resolve route ID: if booking linked, prefer booking's route; otherwise lookup/insert matching route
-	routeID := "route-sto-loadboard"
+	// Resolve route ID: if booking linked, prefer booking's route; otherwise
+	// reuse the tenant's route for this lane or create one with a per-lane id.
+	// A shared hard-coded id made later lanes reuse the first lane's route
+	// (and could match another tenant's row).
+	routeID := ""
 	if bkgID.Valid && bkgID.String != "" {
 		var bkgRouteID sql.NullString
-		_ = tx.QueryRowContext(ctx, `SELECT route_id FROM bookings WHERE tenant_id = $1 AND id = $2`, tenantID, bkgID.String).Scan(&bkgRouteID)
+		if err := tx.QueryRowContext(ctx, `SELECT route_id FROM bookings WHERE tenant_id = $1 AND id = $2`, tenantID, bkgID.String).Scan(&bkgRouteID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		if bkgRouteID.Valid && bkgRouteID.String != "" {
 			routeID = bkgRouteID.String
 		}
 	}
-	// Verify route exists in routes table; if not, insert a fallback route for this origin/destination
-	var existingRouteID string
-	err = tx.QueryRowContext(ctx, `
-		SELECT id FROM routes
-		WHERE (id = $1 OR (source = $2 AND destination = $3))
-		  AND (tenant_id = $4 OR tenant_id IS NULL OR tenant_id = '')
-		LIMIT 1`,
-		routeID, originCity, destCity, tenantID).Scan(&existingRouteID)
-	if err == nil && existingRouteID != "" {
-		routeID = existingRouteID
-	} else {
-		// Insert dynamic route ensuring foreign key integrity
-		_, _ = tx.ExecContext(ctx, `
-			INSERT INTO routes (id, tenant_id, source, destination, distance, estimated_hours, standard_fare)
-			VALUES ($1, $2, $3, $4, 100, 4, $5)`,
-			routeID, tenantID, originCity, destCity, winningBid.BidAmount)
+	if routeID != "" {
+		var existingRouteID string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM routes WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
+			routeID, tenantID).Scan(&existingRouteID)
+		if errors.Is(err, sql.ErrNoRows) {
+			routeID = ""
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	if routeID == "" {
+		err := tx.QueryRowContext(ctx, `
+			SELECT id FROM routes
+			WHERE tenant_id = $1 AND source = $2 AND destination = $3
+			LIMIT 1`, tenantID, originCity, destCity).Scan(&routeID)
+		if errors.Is(err, sql.ErrNoRows) {
+			routeID = "route-sto-" + uuid.NewString()
+			if _, ierr := tx.ExecContext(ctx, `
+				INSERT INTO routes (id, tenant_id, source, destination, distance, estimated_hours, standard_fare)
+				VALUES ($1, $2, $3, $4, 100, 4, $5)`,
+				routeID, tenantID, originCity, destCity, winningBid.BidAmount); ierr != nil {
+				return nil, fmt.Errorf("create load-board route: %w", ierr)
+			}
+		} else if err != nil {
+			return nil, err
+		}
 	}
 
 	// Create trip execution record

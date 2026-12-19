@@ -348,13 +348,22 @@ func TestLoadBoard_CounterOfferIntegration(t *testing.T) {
 	err = svc.AcceptCounterOffer(ctx, "tenant-1", co.ID, "carrier-agent")
 	require.NoError(t, err)
 
-	// 4. Verify load board bid is ACCEPTED at ₹32,000
+	// 4. Bid is ACCEPTED but keeps the carrier's original amount: the agreed
+	// counter-offer amount lives on the counter_offers row, not by mutating
+	// the historical bid.
 	var finalBidStatus string
 	var finalBidAmount float64
 	err = db.QueryRow(`SELECT status, bid_amount FROM load_board_bids WHERE id = ?`, bidID).Scan(&finalBidStatus, &finalBidAmount)
 	require.NoError(t, err)
 	assert.Equal(t, "ACCEPTED", finalBidStatus)
-	assert.Equal(t, 32000.0, finalBidAmount)
+	assert.Equal(t, 36000.0, finalBidAmount)
+
+	var coStatus string
+	var coAmount float64
+	err = db.QueryRow(`SELECT status, offered_amount FROM counter_offers WHERE id = ?`, co.ID).Scan(&coStatus, &coAmount)
+	require.NoError(t, err)
+	assert.Equal(t, "ACCEPTED", coStatus)
+	assert.Equal(t, 32000.0, coAmount)
 
 	// 5. Verify load board listing is AWARDED
 	var listingStatus string

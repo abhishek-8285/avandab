@@ -74,7 +74,11 @@ func (s *Service) IngestTelemetry(ctx context.Context, tenantID string, in Inges
 	hasActiveExcursion := false
 
 	if profile != nil {
-		activeExc, err := s.repo.GetActiveExcursion(ctx, tenantID, in.VehicleID, 1)
+		overExc, err := s.repo.GetActiveExcursion(ctx, tenantID, in.VehicleID, 1, ExcursionOverTemp)
+		if err != nil {
+			return nil, err
+		}
+		underExc, err := s.repo.GetActiveExcursion(ctx, tenantID, in.VehicleID, 1, ExcursionUnderTemp)
 		if err != nil {
 			return nil, err
 		}
@@ -82,15 +86,19 @@ func (s *Service) IngestTelemetry(ctx context.Context, tenantID string, in Inges
 		isOverTemp := in.Zone1TempC > profile.Zone1MaxTempC
 		isUnderTemp := in.Zone1TempC < profile.Zone1MinTempC
 
-		if isOverTemp {
+		switch {
+		case isOverTemp:
 			hasActiveExcursion = true
-			severity := SeverityWarning
-			if in.Zone1TempC >= profile.Zone1MaxTempC+3.0 {
-				severity = SeverityCritical
+			severity := excursionSeverity(in.Zone1TempC, profile.Zone1MaxTempC, true)
+			// A reading cannot be both over and under: close the opposite
+			// incident before continuing/opening the over-temp one, otherwise
+			// an UNDER_TEMP record absorbs an OVER_TEMP peak.
+			if underExc != nil {
+				if err := s.resolveExcursion(ctx, underExc, "Temperature returned above the minimum band", now); err != nil {
+					return nil, fmt.Errorf("resolve temperature excursion: %w", err)
+				}
 			}
-
-			if activeExc == nil {
-				// Open new OVER_TEMP excursion
+			if overExc == nil {
 				newExc := &TemperatureExcursion{
 					ID:             uuid.NewString(),
 					TenantID:       tenantID,
@@ -109,23 +117,24 @@ func (s *Service) IngestTelemetry(ctx context.Context, tenantID string, in Inges
 					return nil, fmt.Errorf("persist temperature excursion: %w", err)
 				}
 			} else {
-				// Update peak temperature and duration
-				if in.Zone1TempC > activeExc.PeakTempC {
-					activeExc.PeakTempC = in.Zone1TempC
+				if in.Zone1TempC > overExc.PeakTempC {
+					overExc.PeakTempC = in.Zone1TempC
 				}
-				activeExc.DurationSeconds = int(now.Sub(activeExc.StartTime).Seconds())
-				if err := s.repo.UpdateExcursion(ctx, activeExc); err != nil {
+				overExc.DurationSeconds = int(now.Sub(overExc.StartTime).Seconds())
+				overExc.Severity = higherSeverity(overExc.Severity, severity)
+				if err := s.repo.UpdateExcursion(ctx, overExc); err != nil {
 					return nil, fmt.Errorf("update temperature excursion: %w", err)
 				}
 			}
-		} else if isUnderTemp {
+		case isUnderTemp:
 			hasActiveExcursion = true
-			severity := SeverityWarning
-			if in.Zone1TempC <= profile.Zone1MinTempC-3.0 {
-				severity = SeverityCritical
+			severity := excursionSeverity(in.Zone1TempC, profile.Zone1MinTempC, false)
+			if overExc != nil {
+				if err := s.resolveExcursion(ctx, overExc, "Temperature returned below the maximum band", now); err != nil {
+					return nil, fmt.Errorf("resolve temperature excursion: %w", err)
+				}
 			}
-
-			if activeExc == nil {
+			if underExc == nil {
 				newExc := &TemperatureExcursion{
 					ID:             uuid.NewString(),
 					TenantID:       tenantID,
@@ -144,30 +153,79 @@ func (s *Service) IngestTelemetry(ctx context.Context, tenantID string, in Inges
 					return nil, fmt.Errorf("persist temperature excursion: %w", err)
 				}
 			} else {
-				if in.Zone1TempC < activeExc.PeakTempC {
-					activeExc.PeakTempC = in.Zone1TempC
+				if in.Zone1TempC < underExc.PeakTempC {
+					underExc.PeakTempC = in.Zone1TempC
 				}
-				activeExc.DurationSeconds = int(now.Sub(activeExc.StartTime).Seconds())
-				if err := s.repo.UpdateExcursion(ctx, activeExc); err != nil {
+				underExc.DurationSeconds = int(now.Sub(underExc.StartTime).Seconds())
+				underExc.Severity = higherSeverity(underExc.Severity, severity)
+				if err := s.repo.UpdateExcursion(ctx, underExc); err != nil {
 					return nil, fmt.Errorf("update temperature excursion: %w", err)
 				}
 			}
-		} else if activeExc != nil {
-			// Temperature normalized: resolve active thermal excursion
-			activeExc.EndTime = &now
-			activeExc.DurationSeconds = int(now.Sub(activeExc.StartTime).Seconds())
-			activeExc.Status = ExcursionResolved
-			activeExc.ResolutionNote = "Thermal reading restored within permissible operational band"
-			activeExc.ResolvedBy = "telemetry-engine"
-			if err := s.repo.UpdateExcursion(ctx, activeExc); err != nil {
-				return nil, fmt.Errorf("resolve temperature excursion: %w", err)
+		default:
+			// Temperature normalized: resolve every active thermal incident.
+			if overExc != nil {
+				if err := s.resolveExcursion(ctx, overExc, "Thermal reading restored within permissible operational band", now); err != nil {
+					return nil, fmt.Errorf("resolve temperature excursion: %w", err)
+				}
+			}
+			if underExc != nil {
+				if err := s.resolveExcursion(ctx, underExc, "Thermal reading restored within permissible operational band", now); err != nil {
+					return nil, fmt.Errorf("resolve temperature excursion: %w", err)
+				}
 			}
 		}
 	}
 
-	// Check prolonged door open (> 180 seconds)
+	// Prolonged door open (> 180 s) is its own HACCP incident, recorded on
+	// zone 0 so it is acknowledgeable/resolvable even when the temperature
+	// band is intact. The next closed-door frame resolves it (the previous
+	// boolean-only flag was overwritten and lost the breach forever).
+	doorExc, err := s.repo.GetActiveExcursion(ctx, tenantID, in.VehicleID, 0, ExcursionDoorProlongedOpen)
+	if err != nil {
+		return nil, err
+	}
 	if in.DoorStatus == DoorOpen && in.DoorOpenDurationSec >= 180 {
 		hasActiveExcursion = true
+		severity := SeverityWarning
+		if in.DoorOpenDurationSec >= 300 {
+			severity = SeverityCritical
+		}
+		if doorExc == nil {
+			newExc := &TemperatureExcursion{
+				ID:             uuid.NewString(),
+				TenantID:       tenantID,
+				VehicleID:      in.VehicleID,
+				TripID:         in.TripID,
+				ZoneNumber:     0,
+				ExcursionType:  ExcursionDoorProlongedOpen,
+				Severity:       severity,
+				StartTime:      now.Add(-time.Duration(in.DoorOpenDurationSec) * time.Second),
+				PeakTempC:      in.Zone1TempC,
+				ThresholdTempC: 180,
+				SetpointC:      in.Zone1SetpointC,
+				Status:         ExcursionOpen,
+			}
+			if err := s.repo.CreateExcursion(ctx, newExc); err != nil {
+				return nil, fmt.Errorf("persist door excursion: %w", err)
+			}
+		} else {
+			doorExc.DurationSeconds = int(now.Sub(doorExc.StartTime).Seconds())
+			if doorExc.DurationSeconds < int(in.DoorOpenDurationSec) {
+				doorExc.DurationSeconds = int(in.DoorOpenDurationSec)
+			}
+			if in.Zone1TempC > doorExc.PeakTempC {
+				doorExc.PeakTempC = in.Zone1TempC
+			}
+			doorExc.Severity = higherSeverity(doorExc.Severity, severity)
+			if err := s.repo.UpdateExcursion(ctx, doorExc); err != nil {
+				return nil, fmt.Errorf("update door excursion: %w", err)
+			}
+		}
+	} else if doorExc != nil {
+		if err := s.resolveExcursion(ctx, doorExc, "Reefer door closed", now); err != nil {
+			return nil, fmt.Errorf("resolve door excursion: %w", err)
+		}
 	}
 
 	telem := &ReeferTelemetry{
@@ -329,4 +387,38 @@ func (s *Service) GetFleetMetrics(ctx context.Context, tenantID string) (*ColdCh
 // ListTripSummaries retrieves recent cold-chain compliance certificates.
 func (s *Service) ListTripSummaries(ctx context.Context, tenantID string, limit, offset int) ([]ReeferTripSummary, int, error) {
 	return s.repo.ListTripSummaries(ctx, tenantID, limit, offset)
+}
+
+// excursionSeverity grades a band breach: CRITICAL once the reading is 3°C
+// beyond the breached limit, WARNING otherwise.
+func excursionSeverity(temp, limit float64, over bool) string {
+	if over {
+		if temp >= limit+3.0 {
+			return SeverityCritical
+		}
+		return SeverityWarning
+	}
+	if temp <= limit-3.0 {
+		return SeverityCritical
+	}
+	return SeverityWarning
+}
+
+// higherSeverity keeps the most severe grade across telemetry frames so a
+// WARNING incident can escalate to CRITICAL but never silently downgrade.
+func higherSeverity(a, b string) string {
+	if a == SeverityCritical || b == SeverityCritical {
+		return SeverityCritical
+	}
+	return SeverityWarning
+}
+
+// resolveExcursion closes an incident with its final duration and audit note.
+func (s *Service) resolveExcursion(ctx context.Context, exc *TemperatureExcursion, note string, now time.Time) error {
+	exc.EndTime = &now
+	exc.DurationSeconds = int(now.Sub(exc.StartTime).Seconds())
+	exc.Status = ExcursionResolved
+	exc.ResolutionNote = note
+	exc.ResolvedBy = "telemetry-engine"
+	return s.repo.UpdateExcursion(ctx, exc)
 }

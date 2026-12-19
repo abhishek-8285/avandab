@@ -38,6 +38,7 @@ const (
 	ConsolidationStageInsertFreight   ConsolidationStage = "insert_freight"
 	ConsolidationStageInsertToll      ConsolidationStage = "insert_toll"
 	ConsolidationStageInsertDetention ConsolidationStage = "insert_detention"
+	ConsolidationStageAttachDetention ConsolidationStage = "attach_detention"
 	ConsolidationStageUpdateTotals    ConsolidationStage = "update_totals"
 	ConsolidationStageCommit          ConsolidationStage = "commit"
 )
@@ -240,7 +241,13 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 
 		// 3. Detention Charges Line Items
 		dets, detErr := uc.tripDetentions(ctx, tx, tr.ID, tenantID)
-		if detErr == nil && len(dets) > 0 {
+		if detErr != nil {
+			// A failed detention read must never silently fall back to the
+			// billed figure: the header totals would no longer match the
+			// detention records the customer is charged for.
+			return nil, &ConsolidationError{Stage: ConsolidationStageInsertDetention, Err: detErr}
+		}
+		if len(dets) > 0 {
 			for j := range dets {
 				d := &dets[j]
 				dTaxable := d.amt
@@ -272,10 +279,16 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 				}
 
 				// Mark detention record as attached
-				_, _ = tx.ExecContext(ctx, `
+				attachRes, attachErr := tx.ExecContext(ctx, `
 					UPDATE trip_detentions SET status = 'attached', updated_at = CURRENT_TIMESTAMP
 					WHERE id = $1 AND tenant_id = $2
 				`, d.id, tenantID)
+				if attachErr != nil {
+					return nil, &ConsolidationError{Stage: ConsolidationStageAttachDetention, Err: attachErr}
+				}
+				if n, _ := attachRes.RowsAffected(); n != 1 {
+					return nil, &ConsolidationError{Stage: ConsolidationStageAttachDetention, Err: fmt.Errorf("detention %s not attached: %d rows updated", d.id, n)}
+				}
 
 				sumTaxable += dTaxable
 				sumCGST += dCGST
@@ -291,7 +304,7 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 
 			desc := fmt.Sprintf("Detention Charges: Trip %s", tr.TripNumber)
 			lineID := uuid.NewString()
-			_, _ = tx.ExecContext(ctx, `
+			_, err = tx.ExecContext(ctx, `
 				INSERT INTO invoice_line_items (
 					id, tenant_id, invoice_id, trip_id, line_type, description,
 					quantity, unit_price, amount, hsn_sac_code, unit, rate,
@@ -302,6 +315,9 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 				tr.Detention, tr.Detention, tr.Detention,
 				dTaxable, cgstRate, sgstRate, igstRate,
 				dCGST, dSGST, dIGST, dTotal)
+			if err != nil {
+				return nil, &ConsolidationError{Stage: ConsolidationStageInsertDetention, Err: err}
+			}
 
 			sumTaxable += dTaxable
 			sumCGST += dCGST

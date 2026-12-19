@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -43,6 +44,20 @@ func (s *EventSubscriber) WithPublicBaseURL(base string) *EventSubscriber {
 	return s
 }
 
+// subscribeUnique registers handler once per distinct event type. Several
+// call sites list both a literal and the identical events.* constant, which
+// used to double-subscribe and deliver every message twice.
+func subscribeUnique(bus events.EventBus, eventTypes []string, handler events.Handler) {
+	seen := make(map[string]bool, len(eventTypes))
+	for _, et := range eventTypes {
+		if et == "" || seen[et] {
+			continue
+		}
+		seen[et] = true
+		bus.Subscribe(et, handler)
+	}
+}
+
 // SubscribeEvents registers all transactional communication event listeners on the event bus.
 func (s *EventSubscriber) SubscribeEvents(bus events.EventBus) {
 	if bus == nil {
@@ -59,9 +74,7 @@ func (s *EventSubscriber) SubscribeEvents(bus events.EventBus) {
 		"InvoiceIssuedEvent",
 		"InvoiceCreatedEvent",
 	}
-	for _, et := range invoiceEvents {
-		bus.Subscribe(et, s.HandleInvoiceEvent)
-	}
+	subscribeUnique(bus, invoiceEvents, s.HandleInvoiceEvent)
 
 	// 2. POD / Trip Delivery Events (Email & WhatsApp)
 	podEvents := []string{
@@ -74,9 +87,7 @@ func (s *EventSubscriber) SubscribeEvents(bus events.EventBus) {
 		"trip.delivered",
 		"TripDeliveredEvent",
 	}
-	for _, et := range podEvents {
-		bus.Subscribe(et, s.HandlePODEvent)
-	}
+	subscribeUnique(bus, podEvents, s.HandlePODEvent)
 
 	// 3. Auth & Registration Events (Email)
 	authEvents := []string{
@@ -85,9 +96,7 @@ func (s *EventSubscriber) SubscribeEvents(bus events.EventBus) {
 		"auth.registered",
 		"user.created",
 	}
-	for _, et := range authEvents {
-		bus.Subscribe(et, s.HandleAuthEvent)
-	}
+	subscribeUnique(bus, authEvents, s.HandleAuthEvent)
 
 	// 4. Trip Dispatch Events (WhatsApp to Driver)
 	dispatchEvents := []string{
@@ -101,9 +110,7 @@ func (s *EventSubscriber) SubscribeEvents(bus events.EventBus) {
 		"TripCreatedEvent",
 		"TripScheduledEvent",
 	}
-	for _, et := range dispatchEvents {
-		bus.Subscribe(et, s.HandleTripDispatchEvent)
-	}
+	subscribeUnique(bus, dispatchEvents, s.HandleTripDispatchEvent)
 
 	// 5. Tracking Events (WhatsApp to Shipper/Customer)
 	trackingEvents := []string{
@@ -117,9 +124,7 @@ func (s *EventSubscriber) SubscribeEvents(bus events.EventBus) {
 		"TripStartedEvent",
 		"TripInTransitEvent",
 	}
-	for _, et := range trackingEvents {
-		bus.Subscribe(et, s.HandleTrackingEvent)
-	}
+	subscribeUnique(bus, trackingEvents, s.HandleTrackingEvent)
 }
 
 // HandleInvoiceEvent processes invoice events and enqueues billing emails into comm_outbox.
@@ -260,12 +265,18 @@ func (s *EventSubscriber) HandlePODEvent(ctx context.Context, e events.Event) er
 	if tripID != "" {
 		ePodURL = "/epod/" + tripID
 	}
+	// The link is rendered in email/WhatsApp, so it must be absolute.
+	if s.publicBaseURL != "" && strings.HasPrefix(ePodURL, "/") {
+		ePodURL = s.publicBaseURL + ePodURL
+	}
 
 	// 1. Enqueue Email receipt if email is present
+	var enqueueErrs []error
 	if customerEmail != "" {
 		if _, err := EnqueuePODEmail(ctx, s.db, tenantID, customerEmail, tripNumber, ePodURL, nil); err != nil {
 			s.logger.Error("comm event subscriber: failed to enqueue POD receipt email",
 				"trip_id", tripID, "recipient", customerEmail, "error", err)
+			enqueueErrs = append(enqueueErrs, fmt.Errorf("enqueue POD email: %w", err))
 		} else {
 			s.logger.Info("comm event subscriber: queued POD receipt email",
 				"trip_id", tripID, "trip_number", tripNumber, "recipient", customerEmail)
@@ -277,6 +288,7 @@ func (s *EventSubscriber) HandlePODEvent(ctx context.Context, e events.Event) er
 		if _, err := EnqueuePODWhatsApp(ctx, s.db, tenantID, customerPhone, tripNumber, ePodURL); err != nil {
 			s.logger.Error("comm event subscriber: failed to enqueue POD receipt WhatsApp",
 				"trip_id", tripID, "recipient", customerPhone, "error", err)
+			enqueueErrs = append(enqueueErrs, fmt.Errorf("enqueue POD WhatsApp: %w", err))
 		} else {
 			s.logger.Info("comm event subscriber: queued POD receipt WhatsApp",
 				"trip_id", tripID, "trip_number", tripNumber, "recipient", customerPhone)
@@ -288,7 +300,9 @@ func (s *EventSubscriber) HandlePODEvent(ctx context.Context, e events.Event) er
 			"trip_id", tripID, "event_type", e.Type)
 	}
 
-	return nil
+	// Return enqueue failures so the event is not acked and lost; the bus
+	// retries instead of the receipt silently never being sent.
+	return errors.Join(enqueueErrs...)
 }
 
 // HandleTripDispatchEvent processes trip dispatch events and enqueues WhatsApp messages to the driver.

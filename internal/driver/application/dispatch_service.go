@@ -359,23 +359,20 @@ func (s *DriverAppService) executeTripTransition(ctx context.Context, tenantID, 
 		// Still in transit until the POD/complete step.
 		nextStatus = "in_transit"
 	case "COMPLETE_TRIP":
-		// Document verification check: if pod_required is set, verify a POD
-		// exists. POD proofs live on trip_stops (driver_documents holds
-		// driver-level docs). Fail-closed: any lookup failure blocks.
-		podRequired, _ := payload["pod_required"].(bool)
-		podDocID, _ := payload["pod_document_id"].(string)
-		if podRequired && podDocID == "" {
-			var count int
-			if err := ex.QueryRowContext(ctx, `
-				SELECT COUNT(*) FROM trip_stops
-				WHERE tenant_id = $1 AND trip_id = $2
-				AND pod_url IS NOT NULL AND pod_url != ''`,
-				tenantID, tripID).Scan(&count); err != nil {
-				return DriverCommandResponse{}, fmt.Errorf("check proof of delivery: %w", err)
-			}
-			if count == 0 {
-				return DriverCommandResponse{}, errors.New("proof of delivery (POD) document is required to complete trip")
-			}
+		// Document verification check: derive the POD requirement from the
+		// stops themselves (never from the driver-supplied payload), and
+		// fail closed: any lookup failure blocks.
+		var missingPOD int
+		if err := ex.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM trip_stops
+			WHERE tenant_id = $1 AND trip_id = $2
+			  AND pod_required = 1
+			  AND (pod_url IS NULL OR pod_url = '')`,
+			tenantID, tripID).Scan(&missingPOD); err != nil {
+			return DriverCommandResponse{}, fmt.Errorf("check proof of delivery: %w", err)
+		}
+		if missingPOD > 0 {
+			return DriverCommandResponse{}, errors.New("proof of delivery (POD) document is required to complete trip")
 		}
 		nextStatus = "completed"
 		timestampColumn = "completed_at"

@@ -31,3 +31,29 @@ func TestClientIP_ExplicitProxyCIDRs(t *testing.T) {
 		t.Fatalf("ClientIP = %q, want 1.2.3.4 for configured proxy", got)
 	}
 }
+
+// TestClientIP_UsesRightmostForwardedHop pins M80: the leftmost XFF entry is
+// caller-controlled; the trusted proxy appends the real peer on the right.
+func TestClientIP_UsesRightmostForwardedHop(t *testing.T) {
+	t.Setenv("TRUST_PROXY", "true")
+	t.Setenv("TRUST_PROXY_CIDRS", "")
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:4567"
+	req.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.9")
+	if got := auth.ClientIP(req); got != "203.0.113.9" {
+		t.Fatalf("ClientIP = %q, want rightmost proxy-appended hop 203.0.113.9", got)
+	}
+}
+
+// Configured proxy hops are skipped from the right, so a chain of trusted
+// proxies still resolves the first untrusted address.
+func TestClientIP_SkipsTrustedHopsFromTheRight(t *testing.T) {
+	t.Setenv("TRUST_PROXY", "")
+	t.Setenv("TRUST_PROXY_CIDRS", "127.0.0.0/8, 10.0.0.0/8")
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:4567"
+	req.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.9, 10.1.2.3")
+	if got := auth.ClientIP(req); got != "203.0.113.9" {
+		t.Fatalf("ClientIP = %q, want 203.0.113.9 after skipping trusted 10.1.2.3", got)
+	}
+}

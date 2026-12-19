@@ -352,7 +352,8 @@ func TestClientIP_Branches(t *testing.T) {
 			"X-Real-IP":        "bad2",
 			"X-Forwarded-For":  "198.51.100.9, 10.0.0.1",
 		})
-		assert.Equal(t, "198.51.100.9", ClientIP(req))
+		// Rightmost hop is the one the trusted proxy appended.
+		assert.Equal(t, "10.0.0.1", ClientIP(req))
 	})
 
 	t.Run("XFF with spaces trimmed", func(t *testing.T) {
@@ -360,7 +361,7 @@ func TestClientIP_Branches(t *testing.T) {
 		req := makeReq("127.0.0.1:1234", map[string]string{
 			"X-Forwarded-For": "  203.0.113.10  , 10.0.0.1",
 		})
-		assert.Equal(t, "203.0.113.10", ClientIP(req))
+		assert.Equal(t, "10.0.0.1", ClientIP(req))
 	})
 
 	t.Run("XFF invalid falls to remoteHost", func(t *testing.T) {

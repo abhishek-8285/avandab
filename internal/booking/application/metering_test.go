@@ -115,3 +115,89 @@ func TestMetering_OverQuotaRejected(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "quota")
 }
+
+// Delete returns the hold like cancel does.
+func TestMetering_DeleteReleases(t *testing.T) {
+	db := newCascadeTestDB(t)
+	unitOfWork := uow.NewSQLUnitOfWork(db)
+	clk := clock.NewRealClock()
+	idGen := id.NewUUIDGenerator()
+	ctx := context.Background()
+	tenantID := shared.TenantID("tenant-1")
+	seedCascadeLane(t, db)
+	meter := entitlementApp.NewService(db)
+
+	_, err := db.Exec(`INSERT INTO tenant_subscriptions (id, tenant_id, plan_id, status, current_period_start, current_period_end)
+		VALUES ('sub_m_4', 'tenant-1', 'GROWTH', 'ACTIVE', '2026-01-01 00:00:00', '2026-12-31 00:00:00')`)
+	require.NoError(t, err)
+
+	bookingID, err := NewCreateBookingUseCase(unitOfWork, idGen, clk).WithUsageMeter(meter).Execute(ctx, gateTestCmd(tenantID))
+	require.NoError(t, err)
+
+	require.NoError(t, NewDeleteBookingUseCase(unitOfWork).WithUsageMeter(meter).Execute(ctx, DeleteBookingCommand{
+		BookingID: bookingID, TenantID: tenantID,
+	}))
+
+	var reserved, used int
+	require.NoError(t, db.QueryRow(`SELECT reserved_quantity, used_quantity FROM tenant_usage_meters WHERE tenant_id='tenant-1' AND quota_key='max_trips_per_month'`).Scan(&reserved, &used))
+	assert.Equal(t, 0, reserved)
+	assert.Equal(t, 0, used)
+}
+
+// Terminal bookings are audit records, not deletable rows.
+func TestDeleteBooking_RejectsTerminalStatus(t *testing.T) {
+	db := newCascadeTestDB(t)
+	unitOfWork := uow.NewSQLUnitOfWork(db)
+	clk := clock.NewRealClock()
+	idGen := id.NewUUIDGenerator()
+	ctx := context.Background()
+	tenantID := shared.TenantID("tenant-1")
+	seedCascadeLane(t, db)
+
+	bookingID, err := NewCreateBookingUseCase(unitOfWork, idGen, clk).Execute(ctx, gateTestCmd(tenantID))
+	require.NoError(t, err)
+	require.NoError(t, NewCancelBookingUseCase(unitOfWork, clk).Execute(ctx, CancelBookingCommand{
+		BookingID: bookingID, TenantID: tenantID,
+	}))
+
+	err = NewDeleteBookingUseCase(unitOfWork).Execute(ctx, DeleteBookingCommand{BookingID: bookingID, TenantID: tenantID})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "can be deleted")
+
+	var n int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM bookings WHERE id = ?`, string(bookingID)).Scan(&n))
+	assert.Equal(t, 1, n)
+}
+
+// Releasing a committed booking must not return another booking's hold, and
+// a repeated release is a no-op (per-booking idempotency).
+func TestMetering_ReleaseAfterCommitKeepsOtherHolds(t *testing.T) {
+	db := newCascadeTestDB(t)
+	ctx := context.Background()
+	tenantID := shared.TenantID("tenant-1")
+	meter := entitlementApp.NewService(db)
+
+	_, err := db.Exec(`INSERT INTO tenant_subscriptions (id, tenant_id, plan_id, status, current_period_start, current_period_end)
+		VALUES ('sub_m_5', 'tenant-1', 'GROWTH', 'ACTIVE', '2026-01-01 00:00:00', '2026-12-31 00:00:00')`)
+	require.NoError(t, err)
+
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	require.NoError(t, meter.ReserveBooking(ctx, tx, tenantID, "bk-A"))
+	require.NoError(t, meter.CommitBooking(ctx, tx, tenantID, "bk-A"))
+	require.NoError(t, meter.ReserveBooking(ctx, tx, tenantID, "bk-B"))
+
+	// A was already committed: its release must not consume B's hold.
+	require.NoError(t, meter.ReleaseBooking(ctx, tx, tenantID, "bk-A"))
+	var reserved, used int
+	require.NoError(t, tx.QueryRow(`SELECT reserved_quantity, used_quantity FROM tenant_usage_meters WHERE tenant_id='tenant-1' AND quota_key='max_trips_per_month'`).Scan(&reserved, &used))
+	assert.Equal(t, 1, reserved, "B's hold must survive A's late release")
+	assert.Equal(t, 1, used)
+
+	require.NoError(t, meter.ReleaseBooking(ctx, tx, tenantID, "bk-B"))
+	require.NoError(t, meter.ReleaseBooking(ctx, tx, tenantID, "bk-B")) // idempotent
+	require.NoError(t, tx.QueryRow(`SELECT reserved_quantity FROM tenant_usage_meters WHERE tenant_id='tenant-1' AND quota_key='max_trips_per_month'`).Scan(&reserved))
+	assert.Equal(t, 0, reserved)
+}

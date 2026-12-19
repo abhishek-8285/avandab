@@ -62,6 +62,13 @@ CREATE TABLE trips (
     delivered_at DATETIME,
     completed_at DATETIME
 );
+CREATE TABLE trip_stops (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    trip_id TEXT NOT NULL,
+    pod_required INTEGER NOT NULL DEFAULT 1,
+    pod_url TEXT
+);
 `
 
 func setupTripStatusDB(t *testing.T) *sql.DB {

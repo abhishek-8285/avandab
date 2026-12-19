@@ -399,11 +399,8 @@ func (h *KharchaHandlers) PendingAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if pending == nil {
-		pending = []service.KharchaExpense{}
-	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(pending)
+	_ = json.NewEncoder(w).Encode(PendingExpenseResponses(pending))
 }
 
 // ApproveAPI handles POST /api/v1/kharcha/{id}/approve with JSON response.

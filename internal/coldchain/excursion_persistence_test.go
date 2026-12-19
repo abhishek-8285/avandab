@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,22 +22,35 @@ type failingExcursionRepo struct {
 	createErr       error
 	updateErr       error
 	telemetryStored bool
+	created         []*coldchain.TemperatureExcursion
+	updated         []*coldchain.TemperatureExcursion
 }
 
 func (r *failingExcursionRepo) GetProfile(context.Context, string, string) (*coldchain.ReeferProfile, error) {
 	return r.profile, nil
 }
 
-func (r *failingExcursionRepo) GetActiveExcursion(context.Context, string, string, int) (*coldchain.TemperatureExcursion, error) {
-	return r.active, nil
+func (r *failingExcursionRepo) GetActiveExcursion(_ context.Context, _ string, _ string, _ int, excursionType string) (*coldchain.TemperatureExcursion, error) {
+	if r.active != nil && r.active.ExcursionType == excursionType {
+		return r.active, nil
+	}
+	return nil, nil
 }
 
-func (r *failingExcursionRepo) CreateExcursion(context.Context, *coldchain.TemperatureExcursion) error {
-	return r.createErr
+func (r *failingExcursionRepo) CreateExcursion(_ context.Context, e *coldchain.TemperatureExcursion) error {
+	if r.createErr != nil {
+		return r.createErr
+	}
+	r.created = append(r.created, e)
+	return nil
 }
 
-func (r *failingExcursionRepo) UpdateExcursion(context.Context, *coldchain.TemperatureExcursion) error {
-	return r.updateErr
+func (r *failingExcursionRepo) UpdateExcursion(_ context.Context, e *coldchain.TemperatureExcursion) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	r.updated = append(r.updated, e)
+	return nil
 }
 
 func (r *failingExcursionRepo) UpsertTelemetry(context.Context, *coldchain.ReeferTelemetry) error {
@@ -105,4 +119,96 @@ func TestIngestTelemetry_ExcursionWriteFailureFailsClosed(t *testing.T) {
 		assert.True(t, got.HasActiveExcursion)
 		assert.True(t, repo.telemetryStored)
 	})
+}
+
+// A reading of the opposite direction must not be written into the existing
+// incident: it resolves that one and opens a fresh incident of the right type.
+func TestIngestTelemetry_OppositeDirectionOpensNewExcursion(t *testing.T) {
+	ctx := context.Background()
+	under := &coldchain.TemperatureExcursion{
+		ID: "exc-under", TenantID: "tenant-cc-a", VehicleID: "veh-ref-1",
+		ZoneNumber: 1, ExcursionType: coldchain.ExcursionUnderTemp,
+		Status: coldchain.ExcursionOpen, Severity: coldchain.SeverityWarning,
+		StartTime: time.Now().Add(-10 * time.Minute), PeakTempC: 0.5,
+	}
+	repo := &failingExcursionRepo{profile: chilledProfile(), active: under}
+	svc := coldchain.NewService(repo)
+
+	_, err := svc.IngestTelemetry(ctx, "tenant-cc-a", coldchain.IngestReeferTelemetryInput{
+		VehicleID: "veh-ref-1", Zone1TempC: 12.5, // over max + 3 → critical
+	})
+	require.NoError(t, err)
+
+	require.Len(t, repo.updated, 1, "the opposite-direction incident is resolved")
+	assert.Equal(t, coldchain.ExcursionUnderTemp, repo.updated[0].ExcursionType)
+	assert.Equal(t, coldchain.ExcursionResolved, repo.updated[0].Status)
+	require.NotNil(t, repo.updated[0].EndTime)
+
+	require.Len(t, repo.created, 1, "a new incident of the correct type is opened")
+	assert.Equal(t, coldchain.ExcursionOverTemp, repo.created[0].ExcursionType)
+	assert.Equal(t, coldchain.SeverityCritical, repo.created[0].Severity)
+}
+
+// An existing WARNING incident escalates to CRITICAL when the peak crosses
+// the critical band (severity was previously never persisted on update).
+func TestIngestTelemetry_ExistingExcursionEscalatesSeverity(t *testing.T) {
+	ctx := context.Background()
+	over := &coldchain.TemperatureExcursion{
+		ID: "exc-over", TenantID: "tenant-cc-a", VehicleID: "veh-ref-1",
+		ZoneNumber: 1, ExcursionType: coldchain.ExcursionOverTemp,
+		Status: coldchain.ExcursionOpen, Severity: coldchain.SeverityWarning,
+		StartTime: time.Now().Add(-5 * time.Minute), PeakTempC: 9.0,
+	}
+	repo := &failingExcursionRepo{profile: chilledProfile(), active: over}
+	svc := coldchain.NewService(repo)
+
+	_, err := svc.IngestTelemetry(ctx, "tenant-cc-a", coldchain.IngestReeferTelemetryInput{
+		VehicleID: "veh-ref-1", Zone1TempC: 12.5,
+	})
+	require.NoError(t, err)
+	require.Len(t, repo.updated, 1)
+	assert.Equal(t, coldchain.SeverityCritical, repo.updated[0].Severity)
+	assert.Equal(t, 12.5, repo.updated[0].PeakTempC)
+	assert.Empty(t, repo.created, "no duplicate incident for the same direction")
+}
+
+// A prolonged door-open breach must exist as a HACCP record that escalates and
+// resolves; previously only a boolean flag was set and lost on the next frame.
+func TestIngestTelemetry_ProlongedDoorOpenExcursionLifecycle(t *testing.T) {
+	ctx := context.Background()
+	repo := &failingExcursionRepo{profile: chilledProfile()}
+	svc := coldchain.NewService(repo)
+
+	// 240 s open → WARNING incident created even though temperature is fine.
+	_, err := svc.IngestTelemetry(ctx, "tenant-cc-a", coldchain.IngestReeferTelemetryInput{
+		VehicleID: "veh-ref-1", Zone1TempC: 4.0,
+		DoorStatus: coldchain.DoorOpen, DoorOpenDurationSec: 240,
+	})
+	require.NoError(t, err)
+	require.Len(t, repo.created, 1)
+	doorExc := repo.created[0]
+	assert.Equal(t, coldchain.ExcursionDoorProlongedOpen, doorExc.ExcursionType)
+	assert.Equal(t, coldchain.SeverityWarning, doorExc.Severity)
+	assert.Equal(t, coldchain.ExcursionOpen, doorExc.Status)
+
+	// 320 s open → same incident escalates to CRITICAL.
+	repo.active = doorExc
+	_, err = svc.IngestTelemetry(ctx, "tenant-cc-a", coldchain.IngestReeferTelemetryInput{
+		VehicleID: "veh-ref-1", Zone1TempC: 4.0,
+		DoorStatus: coldchain.DoorOpen, DoorOpenDurationSec: 320,
+	})
+	require.NoError(t, err)
+	require.Len(t, repo.updated, 1)
+	assert.Equal(t, coldchain.SeverityCritical, repo.updated[0].Severity)
+
+	// Door closed → incident resolved with an end time.
+	repo.active = repo.updated[0]
+	_, err = svc.IngestTelemetry(ctx, "tenant-cc-a", coldchain.IngestReeferTelemetryInput{
+		VehicleID: "veh-ref-1", Zone1TempC: 4.0,
+		DoorStatus: coldchain.DoorClosed, DoorOpenDurationSec: 0,
+	})
+	require.NoError(t, err)
+	require.Len(t, repo.updated, 2)
+	assert.Equal(t, coldchain.ExcursionResolved, repo.updated[1].Status)
+	require.NotNil(t, repo.updated[1].EndTime)
 }

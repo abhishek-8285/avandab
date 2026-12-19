@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -54,8 +55,14 @@ func (h *VehicleHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	var currentMileage *float64
 	if milStr := r.PostFormValue("current_mileage"); milStr != "" {
 		if mil, err := strconv.ParseFloat(milStr, 64); err == nil {
+			if math.IsNaN(mil) || math.IsInf(mil, 0) || mil < 0 {
+				h.failPage(w, r, errors.New("current mileage must be a non-negative number"), http.StatusBadRequest, "Vehicle Update Failed")
+				return
+			}
 			currentMileage = &mil
 		}
+		// Unparseable text keeps the stored value (the form input already
+		// constrains to numbers; blank/invalid must never zero the record).
 	}
 	var standardKmpl *float64
 	if s := r.PostFormValue("standard_kmpl"); s != "" {
@@ -73,14 +80,15 @@ func (h *VehicleHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		h.failPage(w, r, err, http.StatusBadRequest, "Vehicle Update Failed")
 		return
 	}
-	var odometer float64
+	var odometer *float64
 	if s := r.PostFormValue("odometer"); s != "" {
-		odometer, _ = strconv.ParseFloat(s, 64)
-	}
-	if odometer == 0 && currentMileage != nil {
-		odometer = *currentMileage
-	} else if currentMileage == nil && odometer > 0 {
-		currentMileage = &odometer
+		if v, err := strconv.ParseFloat(s, 64); err == nil {
+			if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+				h.failPage(w, r, errors.New("odometer must be a non-negative number"), http.StatusBadRequest, "Vehicle Update Failed")
+				return
+			}
+			odometer = &v
+		}
 	}
 	// The edit form has no blocked checkbox; derive the flag from the current
 	// row so editing other fields cannot silently lift a compliance block.
@@ -91,6 +99,27 @@ func (h *VehicleHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.failPage(w, r, err, http.StatusNotFound, "Vehicle Update Failed")
 		return
+	}
+	// Blank odometer/mileage fields keep the stored readings: an edit of some
+	// other field must not zero the fleet's distance records.
+	if odometer == nil {
+		if existing.Odometer > 0 {
+			odo := existing.Odometer
+			odometer = &odo
+		} else if currentMileage != nil {
+			odometer = currentMileage
+		}
+	}
+	if currentMileage == nil {
+		if existing.CurrentMileage != nil {
+			currentMileage = existing.CurrentMileage
+		} else {
+			currentMileage = odometer
+		}
+	}
+	odoValue := 0.0
+	if odometer != nil {
+		odoValue = *odometer
 	}
 	blocked := existing.Blocked || r.PostFormValue("blocked") == "1" || r.PostFormValue("blocked") == "on" || status == vehicleagg.VehicleBlocked
 	blockedReason := strings.TrimSpace(r.PostFormValue("blocked_reason"))
@@ -129,7 +158,7 @@ func (h *VehicleHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		BlockedReason:      blockedReason,
 		RCExpiry:           rcExpiry,
 		PUCExpiry:          pucExpiry,
-		Odometer:           odometer,
+		Odometer:           odoValue,
 		Profile:            profile,
 	})
 	if err != nil {

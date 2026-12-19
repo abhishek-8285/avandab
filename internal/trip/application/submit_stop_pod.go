@@ -45,10 +45,12 @@ func (uc *SubmitStopPODUseCase) Execute(ctx context.Context, cmd SubmitStopPODCo
 		}
 
 		now := uc.clock.Now()
-		if cmd.OTP != "" {
-			if err := t.VerifyStopOTP(cmd.StopID, cmd.OTP, now); err != nil {
-				return err
-			}
+		// Always verify: VerifyStopOTP is a no-op for stops that don't
+		// require an OTP, and fails closed for stops that do when the OTP is
+		// missing. Gating the call on cmd.OTP != "" let an empty field skip
+		// verification entirely.
+		if err := t.VerifyStopOTP(cmd.StopID, cmd.OTP, now); err != nil {
+			return err
 		}
 
 		if err := t.SubmitStopPOD(cmd.StopID, cmd.PODURL, cmd.SignatureURL, cmd.Notes, now); err != nil {

@@ -118,9 +118,12 @@ func (s *Service) CreateAudit(ctx context.Context, tenantID string, in CreateAud
 	var tripData *TripAuditData
 	if in.TripID != nil && *in.TripID != "" {
 		td, err := s.repo.GetTripAuditData(ctx, tenantID, *in.TripID)
-		if err == nil {
-			tripData = td
+		if err != nil {
+			// Auditing against the carrier's own numbers because the trip
+			// could not be read is not an audit: surface it.
+			return nil, fmt.Errorf("load trip ground truth: %w", err)
 		}
+		tripData = td
 	}
 
 	// Determine vehicle and vendor
@@ -157,13 +160,17 @@ func (s *Service) CreateAudit(ctx context.Context, tenantID string, in CreateAud
 
 	// 1. Distance Ground Truth
 	gpsDistance := 0.0
+	gpsIndependent := false
 	if in.GPSDistanceKM != nil {
 		gpsDistance = *in.GPSDistanceKM
+		gpsIndependent = true
 	} else if tripData != nil {
 		if tripData.StartOdometer != nil && tripData.CloseOdometer != nil && *tripData.CloseOdometer > *tripData.StartOdometer {
 			gpsDistance = *tripData.CloseOdometer - *tripData.StartOdometer
+			gpsIndependent = true
 		} else if tripData.RouteDistanceKM > 0 {
 			gpsDistance = tripData.RouteDistanceKM
+			gpsIndependent = true
 		}
 	}
 	if gpsDistance == 0.0 && in.BilledDistanceKM > 0.0 {
@@ -172,41 +179,51 @@ func (s *Service) CreateAudit(ctx context.Context, tenantID string, in CreateAud
 
 	// 2. Weight Ground Truth
 	actualWeight := 0.0
+	weightIndependent := false
 	if in.ActualWeightKG != nil {
 		actualWeight = *in.ActualWeightKG
+		weightIndependent = true
 	} else if tripData != nil && tripData.CargoWeightKG > 0 {
 		actualWeight = tripData.CargoWeightKG
+		weightIndependent = true
 	} else if in.BilledWeightKG > 0 {
 		actualWeight = in.BilledWeightKG
 	}
 
 	// 3. Rate Ground Truth
 	auditedRate := 0.0
+	rateIndependent := false
 	minCharge := 0.0
 	freeDetentionHours := 0.0
 	detentionRatePerHour := 0.0
 
 	if rateCard != nil {
 		auditedRate = rateCard.Rate
+		rateIndependent = true
 		minCharge = rateCard.MinCharge
 		freeDetentionHours = rateCard.FreeDetentionHours
 		detentionRatePerHour = rateCard.DetentionRatePerHour
 	} else if tripData != nil && tripData.StandardFare > 0 {
 		auditedRate = tripData.StandardFare
+		rateIndependent = true
 	}
 
 	if in.AuditedRate != nil {
 		auditedRate = *in.AuditedRate
+		rateIndependent = true
 	} else if auditedRate == 0.0 && in.BilledRate > 0 {
 		auditedRate = in.BilledRate
 	}
 
 	// 4. Toll Ground Truth (from FASTag)
 	auditedTolls := 0.0
+	tollIndependent := false
 	if in.AuditedTollCharges != nil {
 		auditedTolls = *in.AuditedTollCharges
+		tollIndependent = true
 	} else if tripData != nil {
 		auditedTolls = tripData.FASTagTolls
+		tollIndependent = true
 	} else {
 		auditedTolls = in.BilledTollCharges
 	}
@@ -365,9 +382,21 @@ func (s *Service) CreateAudit(ctx context.Context, tenantID string, in CreateAud
 		})
 	}
 
+	verifiedEligible := gpsIndependent && rateIndependent
+	if billingBasis == BillingBasisPerKG || billingBasis == BillingBasisPerTon {
+		verifiedEligible = verifiedEligible && weightIndependent
+	}
+	if in.BilledTollCharges > 0 {
+		verifiedEligible = verifiedEligible && tollIndependent
+	}
 	status := AuditStatusVerified
 	if overbilling > 0.0 || len(flags) > 0 {
 		status = AuditStatusDiscrepancyFlagged
+	} else if !verifiedEligible {
+		// Without independent ground truth the "audit" only compares the
+		// carrier's numbers with themselves: never certify it.
+		status = AuditStatusPending
+		flags = append(flags, "GROUND_TRUTH_INCOMPLETE")
 	}
 
 	var rateCardIDPtr *string

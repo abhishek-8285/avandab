@@ -30,6 +30,16 @@ func setupCustomerTestDB(t *testing.T) *sql.DB {
 	('cust-2', 'tenant-1', 'Beta Ltd', 'beta@test.com', '9876543211'),
 	('cust-other-tenant', 'tenant-2', 'Gamma Corp', 'gamma@test.com', '9876543212');
 
+	CREATE TABLE routes (
+		id TEXT PRIMARY KEY,
+		tenant_id TEXT,
+		source TEXT,
+		destination TEXT,
+		distance REAL,
+		estimated_hours REAL,
+		standard_fare REAL
+	);
+
 	CREATE TABLE drivers (
 		id TEXT PRIMARY KEY,
 		tenant_id TEXT NOT NULL,
@@ -255,6 +265,14 @@ func TestPhase7_CustomerBookingWorkflow(t *testing.T) {
 	assert.Equal(t, "confirmed", bookResp1.Status)
 	assert.False(t, bookResp1.IsIdempotent)
 	assert.Equal(t, quote.TotalPrice, bookResp1.TotalPrice)
+
+	// The booking references a real routes row, not the "origin -> destination" display string.
+	var bookingRouteID string
+	require.NoError(t, db.QueryRow(`SELECT route_id FROM bookings WHERE id = ?`, bookResp1.BookingID).Scan(&bookingRouteID))
+	assert.NotContains(t, bookingRouteID, "->")
+	var routeExists int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM routes WHERE id = ?`, bookingRouteID).Scan(&routeExists))
+	assert.Equal(t, 1, routeExists, "booking.route_id must reference routes(id)")
 
 	// Invariant: Duplicate booking creation with same idempotency key returns identical booking
 	bookResp2, err := svc.CreateBooking(ctx, tenantID, customerID, bookReq)

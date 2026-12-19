@@ -163,6 +163,10 @@ func (vs *VectorStore) Search(ctx context.Context, queryEmbedding []float64, top
 		})
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate chunks: %w", err)
+	}
+
 	sortScored(results)
 
 	if topK > len(results) {

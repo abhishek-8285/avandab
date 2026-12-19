@@ -20,7 +20,7 @@ type RoutingConfig struct {
 // env-only change: set DATABASE_DRIVER plus DATABASE_URL (and pool sizing)
 // — no code edits required. Drivers are registered by internal/database.
 type DatabaseConfig struct {
-	Driver          string        // sqlite (default) | postgres | mysql
+	Driver          string        // sqlite (default) | postgres
 	URL             string        // engine-specific DSN
 	MaxOpenConns    int           // 0 = engine default; sqlite default 64
 	MaxIdleConns    int           // negative = Go default; sqlite default 32
@@ -418,7 +418,7 @@ func Load() *Config {
 	}
 
 	// Database: driver defaults to sqlite with the legacy file DSN. Setting
-	// DATABASE_DRIVER=postgres|mysql plus a matching DATABASE_URL switches
+	// DATABASE_DRIVER=postgres plus a matching DATABASE_URL switches
 	// engines without touching code (pool knobs are optional).
 	dbURL := getEnv("DATABASE_URL", "file:transport.db?mode=rwc&cache=shared&_foreign_keys=on&_journal_mode=WAL")
 	dbDriver := strings.ToLower(getEnv("DATABASE_DRIVER", "sqlite"))
@@ -754,12 +754,8 @@ func (c *Config) Validate() error {
 		if strings.TrimSpace(dsn) == "" {
 			return fmt.Errorf("DATABASE_URL: required when DATABASE_DRIVER=postgres")
 		}
-	case "mysql":
-		if strings.TrimSpace(dsn) == "" {
-			return fmt.Errorf("DATABASE_URL: required when DATABASE_DRIVER=mysql")
-		}
 	default:
-		return fmt.Errorf("DATABASE_DRIVER: unsupported driver %q; use sqlite, postgres or mysql", c.Database.Driver)
+		return fmt.Errorf("DATABASE_DRIVER: unsupported driver %q; use sqlite or postgres", c.Database.Driver)
 	}
 
 	switch c.Cache.Driver {

@@ -670,16 +670,20 @@ func (r *Repository) AwardLoadBoardBidTransaction(
 
 	now := time.Now().UTC()
 
-	// 1. Mark winning bid accepted
-	_, err = tx.ExecContext(ctx, `
+	// 1. Mark winning bid accepted. Only a still-submitted bid of THIS
+	// listing may win, and the carrier's original bid amount is never
+	// rewritten with the counter-offer amount.
+	res, err := tx.ExecContext(ctx, `
 		UPDATE load_board_bids SET 
 			status = 'ACCEPTED',
-			bid_amount = ?,
 			decided_at = ?
-		WHERE id = ? AND tenant_id = ?`,
-		awardedRate, now, bidID, tenantID)
+		WHERE id = ? AND tenant_id = ? AND listing_id = ? AND status = 'SUBMITTED'`,
+		now, bidID, tenantID, listingID)
 	if err != nil {
 		return fmt.Errorf("failed to accept winning load board bid: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return fmt.Errorf("winning load board bid %s is not open for award", bidID)
 	}
 
 	// 2. Reject other bids
@@ -693,15 +697,18 @@ func (r *Repository) AwardLoadBoardBidTransaction(
 		return fmt.Errorf("failed to reject competitor load board bids: %w", err)
 	}
 
-	// 3. Mark listing awarded
-	_, err = tx.ExecContext(ctx, `
+	// 3. Mark listing awarded, guarding its status so a second award loses.
+	res, err = tx.ExecContext(ctx, `
 		UPDATE load_board_listings SET
 			status = 'AWARDED',
 			updated_at = ?
-		WHERE id = ? AND tenant_id = ?`,
+		WHERE id = ? AND tenant_id = ? AND status IN ('OPEN', 'BIDDING')`,
 		now, listingID, tenantID)
 	if err != nil {
 		return fmt.Errorf("failed to update load board listing awarded status: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return fmt.Errorf("load board listing %s is no longer open for award", listingID)
 	}
 
 	return tx.Commit()

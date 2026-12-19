@@ -157,6 +157,17 @@ func PlaybackHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		summary, stops := computeSummary(points)
+		if truncated {
+			// The summary describes the trip, not the page the client asked
+			// for: recompute over every point in the requested range so a
+			// paginated playback doesn't report one page's distance/duration.
+			allPoints, allErr := fetchAllTripPointsRange(r.Context(), db, tenantID, vehicleID, tripID, since, until)
+			if allErr != nil {
+				http.Error(w, `{"error":"playback summary query failed"}`, http.StatusInternalServerError)
+				return
+			}
+			summary, stops = computeSummary(allPoints)
+		}
 		geofences, _ := fetchGeofenceEvents(r.Context(), db, tenantID, tripID, since, until)
 		detentions, _ := fetchDetentions(r.Context(), db, tenantID, tripID)
 

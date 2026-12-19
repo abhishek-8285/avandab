@@ -334,6 +334,11 @@ func (w *Worker) ensureJobCard(ctx context.Context, tenant, vehicleID, scheduleI
 		wo.ScheduleID = &scheduleID
 	}
 	if err := w.repo.CreateWorkOrder(ctx, wo); err != nil {
+		// A concurrent sweep may have won the open-card unique index: keep
+		// its card instead of logging a duplicate-creation failure.
+		if open, ferr := w.repo.FindOpenWorkOrder(ctx, tenant, vehicleID, scheduleID); ferr == nil && open != nil {
+			return
+		}
 		w.logger.Error("failed to open job card", "vehicle_id", vehicleID, "error", err)
 		return
 	}
@@ -341,18 +346,32 @@ func (w *Worker) ensureJobCard(ctx context.Context, tenant, vehicleID, scheduleI
 }
 
 // EvaluateResolution checks if all due conditions for a vehicle have been cleared.
+// A failed safety query keeps the due flag in place: resolution must be proven,
+// never assumed.
 func (w *Worker) EvaluateResolution(ctx context.Context, vehicleID string) {
 	// 1. Check unresolved critical DTCs
 	critDTCs, err := w.repo.ListUnresolvedCriticalDtc(ctx, vehicleID)
-	if err == nil && len(critDTCs) > 0 {
+	if err != nil {
+		w.logger.Error("maintenance: cannot evaluate resolution (DTC query failed)", "vehicle_id", vehicleID, "error", err)
+		return
+	}
+	if len(critDTCs) > 0 {
 		return // Critical DTCs still unresolved
 	}
 
 	// 2. Check active schedules
 	schedules, err := w.repo.ListActiveSchedules(ctx, vehicleID)
-	if err == nil {
+	if err != nil {
+		w.logger.Error("maintenance: cannot evaluate resolution (schedule query failed)", "vehicle_id", vehicleID, "error", err)
+		return
+	}
+	{
 		now := time.Now().UTC()
-		latestOdo, _ := w.repo.GetLatestOdometer(ctx, vehicleID)
+		latestOdo, err := w.repo.GetLatestOdometer(ctx, vehicleID)
+		if err != nil {
+			w.logger.Error("maintenance: cannot evaluate resolution (odometer query failed)", "vehicle_id", vehicleID, "error", err)
+			return
+		}
 		for _, s := range schedules {
 			if s.DueKM != nil && latestOdo >= *s.DueKM {
 				return
@@ -385,23 +404,29 @@ func (w *Worker) EvaluateResolution(ctx context.Context, vehicleID string) {
 	var activeWOCount int
 	if err := w.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM work_orders
-		WHERE vehicle_id = $1 AND status IN ('in_progress', 'assigned')`, vehicleID).Scan(&activeWOCount); err == nil && activeWOCount > 0 {
+		WHERE vehicle_id = $1 AND status IN ('in_progress', 'assigned')`, vehicleID).Scan(&activeWOCount); err != nil {
+		w.logger.Error("maintenance: cannot evaluate resolution (work order query failed)", "vehicle_id", vehicleID, "error", err)
+		return
+	}
+	if activeWOCount > 0 {
 		return // Work orders still in progress / assigned
 	}
 
 	// Clear maintenance due
-	if err := w.repo.ClearMaintenanceDue(ctx, vehicleID); err == nil {
-		if w.bus != nil {
-			evt := events.Event{
-				Type: "maintenance.cleared",
-				Payload: map[string]interface{}{
-					"vehicle_id": vehicleID,
-					"tenant_id":  w.vehicleTenant(ctx, vehicleID),
-					"cleared_at": time.Now().UTC().Format(time.RFC3339),
-				},
-			}
-			w.safePublish(ctx, evt)
+	if err := w.repo.ClearMaintenanceDue(ctx, vehicleID); err != nil {
+		w.logger.Error("maintenance: failed to clear due flag", "vehicle_id", vehicleID, "error", err)
+		return
+	}
+	if w.bus != nil {
+		evt := events.Event{
+			Type: "maintenance.cleared",
+			Payload: map[string]interface{}{
+				"vehicle_id": vehicleID,
+				"tenant_id":  w.vehicleTenant(ctx, vehicleID),
+				"cleared_at": time.Now().UTC().Format(time.RFC3339),
+			},
 		}
+		w.safePublish(ctx, evt)
 	}
 }
 

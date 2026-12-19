@@ -154,6 +154,17 @@ func TestMultiStopTrip_FullLifecycleAndInvariants(t *testing.T) {
 		t.Fatalf("Invariant failed: completing Stop 2 without OTP/POD must fail")
 	}
 
+	// Submit Stop 2 POD with no OTP -> must fail closed (OTP is required).
+	err = submitStopPODUC.Execute(ctx, SubmitStopPODCommand{
+		TripID:   tripID,
+		StopID:   "stop_jaipur_drop",
+		TenantID: tenantID,
+		PODURL:   "https://s3.example.com/pod_jaipur.jpg",
+	})
+	if err == nil {
+		t.Fatalf("Invariant failed: missing required OTP must be rejected")
+	}
+
 	// Submit Stop 2 POD with invalid OTP -> should fail
 	err = submitStopPODUC.Execute(ctx, SubmitStopPODCommand{
 		TripID:   tripID,
