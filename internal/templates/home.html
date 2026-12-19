@@ -435,6 +435,62 @@
             .story-continue{animation:none!important}
         }
 
+        /* ── Modern landing polish ─────────────────────────────────────── */
+        #main :focus-visible{outline:2px solid var(--color-primary);outline-offset:3px;border-radius:.5rem}
+
+        /* Anchor jumps land below the sticky public header. */
+        html{scroll-padding-top:5.5rem}
+        #main section[id]{scroll-margin-top:5.5rem}
+        @media (prefers-reduced-motion: no-preference){html{scroll-behavior:smooth}}
+        ::selection{background:color-mix(in srgb,var(--color-primary) 24%,transparent);color:var(--color-on-surface)}
+
+        /* Gradient washes instead of flat bands. */
+        #benefits{background:linear-gradient(180deg,var(--color-background) 0%,var(--color-surface-container-low) 55%,var(--color-background) 100%)}
+        #calculator{background:radial-gradient(120% 80% at 80% 0%,color-mix(in srgb,var(--color-primary) 8%,transparent) 0%,transparent 55%),var(--color-surface-container-low)}
+        #faq{background:linear-gradient(180deg,var(--color-surface-container-lowest),var(--color-surface-container-low))}
+
+        /* Typography rhythm. */
+        #main h2{letter-spacing:-.02em;text-wrap:balance}
+        #main p{text-wrap:pretty}
+
+        /* Benefit / persona cards. */
+        .feat-groups{gap:1rem}
+        .feat-group{background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:1rem;padding:1.25rem 1.25rem 1.35rem;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+        .feat-group:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--color-primary) 35%,var(--color-border-subtle));box-shadow:0 14px 32px -18px color-mix(in srgb,var(--color-primary) 35%,transparent)}
+        .feat-group .fg-icon{width:2.4rem;height:2.4rem;border-radius:.7rem;background:color-mix(in srgb,var(--color-primary) 10%,transparent);color:var(--color-primary)}
+
+        /* FAQ as cards. */
+        .faq{display:grid;gap:.6rem;border-top:0}
+        .faq-item{border:1px solid var(--color-border-subtle);border-radius:.9rem;padding:0 1.1rem;background:var(--color-surface-container-lowest);transition:border-color .15s ease,box-shadow .15s ease}
+        .faq-item:hover{border-color:color-mix(in srgb,var(--color-primary) 30%,var(--color-border-subtle))}
+        .faq-item summary{padding:1rem 0}
+        .faq-item p{padding:0 0 1.05rem}
+
+        /* Comparison table. */
+        #comparison table th{padding:.9rem 1rem}
+        #comparison table td{padding:.85rem 1rem}
+
+        /* Testimonial cards. */
+        #stories figure{height:100%;border:1px solid var(--color-border-subtle);border-radius:1.1rem;padding:1.4rem;background:var(--color-surface-container-lowest);transition:transform .18s ease,box-shadow .18s ease}
+        #stories figure:hover{transform:translateY(-2px);box-shadow:0 18px 40px -24px color-mix(in srgb,var(--color-on-surface) 40%,transparent)}
+        #stories blockquote{font-size:1.05rem;line-height:1.45}
+
+        /* Hero chips + CTA depth. */
+        .hero-premium .hero-trust{background:color-mix(in srgb,var(--color-surface-container-lowest) 70%,transparent);backdrop-filter:blur(8px)}
+        .hero-premium a[href="/register"]{box-shadow:0 14px 30px -14px color-mix(in srgb,var(--color-primary) 70%,transparent)}
+
+        /* Gradient section separators instead of hard rules. */
+        #main > section{border-top-color:transparent;position:relative}
+        #main > section::before{content:"";position:absolute;top:0;left:8%;right:8%;height:1px;background:linear-gradient(90deg,transparent,var(--color-border-subtle) 20%,var(--color-border-subtle) 80%,transparent);pointer-events:none}
+        #main > section.hero-premium::before,#main > section.story::before{display:none}
+
+        /* Hero product window: gradient hairline + gentle 3D on wide screens. */
+        .hero-window{position:relative}
+        .hero-window::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(140deg,color-mix(in srgb,var(--color-primary) 45%,transparent),transparent 42%,color-mix(in srgb,var(--color-primary) 18%,transparent));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+        @media(min-width:1280px){.hero-window{transform:perspective(1400px) rotateY(-3deg) rotateX(1.2deg);transition:transform .4s ease}.hero-window:hover{transform:none}}
+
+        /* Mobile conversion dock. */
+        #mobile-sticky-dock{backdrop-filter:blur(14px) saturate(1.2)}
     </style>
     <script>
         document.documentElement.classList.add("js");
@@ -484,7 +540,7 @@
 
               <h1 class="hero-enter d2 font-display text-display font-[800] tracking-[-0.035em] text-on-surface text-balance">
                 {{t "home.h1a"}}<br/>
-                <span class="bg-gradient-to-br from-primary via-primary to-primary bg-clip-text text-transparent" style="filter: saturate(1.1)">{{t "home.h1b"}}</span><br/>
+                <span class="bg-clip-text text-transparent" style="background-image: linear-gradient(115deg, var(--color-primary) 10%, color-mix(in srgb, var(--color-primary) 55%, #22d3ee) 100%); filter: saturate(1.1)">{{t "home.h1b"}}</span><br/>
                 {{t "home.h1c"}}
               </h1>
 
@@ -526,7 +582,7 @@
               <div class="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-primary/18 via-primary/7 to-transparent blur-3xl"></div>
               <div class="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2 h-[420px] w-[420px] rounded-full bg-primary/8 blur-[60px]"></div>
 
-              <div class="relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]" role="img" aria-label="{{t "home.hero_mockup"}}">
+              <div class="hero-window relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]" role="img" aria-label="{{t "home.hero_mockup"}}">
                 <!-- window chrome -->
                 <div class="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-container-low/70 backdrop-blur px-4 py-3">
                   <div class="flex items-center gap-2">
