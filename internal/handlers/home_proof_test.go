@@ -86,4 +86,6 @@ func TestHomeSectionsAreBalanced(t *testing.T) {
 	body := buf.String()
 	require.Equal(t, strings.Count(body, "<section"), strings.Count(body, "</section>"),
 		"unbalanced <section> tags: a later section is nested inside an earlier one")
+	require.Equal(t, strings.Count(body, "<div"), strings.Count(body, "</div>"),
+		"unbalanced <div> tags: the story stage or another block wraps content it should not")
 }

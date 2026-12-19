@@ -489,6 +489,29 @@
         .hero-window::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(140deg,color-mix(in srgb,var(--color-primary) 45%,transparent),transparent 42%,color-mix(in srgb,var(--color-primary) 18%,transparent));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
         @media(min-width:1280px){.hero-window{transform:perspective(1400px) rotateY(-3deg) rotateX(1.2deg);transition:transform .4s ease}.hero-window:hover{transform:none}}
 
+        /* Motion discipline: the story is scroll-driven, so it keeps only
+           state-driven transitions and scroll-linked truck travel. Perpetual
+           decorative loops (spinning wheels, drifting clouds, bouncing
+           arrows, floating papers, wiggling calls) read as noise, not
+           information. */
+        .story-stage .cloud,.story-stage .scene-skyline svg,.story-stage .scene-roadside svg,
+        .story-stage .lane-dashes,.story-stage .wheel,.story-stage .truck-bob,
+        .story-stage .puff,.story-stage .scene-glow,.story-stage .ping,
+        .story-stage .loadbox,.story-stage .fx-note,.story-stage .fx-note i,
+        .story-stage .cust-bubble,.story-stage .paper,.story-stage .coin,.story-stage .drop,
+        .story-stage .loss-chip,.story-stage .zip,.story-stage .fx-call,.story-stage .fx-call svg,
+        .story-continue,.story-down,.chapter-continue,
+        .hero-premium [style*="heroFloat"],.hero-premium [style*="heroTruck"]{animation:none!important}
+        /* Static resting pose for elements whose transform lived in keyframes. */
+        .story-stage .paper{transform:rotate(var(--rot,0deg))}
+        .story-stage .fx-note i{width:var(--w,85%)}
+
+        /* One story card at a time: chapters are tall scroll tracks, so the
+           next card used to overlap the previous one and the scene copy. */
+        .js .story-chapter .story-card{transition:opacity .5s ease,transform .5s ease}
+        .js .story-chapter:not(.is-active) .story-card{opacity:0;transform:translateY(24px);pointer-events:none}
+        .js .story-chapter.is-active .story-card{opacity:1;transform:none}
+
         /* Mobile conversion dock. */
         #mobile-sticky-dock{backdrop-filter:blur(14px) saturate(1.2)}
     </style>
@@ -1028,13 +1051,9 @@
                 <span class="sc-text">{{t "home.scroll_more"}}</span>
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
             </span>
-            <div class="story-down" aria-hidden="true">
-                <span>{{t "home.keep_scrolling"}}</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
-            </div>
         </div>
 
-        <div class="story-chapter" data-scene="business">
+        <div class="story-chapter is-active" data-scene="business">
             <div class="story-card reveal">
                 <div class="step-chip"><b>1</b>{{t "home.s1_kicker"}}</div>
                 <h2>{{t "home.s1_title"}}</h2>
@@ -1544,14 +1563,19 @@
             var bar = document.querySelector(".story-progress-bar");
             var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             if ("IntersectionObserver" in window && chapters.length) {
+                var activate = function (chapter) {
+                    stage.dataset.state = chapter.dataset.scene;
+                    chapters.forEach(function (c) { c.classList.toggle("is-active", c === chapter); });
+                };
                 var io = new IntersectionObserver(function (entries) {
                     entries.forEach(function (entry) {
-                        if (entry.isIntersecting) {
-                            stage.dataset.state = entry.target.dataset.scene;
-                        }
+                        if (entry.isIntersecting) activate(entry.target);
                     });
                 }, { rootMargin: "-42% 0px -42% 0px", threshold: 0 });
                 chapters.forEach(function (c) { io.observe(c); });
+            } else {
+                // No observer: show every chapter rather than hiding them.
+                chapters.forEach(function (c) { c.classList.add("is-active"); });
             }
             if (bar && !reduce && chapters.length) {
                 var story = document.getElementById("story");
