@@ -2815,5 +2815,11 @@
   "home.cmp_lang": "Languages",
   "home.cmp_lang_multi": "Hindi + 6 Indian languages",
   "home.cmp_lang_en": "English-first",
-  "nav.pricing": "Pricing"
+  "nav.pricing": "Pricing",
+  "home.final_eyebrow": "Get started",
+  "home.final_title": "Run your fleet from one screen.",
+  "home.final_sub": "Start free with the whole toolkit, or talk to us first.",
+  "home.final_start": "Start free",
+  "home.final_demo": "Book a demo",
+  "home.final_pricing": "See what's included in each plan →"
 }
