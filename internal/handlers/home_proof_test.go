@@ -69,3 +69,21 @@ func TestHomeDesignerHygiene(t *testing.T) {
 	require.NotContains(t, body, `"Truck chahiye kal subah"`, "curly quotes, not straight")
 	require.Contains(t, body, "aria-live=\"polite\"", "async calculator results need aria-live")
 }
+
+// Every <section> must be closed: an unclosed one silently nests all later
+// sections (calculator, comparison, FAQ) inside it, breaking anchors,
+// landmarks and section-scoped styling.
+func TestHomeSectionsAreBalanced(t *testing.T) {
+	app, _ := setupZMOTMReportsTestApp(t)
+	tmpl := app.Templates.Lookup("home.html")
+	require.NotNil(t, tmpl, "home.html must parse")
+	var buf strings.Builder
+	err := tmpl.Execute(&buf, map[string]interface{}{
+		"Version": "test", "Title": "t", "SEODescription": "t",
+		"CanonicalPath": "/", "NoIndex": false, "OGType": "website",
+	})
+	require.NoError(t, err)
+	body := buf.String()
+	require.Equal(t, strings.Count(body, "<section"), strings.Count(body, "</section>"),
+		"unbalanced <section> tags: a later section is nested inside an earlier one")
+}

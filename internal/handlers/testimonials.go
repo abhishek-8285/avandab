@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"time"
 )
 
 // Testimonial is a real customer statement shown on the landing page.
@@ -21,27 +22,39 @@ type Testimonial struct {
 	Sample bool `json:"sample,omitempty"`
 }
 
+// testimonialsCacheTTL matches the deployment runbook: the file is re-read at
+// most every 15 minutes, so publishing a quote needs no process restart.
+const testimonialsCacheTTL = 15 * time.Minute
+
 var (
-	testimonialsOnce sync.Once
+	testimonialsMu   sync.Mutex
 	testimonialsList []Testimonial
+	testimonialsAt   time.Time
 )
 
-// landingTestimonials loads config/testimonials.json once per process.
+// landingTestimonials loads config/testimonials.json with a 15-minute TTL.
 func landingTestimonials() []Testimonial {
-	testimonialsOnce.Do(func() {
-		path := os.Getenv("TESTIMONIALS_PATH")
-		if path == "" {
-			path = "config/testimonials.json"
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return // absent file is the normal "no testimonials yet" case
-		}
-		testimonialsList = parseTestimonials(raw)
-		if len(testimonialsList) == 0 && len(raw) > 0 {
-			slog.Warn("testimonials: file present but no complete entries", "path", path)
-		}
-	})
+	testimonialsMu.Lock()
+	defer testimonialsMu.Unlock()
+
+	if !testimonialsAt.IsZero() && time.Since(testimonialsAt) < testimonialsCacheTTL {
+		return testimonialsList
+	}
+	testimonialsAt = time.Now()
+	testimonialsList = nil
+
+	path := os.Getenv("TESTIMONIALS_PATH")
+	if path == "" {
+		path = "config/testimonials.json"
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil // absent file is the normal "no testimonials yet" case
+	}
+	testimonialsList = parseTestimonials(raw)
+	if len(testimonialsList) == 0 && len(raw) > 0 {
+		slog.Warn("testimonials: file present but no complete entries", "path", path)
+	}
 	return testimonialsList
 }
 

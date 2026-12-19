@@ -2788,5 +2788,22 @@
   "tr.kmpl": "KMPL",
   "tr.avg_speed": "औसत गति",
   "tr.max_speed": "अधिकतम गति",
-  "tr.anomalies": "फ्यूल अलर्ट"
+  "tr.anomalies": "फ्यूल अलर्ट",
+  "home.proof_strip": "भारतीय फ्लीट संचालन के लिए बना",
+  "home.hero_mockup": "ऑपरेशन कॉकपिट पूर्वावलोकन",
+  "home.take_wheel": "कमान संभालें",
+  "home.next_label": "इस पेज पर आगे",
+  "home.next_benefits": "30+ मॉड्यूल",
+  "home.next_features": "फीचर्स",
+  "home.next_calculator": "बचत कैलकुलेटर",
+  "home.next_compare": "तुलना",
+  "home.ben_title": "हर मॉड्यूल. एक लॉगिन.",
+  "home.calc_note": "* उदाहरण गणित — बेहतर ईंधन-दक्षता और प्रति ट्रक ₹5,000/माह वसूल होने वाला अनबिल्ड डिटेंशन मानकर। स्लाइडर अपने फ्लीट के अनुसार घुमाएँ।",
+  "foot.label": "फुटर",
+  "foot.platform": "Avandab प्लेटफ़ॉर्म",
+  "foot.pricing": "मूल्य और SLA",
+  "foot.status": "सिस्टम स्थिति",
+  "foot.faq": "सामान्य प्रश्न",
+  "ck.act": "डिजिटल पर्सनल डेटा प्रोटेक्शन अधिनियम, 2023",
+  "nav.primary": "मुख्य"
 }

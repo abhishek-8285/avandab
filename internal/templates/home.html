@@ -7,7 +7,6 @@
     {{template "seo_head.html" .}}
     <link rel="stylesheet" href="/static/css/fonts.css?v={{if .Version}}{{.Version}}{{else}}20260812{{end}}">
     <script src="/static/js/loader.js?v={{if .Version}}{{.Version}}{{else}}20260818{{end}}" defer></script>
-    <script src="/static/js/htmx.min.js?v={{if .Version}}{{.Version}}{{else}}20260822{{end}}" defer></script>
     <link rel="stylesheet" href="/static/css/tailwind.css?v={{if .Version}}{{.Version}}{{else}}20260812{{end}}">
     <link rel="stylesheet" href="/static/css/app.css?v={{if .Version}}{{.Version}}{{else}}20260812{{end}}">
     <!-- PostHog analytics is loaded only after cookie consent (see cookie-consent partial) -->
@@ -360,7 +359,7 @@
         .solved-points li{display:flex;gap:.55rem;align-items:flex-start;font-size:.85rem;color:var(--color-on-surface);font-weight:600}
         .solved-points li::before{content:"✓";flex-shrink:0;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--color-primary) 14%,transparent);color:var(--color-primary);font-size:.72rem;font-weight:900;display:inline-flex;align-items:center;justify-content:center;margin-top:.1rem}
         .cta-row{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:1.4rem}
-        .story-continue{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:.4rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:999px;padding:.42rem .85rem;font-size:.7rem;font-weight:800;color:var(--color-secondary);box-shadow:0 8px 24px rgba(2,20,15,.18);text-decoration:none;animation:hintBounce 1.6s ease-in-out infinite;transition:opacity .35s,transform .35s}
+        .story-continue{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:7;display:flex;cursor:pointer;align-items:center;gap:.4rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:999px;padding:.42rem .85rem;font-size:.7rem;font-weight:800;color:var(--color-secondary);box-shadow:0 8px 24px rgba(2,20,15,.18);text-decoration:none;animation:hintBounce 1.6s ease-in-out infinite;transition:opacity .35s,transform .35s}
         .story-continue svg{width:14px;height:14px;flex-shrink:0}
         @keyframes hintBounce{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(4px)}}
         .story-continue.is-hidden{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(-8px)}
@@ -527,7 +526,7 @@
               <div class="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-primary/18 via-primary/7 to-transparent blur-3xl"></div>
               <div class="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2 h-[420px] w-[420px] rounded-full bg-primary/8 blur-[60px]"></div>
 
-              <div class="relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]">
+              <div class="relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]" role="img" aria-label="{{t "home.hero_mockup"}}">
                 <!-- window chrome -->
                 <div class="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-container-low/70 backdrop-blur px-4 py-3">
                   <div class="flex items-center gap-2">
@@ -701,13 +700,12 @@
           <!-- logo / proof strip -->
           <div class="hero-enter d5 mt-10 sm:mt-14 border-t border-border-subtle/60 pt-6 sm:pt-8">
             <div class="flex flex-col xl:flex-row items-center justify-between gap-5 text-center xl:text-left">
-              <span class="text-[11px] font-bold tracking-widest text-text-muted uppercase whitespace-nowrap">Powering dispatches for Indian fleets</span>
+              <span class="text-[11px] font-bold tracking-widest text-text-muted uppercase whitespace-nowrap">{{t "home.proof_strip"}}</span>
               <div class="flex flex-wrap items-center justify-center gap-5 sm:gap-6 xl:gap-8 text-[12px] font-extrabold tracking-wide text-secondary/80">
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> Shree Roadlines</span>
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Patel Logistics</span>
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> VRL Fleet</span>
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> Raj Transports</span>
-                <span class="hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-text-muted"></span> +496 more</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> {{t "home.pov_owner"}}</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> {{t "home.pov_ops"}}</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> {{t "home.pov_driv"}}</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> {{t "home.pov_cust"}}</span>
               </div>
               <span class="inline-flex items-center gap-2 text-[11px] font-semibold text-text-muted whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> GST • DPDPA • AES-256</span>
             </div>
@@ -969,11 +967,11 @@
                 <div class="road-base"></div>
                 <div class="lane-dashes"></div>
             </div>
-            <a href="#benefits" class="story-continue is-hidden" id="story-continue" aria-label="{{t "home.story_more"}}"
+            <span class="story-continue is-hidden" id="story-continue" aria-hidden="true"
                data-sc-more="{{t "home.sc_more"}}" data-sc-ahead="{{t "home.sc_ahead"}}">
                 <span class="sc-text">{{t "home.scroll_more"}}</span>
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
-            </a>
+            </span>
             <div class="story-down" aria-hidden="true">
                 <span>{{t "home.keep_scrolling"}}</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
@@ -1033,7 +1031,7 @@
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
                     </a>
                     <a href="/login" class="px-7 py-3.5 rounded-full border border-border-subtle bg-surface-container-lowest text-on-surface-variant font-semibold text-sm hover:bg-surface-container-low transition duration-150 shadow-xs flex items-center justify-center hover:-translate-y-px">
-                        Take the wheel
+                        {{t "home.take_wheel"}}
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                     </a>
                 </div>
@@ -1041,12 +1039,12 @@
             </div>
         </div>
 
-        <nav class="story-next" aria-label="More on this page">
-            <span class="story-next-label">Next on this page</span>
-            <a href="#benefits">30+ modules <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
-            <a href="#features">Features <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
-            <a href="#calculator">Savings calculator <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
-            <a href="#comparison">Compare <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
+        <nav class="story-next" aria-label="{{t "home.next_label"}}">
+            <span class="story-next-label">{{t "home.next_label"}}</span>
+            <a href="#benefits">{{t "home.next_benefits"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
+            <a href="#features">{{t "home.next_features"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
+            <a href="#calculator">{{t "home.next_calculator"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
+            <a href="#comparison">{{t "home.next_compare"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
         </nav>
     </section>
 
@@ -1057,7 +1055,7 @@
                 <div>
                     <h2 class="mini-title">
                         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="w-6 h-6"><path d="M3 5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1v2a1 1 0 0 0 2 0v-2h9v2a1 1 0 0 0 2 0v-2h2a1 1 0 0 0 1-1v-7l-4-4H3Zm11 4h3l2 2v2h-5V9Z"/></svg>
-                        Every module. One login.
+                        {{t "home.ben_title"}}
                     </h2>
                     <p style="color:var(--color-secondary);font-size:.95rem;margin:.5rem 0 0;">{{t "home.ben_sub"}}</p>
                 </div>
@@ -1153,6 +1151,8 @@
                 </div>
             </div>
         </div>
+    </section>
+
     <!-- Interactive Fleet Savings Calculator -->
     <section id="calculator" class="py-20 border-t border-border-subtle bg-surface-container-low"
         data-truck-sg="{{t "home.unit_truck_sg"}}" data-truck-pl="{{t "home.unit_truck_pl"}}" data-km="{{t "home.unit_km"}}"
@@ -1228,7 +1228,7 @@
                     </div>
 
                     <div class="text-[11px] text-text-muted italic border-t border-border-subtle pt-3">
-                        * Illustrative math — assumes a 4.5% fuel-efficiency gain and ₹5,000/mo recovered unbilled detention per truck. Move the sliders to match your fleet.
+                        {{t "home.calc_note"}}
                     </div>
                 </div>
 
@@ -1239,18 +1239,18 @@
                     <div class="space-y-6 relative z-10" aria-live="polite">
                         <div>
                             <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">{{t "home.calc_annual"}}</span>
-                            <div id="calc-annual-total" class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-primary font-display tracking-tight mt-1">₹18.48 Lakhs</div>
+                            <div id="calc-annual-total" class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-primary font-display tracking-tight mt-1">₹22.67 Lakhs</div>
                             <div class="text-xs text-secondary mt-1 font-medium">{{t "home.calc_annual_d"}}</div>
                         </div>
 
                         <div class="border-t border-border-subtle pt-4 space-y-3">
                             <div class="flex justify-between items-center text-sm">
                                 <span class="text-on-surface-variant font-medium">{{t "home.calc_monthly"}}</span>
-                                <span id="calc-monthly-total" class="font-data-mono font-semibold text-on-surface text-base">₹1,54,000 / mo</span>
+                                <span id="calc-monthly-total" class="font-data-mono font-semibold text-on-surface text-base">₹1,88,953 / mo</span>
                             </div>
                             <div class="flex justify-between items-center text-xs text-text-muted pl-2 border-l-2 border-primary/30">
                                 <span>{{t "home.calc_diesel"}}</span>
-                                <span id="calc-diesel-total" class="font-data-mono font-semibold text-on-surface">₹69,500</span>
+                                <span id="calc-diesel-total" class="font-data-mono font-semibold text-on-surface">₹1,04,203</span>
                             </div>
                             <div class="flex justify-between items-center text-xs text-text-muted pl-2 border-l-2 border-emerald-500/30">
                                 <span>{{t "home.calc_det"}}</span>
@@ -1258,7 +1258,7 @@
                             </div>
                             <div class="flex justify-between items-center text-xs text-text-muted pl-2 border-l-2 border-amber-500/30">
                                 <span>{{t "home.calc_admin"}}</span>
-                                <span id="calc-admin-total" class="font-data-mono font-semibold text-on-surface">₹9,500</span>
+                                <span id="calc-admin-total" class="font-data-mono font-semibold text-on-surface">₹9,750</span>
                             </div>
                         </div>
                     </div>

@@ -895,6 +895,17 @@ button:disabled:hover {
             align-items: center;
             justify-content: space-between;
         }
+        .footer-ecasb .footer-bottom .left {
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
+            font-size: 0.75rem;
+            line-height: 1.5;
+            color: var(--color-text-muted);
+        }
+        .footer-ecasb .footer-bottom .left a {
+            color: var(--color-secondary);
+        }
         @media (min-width: 640px) {
             .footer-ecasb .footer-bottom-row {
                 flex-direction: row;

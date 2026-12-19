@@ -4,11 +4,19 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
+
+// resetTestimonialsCache drops the TTL cache between tests.
+func resetTestimonialsCache() {
+	testimonialsMu.Lock()
+	defer testimonialsMu.Unlock()
+	testimonialsAt = time.Time{}
+	testimonialsList = nil
+}
 
 func TestParseTestimonials(t *testing.T) {
 	t.Run("incomplete entries dropped", func(t *testing.T) {
@@ -44,13 +52,9 @@ func TestLandingTestimonialsLoadsConfiguredFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(
 		`[{"quote":"Dispatch done before chai.","name":"Ravi","company":"Shree Logistics"}]`), 0o600))
 
-	testimonialsOnce = sync.Once{}
-	testimonialsList = nil
+	resetTestimonialsCache()
 	t.Setenv("TESTIMONIALS_PATH", path)
-	t.Cleanup(func() {
-		testimonialsOnce = sync.Once{}
-		testimonialsList = nil
-	})
+	t.Cleanup(resetTestimonialsCache)
 
 	got := landingTestimonials()
 	require.Len(t, got, 1)
@@ -93,4 +97,28 @@ func TestHomeRendersTestimonialsWithData(t *testing.T) {
 	require.Contains(t, out, "Dispatch done before chai.")
 	require.Contains(t, out, "Ravi Kumar")
 	require.Contains(t, out, "Shree Logistics")
+}
+
+// The landing page re-reads the file after the TTL, matching the runbook's
+// "cached 15 min" contract (a process-lifetime cache needed a restart).
+func TestLandingTestimonialsRefreshesAfterTTL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "testimonials.json")
+	require.NoError(t, os.WriteFile(path, []byte(
+		`[{"quote":"First version","name":"Ravi"}]`), 0o600))
+	resetTestimonialsCache()
+	t.Setenv("TESTIMONIALS_PATH", path)
+	t.Cleanup(resetTestimonialsCache)
+
+	require.Equal(t, "First version", landingTestimonials()[0].Quote)
+
+	// Rewriting the file does not bypass the TTL.
+	require.NoError(t, os.WriteFile(path, []byte(
+		`[{"quote":"Second version","name":"Ravi"}]`), 0o600))
+	require.Equal(t, "First version", landingTestimonials()[0].Quote)
+
+	// After the TTL the new content is served.
+	testimonialsMu.Lock()
+	testimonialsAt = time.Now().Add(-testimonialsCacheTTL - time.Minute)
+	testimonialsMu.Unlock()
+	require.Equal(t, "Second version", landingTestimonials()[0].Quote)
 }

@@ -2788,5 +2788,22 @@
   "tr.kmpl": "KMPL",
   "tr.avg_speed": "Avg speed",
   "tr.max_speed": "Top speed",
-  "tr.anomalies": "Fuel alerts"
+  "tr.anomalies": "Fuel alerts",
+  "home.proof_strip": "Built for Indian fleet operations",
+  "home.hero_mockup": "Avandab operations cockpit preview",
+  "home.take_wheel": "Take the wheel",
+  "home.next_label": "Next on this page",
+  "home.next_benefits": "30+ modules",
+  "home.next_features": "Features",
+  "home.next_calculator": "Savings calculator",
+  "home.next_compare": "Compare",
+  "home.ben_title": "Every module. One login.",
+  "home.calc_note": "* Illustrative math — assumes improved fuel efficiency and ₹5,000/mo recovered unbilled detention per truck. Move the sliders to match your fleet.",
+  "foot.label": "Footer",
+  "foot.platform": "Avandab Platform",
+  "foot.pricing": "Pricing & SLA",
+  "foot.status": "System Status",
+  "foot.faq": "FAQ",
+  "ck.act": "Digital Personal Data Protection Act, 2023",
+  "nav.primary": "Primary"
 }
