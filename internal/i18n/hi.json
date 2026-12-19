@@ -2805,5 +2805,15 @@
   "foot.status": "सिस्टम स्थिति",
   "foot.faq": "सामान्य प्रश्न",
   "ck.act": "डिजिटल पर्सनल डेटा प्रोटेक्शन अधिनियम, 2023",
-  "nav.primary": "मुख्य"
+  "nav.primary": "मुख्य",
+  "home.cmp_hardware": "हार्डवेयर",
+  "home.cmp_nohw": "कुछ नहीं चाहिए",
+  "home.cmp_vendorhw": "विक्रेता के उपकरण",
+  "home.cmp_driverapp": "ड्राइवर ऐप",
+  "home.cmp_included": "शामिल",
+  "home.cmp_addon": "अलग खरीद",
+  "home.cmp_lang": "भाषाएँ",
+  "home.cmp_lang_multi": "हिंदी + 6 और भारतीय भाषाएँ",
+  "home.cmp_lang_en": "मुख्यतः अंग्रेज़ी",
+  "nav.pricing": "मूल्य"
 }

@@ -50,15 +50,18 @@
 
         /* Responsive ECASB Mini Features Component with Proper Card Sizing */
         .ecasb-mini-features {
-            padding: 4.5rem 0;
+            padding: 3.25rem 0;
             background-color: var(--color-surface-container-lowest);
             border-top: 1px solid var(--color-border-subtle);
             border-bottom: 1px solid var(--color-border-subtle);
         }
         .ecasb-mini-features .container {
-            max-width: 84rem;
+            max-width: 80rem;
             margin: 0 auto;
-            padding: 0 2rem;
+            padding: 0 1.5rem;
+        }
+        @media (min-width: 1024px) {
+            .ecasb-mini-features .container { padding: 0 2rem; }
         }
         .ecasb-mini-features .mini-title {
             font-family: 'Outfit', sans-serif;
@@ -222,29 +225,10 @@
         .road-base::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 2px,transparent 2px 9px),repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 23px)}
         .scene-roadside{position:absolute;left:0;right:0;bottom:calc(var(--roadH) - 4px);height:70px;overflow:hidden;color:var(--color-on-surface)}
         .scene-roadside svg{width:200%;height:100%;display:block;animation:skylineSlide 16s linear infinite}
-        .puff{opacity:0;transform-box:fill-box;transform-origin:center;animation:puffRise 1.6s ease-out infinite}
-        .puff.p2{animation-delay:.5s}
-        .puff.p3{animation-delay:1s}
-        @keyframes puffRise{0%{opacity:.5;transform:translate(0,0) scale(.5)}100%{opacity:0;transform:translate(-18px,-24px) scale(1.8)}}
         .lane-dashes{position:absolute;left:0;right:0;top:calc(var(--roadH)*.5);height:5px;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.55) 0 54px,transparent 54px 116px);animation:dashScroll .85s linear infinite}
         .story-stage[data-state="solved"] .lane-dashes{animation-duration:.4s}
         @keyframes dashScroll{to{background-position-x:-116px}}
 
-        .vehicle-track{position:absolute;left:0;right:0;bottom:18px;z-index:3;display:flex;justify-content:center}
-        .story-truck{position:relative;width:clamp(240px,32vw,420px);transform:translateX(var(--truck-x,0px));will-change:transform;transition:filter .6s ease,opacity .6s ease}
-        .story-truck svg{width:100%;display:block;overflow:visible}
-        .story-stage[data-state="blind"] .story-truck{filter:grayscale(1);opacity:.5}
-        .truck-bob{animation:truckBob 1s ease-in-out infinite alternate}
-        .story-stage[data-state="calls"] .truck-bob{animation:truckShake .45s linear infinite}
-        @keyframes truckBob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
-        @keyframes truckShake{0%,100%{transform:translate(0,0) rotate(0)}25%{transform:translate(-1.5px,-2px) rotate(-.7deg)}75%{transform:translate(1.5px,1px) rotate(.6deg)}}
-        .wheel{animation:wheelSpin .8s linear infinite;transform-box:fill-box;transform-origin:center}
-        .story-stage[data-state="solved"] .wheel{animation-duration:.4s}
-        @keyframes wheelSpin{to{transform:rotate(360deg)}}
-        .truck-shadow{animation:shadowSquash 1s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
-        @keyframes shadowSquash{from{transform:scaleX(1);opacity:.16}to{transform:scaleX(.93);opacity:.11}}
-        .truck-glow{position:absolute;left:50%;bottom:4px;width:72%;height:28px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--color-primary) 55%,transparent),transparent);filter:blur(8px);opacity:0;transition:opacity .6s ease}
-        .story-stage[data-state="solved"] .truck-glow{opacity:.9}
 
         .fx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s ease;z-index:4}
         .story-stage[data-state="business"] .fx-business,
@@ -380,8 +364,6 @@
         @media (max-width:640px){
             .story-stage{--roadH:72px}
             .scene-skyline{height:54px}
-            .story-truck{width:clamp(170px,56vw,230px)}
-            .vehicle-track{bottom:12px}
             .story-chapter{align-items:flex-end;padding-bottom:10vh;min-height:58vh}
             .story-card{padding:1.3rem;border-radius:1rem}
             .story-card h2{font-size:1.2rem}
@@ -414,8 +396,6 @@
 
         @media (max-height:600px){
             .story-stage{min-height:0;--roadH:52px}            .scene-skyline,.scene-glow,.cloud,.scene-roadside{display:none}
-            .story-truck{width:clamp(150px,36vh,220px)}
-            .vehicle-track{bottom:8px}
             .story-chapter{min-height:48vh;align-items:flex-end;padding-bottom:8vh}
             .story-card{padding:1rem 1.15rem;box-shadow:0 14px 40px rgba(2,20,15,.2)}
             .story-card h2{font-size:1.05rem;margin-bottom:.45rem}
@@ -520,16 +500,17 @@
         [class*="animate-"]{animation:none!important}
         .story-stage .dash-live::before{animation:none!important}
         .js .reveal{opacity:1!important;transform:none!important;transition:none!important}
-        .story-truck{transform:none!important;transition:none!important}
         .story-stage .fx,.story-stage .fx-dash,.story-stage .checkchip,
         .story-stage .dash-bars b,.story-chapter .story-card,
-        .story-continue,.hero-window,.feat-group,.ecasb-card,#stories figure{transition:none!important}
-        .feat-group:hover,.ecasb-card:hover,#stories figure:hover{transform:none!important;box-shadow:none!important}
+        .story-continue,.hero-window{transition:none!important}
         html{scroll-behavior:auto!important}
 
         /* Story scene without the vehicle/road: a static city horizon. */
         .story-stage{--roadH:0px}
         .scene-road,.scene-roadside{display:none}
+
+        /* Slider value pills keep "6,500 km" on one line on narrow screens. */
+        #calc-trucks-display,#calc-km-display{white-space:nowrap}
 
         /* Mobile conversion dock. */
         #mobile-sticky-dock{backdrop-filter:blur(14px) saturate(1.2)}
@@ -778,20 +759,6 @@
               </div>
 
               <!-- floating glass metrics -->
-              <div class="hidden xl:flex absolute -left-4 top-[22%] items-center gap-2 rounded-2xl border border-border-subtle bg-surface-container-lowest/90 backdrop-blur-xl px-3.5 py-2.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.18)]" style="animation: heroFloat 4.2s ease-in-out infinite">
-                <span class="h-8 w-8 rounded-xl bg-emerald-soft text-emerald-mid flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/></svg></span>
-                <div>
-                  <div class="text-[11px] font-extrabold tracking-wide text-on-surface">On-time</div>
-                  <div class="text-[11px] font-bold text-emerald-mid">98.2% • +1.4%</div>
-                </div>
-              </div>
-              <div class="hidden xl:flex absolute -right-3 bottom-[18%] items-center gap-2 rounded-2xl border border-border-subtle bg-surface-container-lowest/90 backdrop-blur-xl px-3.5 py-2.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.18)]" style="animation: heroFloat2 4.8s ease-in-out infinite">
-                <span class="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
-                <div>
-                  <div class="text-[11px] font-extrabold tracking-wide text-on-surface">INV-221 paid</div>
-                  <div class="text-[11px] text-secondary">₹18,500 • UPI</div>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -1088,7 +1055,7 @@
 
     <!-- Who it's for -->
     <section id="features" class="py-20 border-t border-border-subtle bg-background">
-        <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
             <div class="mb-12 space-y-2 text-center sm:text-left reveal">
                 <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface">{{t "home.pov_title"}}</h2>
                 <p class="text-secondary text-sm sm:text-base">{{t "home.pov_sub"}}</p>
@@ -1136,7 +1103,7 @@
         data-truck-sg="{{t "home.unit_truck_sg"}}" data-truck-pl="{{t "home.unit_truck_pl"}}" data-km="{{t "home.unit_km"}}"
         data-lakh="{{t "home.unit_lakh"}}" data-crore="{{t "home.unit_crore"}}" data-permo="{{t "home.unit_permo"}}"
         data-claim-pre="{{t "home.claim_pre"}}" data-claim-post="{{t "home.claim_post"}}">
-        <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
             <div class="mb-12 space-y-2 text-center sm:text-left reveal">
                 <span class="ecasb-badge">{{t "home.calc_title"}}</span>
                 <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface mt-2">{{t "home.calc_sub"}}</h2>
@@ -1260,7 +1227,7 @@
 
     <!-- Competitor Comparison -->
     <section id="comparison" class="py-20 border-t border-border-subtle bg-surface-container-lowest">
-        <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
             <div class="mb-12 space-y-2 text-center sm:text-left reveal">
                 <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface">{{t "home.cmp_title"}}</h2>
                 <p class="text-secondary text-sm sm:text-base">{{t "home.cmp_sub"}}</p>
@@ -1292,6 +1259,21 @@
                             <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_spa"}}</td>
                             <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_heavy"}}</td>
                         </tr>
+                        <tr>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-on-surface">{{t "home.cmp_hardware"}}</td>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_nohw"}}</td>
+                            <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_vendorhw"}}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-on-surface">{{t "home.cmp_driverapp"}}</td>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_included"}}</td>
+                            <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_addon"}}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-on-surface">{{t "home.cmp_lang"}}</td>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_lang_multi"}}</td>
+                            <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_lang_en"}}</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -1301,7 +1283,7 @@
     {{if .Testimonials}}
     <!-- Real customer quotes only; hidden entirely until config/testimonials.json exists. -->
     <section id="stories" class="py-20 border-t border-border-subtle bg-background">
-        <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
             <div class="mb-12 space-y-2 text-center sm:text-left reveal">
                 <p class="text-eyebrow text-primary">{{t "home.ts_eyebrow"}}</p>
                 <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface">{{t "home.ts_title"}}</h2>

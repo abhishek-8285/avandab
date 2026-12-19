@@ -2805,5 +2805,15 @@
   "foot.status": "System Status",
   "foot.faq": "FAQ",
   "ck.act": "Digital Personal Data Protection Act, 2023",
-  "nav.primary": "Primary"
+  "nav.primary": "Primary",
+  "home.cmp_hardware": "Hardware",
+  "home.cmp_nohw": "None required",
+  "home.cmp_vendorhw": "Vendor-locked devices",
+  "home.cmp_driverapp": "Driver app",
+  "home.cmp_included": "Included",
+  "home.cmp_addon": "Separate purchase",
+  "home.cmp_lang": "Languages",
+  "home.cmp_lang_multi": "Hindi + 6 Indian languages",
+  "home.cmp_lang_en": "English-first",
+  "nav.pricing": "Pricing"
 }
