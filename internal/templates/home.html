@@ -509,8 +509,23 @@
         /* One story card at a time: chapters are tall scroll tracks, so the
            next card used to overlap the previous one and the scene copy. */
         .js .story-chapter .story-card{transition:opacity .5s ease,transform .5s ease}
-        .js .story-chapter:not(.is-active) .story-card{opacity:0;transform:translateY(24px);pointer-events:none}
-        .js .story-chapter.is-active .story-card{opacity:1;transform:none}
+        .js .story-chapter:not(.is-active) .story-card{opacity:0!important;transform:translateY(24px)!important;pointer-events:none}
+        .js .story-chapter.is-active .story-card{opacity:1!important;transform:none!important}
+
+        /* No decorative motion on the landing page: everything below is
+           static or an instant state change. Only native control behavior
+           remains animated. */
+        .hero-enter{opacity:1!important;animation:none!important}
+        .hero-premium [style*="heroPing"],.hero-premium [style*="heroBar"],
+        [class*="animate-"]{animation:none!important}
+        .story-stage .dash-live::before{animation:none!important}
+        .js .reveal{opacity:1!important;transform:none!important;transition:none!important}
+        .story-truck{transform:none!important;transition:none!important}
+        .story-stage .fx,.story-stage .fx-dash,.story-stage .checkchip,
+        .story-stage .dash-bars b,.story-chapter .story-card,
+        .story-continue,.hero-window,.feat-group,.ecasb-card,#stories figure{transition:none!important}
+        .feat-group:hover,.ecasb-card:hover,#stories figure:hover{transform:none!important;box-shadow:none!important}
+        html{scroll-behavior:auto!important}
 
         /* Mobile conversion dock. */
         #mobile-sticky-dock{backdrop-filter:blur(14px) saturate(1.2)}
