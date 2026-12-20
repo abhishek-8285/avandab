@@ -113,6 +113,8 @@ import (
 	controlTowerApp "transport-app/internal/controltower/application"
 	controlTowerAPIHandlers "transport-app/internal/controltower/presentation/api"
 
+	workflowApp "transport-app/internal/workflow/application"
+
 	entitlementApp "transport-app/internal/entitlement/application"
 	entitlementAPI "transport-app/internal/entitlement/presentation/api"
 
@@ -1169,6 +1171,12 @@ func run() error {
 	controlTowerAPIHandler := controlTowerAPIHandlers.NewHandler(controlTowerSvc, authSvc)
 	app.ControlTower = handlers.NewControlTowerHandlers(app, controlTowerSvc)
 
+	// Branch approval workflows (maker-checker). SLA breaches feed the same
+	// alert pipeline as every other operational alert.
+	workflowSvc := workflowApp.NewService(database,
+		workflowApp.WithAlertEmitter(workflowApp.NewPipelineAlertEmitter(alertEngine)))
+	workflowHandlers := handlers.NewWorkflowHandlers(app, workflowSvc)
+
 	// Protected: Telemetry, and all /api/v1/* routes require a valid session or Bearer token
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireAPIAuth(authStore, apiSecret, tenantResolver))
@@ -1250,6 +1258,9 @@ func run() error {
 		r.Route("/api/v1/books", booksHandlers.APIRoutes)
 		// Facilities master (ZFID TMS_SOP pp.1-2 parity) JSON API — tenant-scoped, facilities RBAC.
 		app.Facilities.RegisterAPIRoutes(r)
+		// Branch approval workflows JSON API — definitions (settings RBAC),
+		// inbox/decisions (documents RBAC).
+		workflowHandlers.RegisterAPIRoutes(r)
 		// Backhaul matching engine (B7) JSON API — tenant-scoped, trips RBAC.
 		app.Backhaul.RegisterAPIRoutes(r)
 		// STO portal and load board syndication (B8) JSON API — tenant-scoped, STO/loadboard RBAC.
@@ -1782,6 +1793,8 @@ func run() error {
 
 			// Headless modules web UI (P3 3.9)
 			r.Route("/facilities", app.Facilities.Routes)
+			// Branch approval workflows: inbox, instance timeline, definition editor.
+			r.Route("/workflows", workflowHandlers.Routes)
 			r.Route("/sto", app.STO.Routes)
 			r.Route("/loadboard", app.STO.LoadBoardRoutes)
 			r.Route("/esg", app.ESG.Routes)
@@ -2268,6 +2281,27 @@ func run() error {
 	// Operational alerts escalation and storm batch flusher (Spec 05 §4)
 	runLeadered("alerts_escalator", alertEscalator.Run)
 	runLeadered("alerts_flusher", alertFlusher.Run)
+
+	// Branch workflow SLA sweep: overdue approval steps raise an alert through
+	// the same pipeline (dedup keeps one open alert per instance).
+	runLeadered("workflow_sla_sweep", func(ctx context.Context) {
+		ticker := time.NewTicker(15 * time.Minute)
+		defer ticker.Stop()
+		sweep := func() {
+			if err := workflowSvc.RunSLASweep(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				logger.Error("workflow SLA sweep failed", "error", err)
+			}
+		}
+		sweep()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				sweep()
+			}
+		}
+	})
 
 	// Platform SLA monitor: when measured 30-day uptime drops below the
 	// published 99.9% target, publish availability.sla_breach per active

@@ -1,0 +1,104 @@
+{{define "workflow_step_row"}}
+<tr>
+    <td class="px-2 py-2"><input name="step_name" value="{{.Name}}" placeholder="Step name" class="w-full px-2 py-1.5 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></td>
+    <td class="px-2 py-2"><input name="step_role" value="{{.Role}}" placeholder="role (e.g. admin)" class="w-full px-2 py-1.5 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></td>
+    <td class="px-2 py-2"><input name="step_user" value="{{.User}}" placeholder="or user id" class="w-full px-2 py-1.5 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></td>
+    <td class="px-2 py-2"><input name="step_required" type="number" min="1" value="{{.Required}}" class="w-20 px-2 py-1.5 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></td>
+    <td class="px-2 py-2">
+        <select name="step_maker" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+            <option value="0">No</option>
+            <option value="1" {{if .Maker}}selected{{end}}>Yes</option>
+        </select>
+    </td>
+    <td class="px-2 py-2"><input name="step_sla" type="number" min="1" value="{{if .SLA}}{{.SLA}}{{end}}" placeholder="hours" class="w-24 px-2 py-1.5 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></td>
+</tr>
+{{end}}
+
+{{template "page_header.html" (dict
+    "Title" "Workflow Editor"
+    "Subtitle" "Saving always creates the next version; active versions are never mutated."
+    "BackHref" "/workflows/definitions"
+    "BackLabel" "Workflow Definitions"
+)}}
+
+{{if .Definition}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 mb-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <div class="text-lg font-bold text-on-surface">{{.Definition.Name}} <span class="font-mono text-sm text-text-muted">v{{.Definition.Version}}</span></div>
+            <div class="text-xs text-text-muted mt-1">{{.Definition.DocumentType}} · {{if .Definition.FacilityID}}{{.Definition.FacilityID}}{{else}}Tenant default{{end}} · {{if .Definition.IsActive}}Active{{else}}Draft{{end}}</div>
+        </div>
+        {{if not .Definition.IsActive}}
+        <form method="POST" action="/workflows/definitions/{{.Definition.ID}}/activate">
+            <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Activate this version</button>
+        </form>
+        {{end}}
+    </div>
+</div>
+{{end}}
+
+<form method="POST" action="/workflows/definitions" class="space-y-5">
+    {{if .Definition}}<input type="hidden" name="definition_id" value="{{.Definition.ID}}">{{end}}
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-base font-semibold text-on-surface mb-4">Definition</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="block">
+                <span class="text-eyebrow text-text-muted">Name</span>
+                <input name="name" value="{{if .Definition}}{{.Definition.Name}}{{end}}" placeholder="e.g. Invoice approval" class="mt-1 w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+            </label>
+            <label class="block">
+                <span class="text-eyebrow text-text-muted">Document type</span>
+                <select name="document_type" class="mt-1 w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+                    {{range .DocumentTypes}}
+                    <option value="{{.}}" {{if eq (printf "%s" .) $.SelectedType}}selected{{end}}>{{.}}</option>
+                    {{end}}
+                </select>
+            </label>
+            <label class="block">
+                <span class="text-eyebrow text-text-muted">Branch facility (blank = tenant default)</span>
+                <input name="facility_id" value="{{if .Definition}}{{nullString .Definition.FacilityID}}{{end}}" placeholder="facility id" class="mt-1 w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+            </label>
+            <label class="block">
+                <span class="text-eyebrow text-text-muted">Description</span>
+                <input name="description" value="{{if .Definition}}{{.Definition.Description}}{{end}}" class="mt-1 w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+            </label>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-border-subtle flex items-center justify-between">
+            <h2 class="text-base font-semibold text-on-surface">Approval steps</h2>
+            <span class="text-xs text-text-muted">Role or user is required. Maker steps refuse the submitter's own vote.</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="px-2 py-2 text-left text-eyebrow text-text-muted">Name</th>
+                        <th class="px-2 py-2 text-left text-eyebrow text-text-muted">Approver role</th>
+                        <th class="px-2 py-2 text-left text-eyebrow text-text-muted">Approver user</th>
+                        <th class="px-2 py-2 text-left text-eyebrow text-text-muted">Quorum</th>
+                        <th class="px-2 py-2 text-left text-eyebrow text-text-muted">Maker step</th>
+                        <th class="px-2 py-2 text-left text-eyebrow text-text-muted">SLA hours</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{if .Definition}}{{range .Definition.Steps}}
+                    {{template "workflow_step_row" (dict "Name" .Name "Role" (nullString .ApproverRole) "User" (nullString .ApproverUserID) "Required" .RequiredApprovals "Maker" .IsMakerStep "SLA" .SLAHours)}}
+                    {{end}}{{end}}
+                    {{template "workflow_step_row" (dict "Name" "" "Role" "" "User" "" "Required" 1 "Maker" false "SLA" nil)}}
+                    {{template "workflow_step_row" (dict "Name" "" "Role" "" "User" "" "Required" 1 "Maker" false "SLA" nil)}}
+                    {{template "workflow_step_row" (dict "Name" "" "Role" "" "User" "" "Required" 1 "Maker" false "SLA" nil)}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-between gap-3">
+        <label class="inline-flex items-center gap-2 text-sm text-on-surface">
+            <input type="checkbox" name="activate" value="1" class="rounded border-border-subtle">
+            Activate this version immediately
+        </label>
+        <button type="submit" class="px-5 py-2 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Save new version</button>
+    </div>
+</form>

@@ -1,0 +1,90 @@
+{{template "page_header.html" (dict
+    "Title" "Approval Detail"
+    "Subtitle" .Detail.Definition.Name
+    "BackHref" "/workflows/inbox"
+    "BackLabel" "Approval Inbox"
+)}}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <div class="lg:col-span-2 space-y-5">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="text-eyebrow text-text-muted">Document</div>
+                    <div class="text-lg font-bold text-on-surface">{{.Detail.Instance.DocumentType}} · {{.Detail.Instance.DocumentID}}</div>
+                </div>
+                <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-surface-container border border-border-subtle uppercase tracking-wider">{{.Detail.Instance.Status}}</span>
+            </div>
+            <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm">
+                <div><dt class="text-eyebrow text-text-muted">Workflow</dt><dd class="mt-1 font-medium">{{.Detail.Definition.Name}} v{{.Detail.Definition.Version}}</dd></div>
+                <div><dt class="text-eyebrow text-text-muted">Branch</dt><dd class="mt-1 font-medium">{{if .Detail.Instance.FacilityID}}{{.Detail.Instance.FacilityID}}{{else}}Tenant default{{end}}</dd></div>
+                <div><dt class="text-eyebrow text-text-muted">Started</dt><dd class="mt-1 font-medium">{{datetime .Detail.Instance.StartedAt}}</dd></div>
+                <div><dt class="text-eyebrow text-text-muted">Completed</dt><dd class="mt-1 font-medium">{{if .Detail.Instance.CompletedAt}}{{derefTime .Detail.Instance.CompletedAt}}{{else}}—{{end}}</dd></div>
+            </dl>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-base font-semibold text-on-surface mb-4">Step timeline</h2>
+            <ol class="relative border-s border-border-subtle ms-3 space-y-6">
+                {{range .Detail.Steps}}
+                <li class="ms-5">
+                    <span class="absolute -start-2 flex items-center justify-center w-4 h-4 rounded-full border {{if .IsCurrent}}bg-primary border-primary{{else if .IsComplete}}bg-emerald-500 border-emerald-500{{else}}bg-surface-container-lowest border-border-subtle{{end}}"></span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-sm font-bold text-on-surface">Step {{.Step.StepOrder}} · {{.Step.Name}}</span>
+                        {{if .IsCurrent}}<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/20">CURRENT</span>{{end}}
+                        {{if .Overdue}}<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-soft text-rose-strong border border-rose-line">OVERDUE {{.HoursOverdue}}h</span>{{end}}
+                    </div>
+                    <div class="text-xs text-text-muted mt-1">
+                        Quorum {{.Approved}}/{{.Required}}
+                        · Approver {{if .Step.ApproverRole}}role {{.Step.ApproverRole}}{{else}}user {{nullString .Step.ApproverUserID}}{{end}}
+                        {{if .Step.IsMakerStep}}· maker-checker enforced{{end}}
+                        {{if .Step.SLAHours}}· {{.Step.SLAHours}}h SLA{{end}}
+                    </div>
+                    {{if .Decisions}}
+                    <ul class="mt-2 space-y-1.5">
+                        {{range .Decisions}}
+                        <li class="text-xs flex flex-wrap items-center gap-2">
+                            <span class="inline-flex px-1.5 py-0.5 rounded font-bold uppercase {{if eq .Decision "APPROVE"}}bg-emerald-soft text-emerald-mid{{else if eq .Decision "REJECT"}}bg-rose-soft text-rose-strong{{else}}bg-amber-soft text-amber-strong{{end}}">{{.Decision}}</span>
+                            <span class="font-medium">{{.DeciderUserID}}</span>
+                            {{if .Comments}}<span class="text-text-muted">“{{.Comments}}”</span>{{end}}
+                            <span class="text-text-muted">{{datetime .DecidedAt}}</span>
+                        </li>
+                        {{end}}
+                    </ul>
+                    {{end}}
+                </li>
+                {{end}}
+            </ol>
+        </div>
+    </div>
+
+    <div class="space-y-5">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-base font-semibold text-on-surface mb-3">Your decision</h2>
+            {{if .Detail.CanDecide}}
+            <form method="POST" action="/workflows/inbox/{{.Detail.Instance.ID}}/approve" class="space-y-3">
+                <textarea name="comments" rows="3" placeholder="Comments (optional)" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></textarea>
+                <button type="submit" class="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition">Approve</button>
+            </form>
+            <div class="grid grid-cols-2 gap-2 mt-2">
+                <form method="POST" action="/workflows/inbox/{{.Detail.Instance.ID}}/reject">
+                    <button type="submit" class="w-full px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition">Reject</button>
+                </form>
+                <form method="POST" action="/workflows/inbox/{{.Detail.Instance.ID}}/return">
+                    <button type="submit" class="w-full px-4 py-2 rounded-lg border border-border-subtle text-on-surface text-sm font-semibold hover:bg-surface-container-low transition">Return</button>
+                </form>
+            </div>
+            {{else}}
+            <p class="text-sm text-text-muted">
+                {{if .Detail.DecideBlockedReason}}{{.Detail.DecideBlockedReason}}{{else}}No action available for you on this instance.{{end}}
+            </p>
+            {{end}}
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-base font-semibold text-on-surface mb-3">Maker</h2>
+            <div class="text-sm">{{if .Detail.Instance.MakerUserID}}{{.Detail.Instance.MakerUserID}}{{else}}—{{end}}</div>
+            <p class="text-xs text-text-muted mt-2">Maker-checker steps refuse a decision from the submitter.</p>
+        </div>
+    </div>
+</div>
