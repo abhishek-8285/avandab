@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00197_coaching_modules.sql`; next free slot is `00198`.
+`00227_address_book.sql`; next free slot is `00228`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
@@ -193,7 +193,37 @@ which always allocate head-ward from the maximum above.
 | 00195 | planned_stops.run_id tenant guard — PG trigger mirroring the SQLite guard from 00160 (referenced planner run must belong to the stop's tenant); SQLite side is a no-op | Multi-tenancy |
 | 00196 | low_fuel_alerts — latched per-vehicle hysteresis state + immutable transition ledger; extends alert_rules/rule_overrides with rearm/debounce/tenant scope; seeds rule_low_fuel | FleetX gap: low-fuel threshold alerts |
 | 00197 | coaching_modules — tenant-owned coaching modules, localized variants, risk-event mapping; drivers.preferred_language | FleetX gap: coaching module library |
-| 00197+ | future specs | reserved |
+| 00198 | Weekly coaching reports | FleetX parity gap |
+| 00199 | Coaching module assets | FleetX parity gap |
+| 00200 | Coaching delivery | FleetX parity gap |
+| 00201 | Post-coaching monitoring | FleetX parity gap |
+| 00202 | FOTA firmware updates | FleetX parity gap |
+| 00203 | In-cab voice alerts | FleetX parity gap |
+| 00204 | Driver push-to-talk messages | FleetX parity gap |
+| 00205 | Voice escalation ladder | FleetX parity gap |
+| 00206 | Cargo e-locks | FleetX parity gap |
+| 00207 | Collections agent | FleetX parity gap |
+| 00208 | Reconciliation agent | FleetX parity gap |
+| 00209 | Settlement batches | FleetX parity gap |
+| 00210 | SAP integration sync | FleetX parity gap |
+| 00211 | AI master import | FleetX parity gap |
+| 00212 | Load building: one plan per loading operation, one row per placed | FleetX parity gap |
+| 00213 | Branch workflows with maker-checker approvals | FleetX parity gap |
+| 00214 | Yard management: slot master, gate visits, an append-only gate | FleetX parity gap |
+| 00215 | Vendor / carrier portal. Vendors are tenant-owned and soft-deleted | FleetX parity gap |
+| 00216 | SIM-based tracking | FleetX parity gap |
+| 00217 | Trailer asset class | FleetX parity gap |
+| 00218 | Machinery asset class | FleetX parity gap |
+| 00219 | Paperless inspections | FleetX parity gap |
+| 00220 | Gear-usage coaching | FleetX parity gap |
+| 00221 | Gaze / head-pose metadata on video safety events (DMS distraction scoring) | FleetX parity gap |
+| 00222 | RFID tyre tagging - reader registry, active tag bindings, idempotent reads | FleetX parity gap |
+| 00223 | Vehicle lockdown state machine + immutable command transition audit | FleetX parity gap |
+| 00224 | Real-time balance sheet - chart of accounts, periods, vouchers and | FleetX parity gap |
+| 00225 | AI dispatch caller - outbound call jobs (dispatch confirmation or | FleetX parity gap |
+| 00226 | Secondary jobs - a trip can be a leg of a parent job. parent_trip_id | FleetX parity gap |
+| 00227 | Address book - reusable pickup/drop/contact locations per party, | FleetX parity gap |
+| 00227+ | future specs | reserved |
 
 ## Implementation rule
 Pick the number from this table for your feature and update the spec's §3 to

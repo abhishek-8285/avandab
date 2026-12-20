@@ -24,22 +24,68 @@ type AccessReview struct {
 	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
-type AccountingGlRule struct {
+type AccountBalance struct {
+	TenantID     string    `json:"tenant_id"`
+	AccountID    string    `json:"account_id"`
+	PeriodID     string    `json:"period_id"`
+	OpeningMinor int64     `json:"opening_minor"`
+	DebitMinor   int64     `json:"debit_minor"`
+	CreditMinor  int64     `json:"credit_minor"`
+	ClosingMinor int64     `json:"closing_minor"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type AccountHead struct {
 	ID            string         `json:"id"`
-	EventType     string         `json:"event_type"`
-	DebitAccount  string         `json:"debit_account"`
-	CreditAccount string         `json:"credit_account"`
-	Description   sql.NullString `json:"description"`
-	Priority      int64          `json:"priority"`
+	TenantID      string         `json:"tenant_id"`
+	Code          string         `json:"code"`
+	Name          string         `json:"name"`
+	AccountType   string         `json:"account_type"`
+	NormalBalance string         `json:"normal_balance"`
+	ParentID      sql.NullString `json:"parent_id"`
+	IsPostable    int64          `json:"is_postable"`
+	IsSystem      int64          `json:"is_system"`
+	IsActive      int64          `json:"is_active"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
+type AccountingGlRule struct {
+	ID              string         `json:"id"`
+	EventType       string         `json:"event_type"`
+	DebitAccount    string         `json:"debit_account"`
+	CreditAccount   string         `json:"credit_account"`
+	Description     sql.NullString `json:"description"`
+	Priority        int64          `json:"priority"`
+	TenantID        sql.NullString `json:"tenant_id"`
+	DebitAccountID  sql.NullString `json:"debit_account_id"`
+	CreditAccountID sql.NullString `json:"credit_account_id"`
 }
 
 type AccountingMapping struct {
-	ID         string    `json:"id"`
-	EntityType string    `json:"entity_type"`
-	EntityID   string    `json:"entity_id"`
-	Adapter    string    `json:"adapter"`
-	ExternalID string    `json:"external_id"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID           string         `json:"id"`
+	EntityType   string         `json:"entity_type"`
+	EntityID     string         `json:"entity_id"`
+	Adapter      string         `json:"adapter"`
+	ExternalID   string         `json:"external_id"`
+	CreatedAt    time.Time      `json:"created_at"`
+	TenantID     string         `json:"tenant_id"`
+	ExternalType sql.NullString `json:"external_type"`
+	SyncedAt     sql.NullTime   `json:"synced_at"`
+	Status       string         `json:"status"`
+}
+
+type AccountingPeriod struct {
+	ID        string         `json:"id"`
+	TenantID  string         `json:"tenant_id"`
+	PeriodKey string         `json:"period_key"`
+	StartDate time.Time      `json:"start_date"`
+	EndDate   time.Time      `json:"end_date"`
+	Status    string         `json:"status"`
+	ClosedAt  sql.NullTime   `json:"closed_at"`
+	ClosedBy  sql.NullString `json:"closed_by"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
 }
 
 type AccountingSyncLog struct {
@@ -57,6 +103,53 @@ type AccountingSyncLog struct {
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	TenantID       string         `json:"tenant_id"`
+	NextAttemptAt  sql.NullTime   `json:"next_attempt_at"`
+	LastAttemptAt  sql.NullTime   `json:"last_attempt_at"`
+	ErrorCode      sql.NullString `json:"error_code"`
+}
+
+type AddressBookEntry struct {
+	ID           string          `json:"id"`
+	TenantID     string          `json:"tenant_id"`
+	PartyType    string          `json:"party_type"`
+	CustomerID   sql.NullString  `json:"customer_id"`
+	FacilityID   sql.NullString  `json:"facility_id"`
+	Label        string          `json:"label"`
+	ContactName  string          `json:"contact_name"`
+	ContactPhone string          `json:"contact_phone"`
+	ContactEmail string          `json:"contact_email"`
+	AddressLine1 string          `json:"address_line1"`
+	AddressLine2 string          `json:"address_line2"`
+	City         string          `json:"city"`
+	State        string          `json:"state"`
+	Pincode      string          `json:"pincode"`
+	Country      string          `json:"country"`
+	Latitude     sql.NullFloat64 `json:"latitude"`
+	Longitude    sql.NullFloat64 `json:"longitude"`
+	IsDefault    int64           `json:"is_default"`
+	IsActive     int64           `json:"is_active"`
+	UsageCount   int64           `json:"usage_count"`
+	LastUsedAt   sql.NullTime    `json:"last_used_at"`
+	CreatedAt    time.Time       `json:"created_at"`
+	UpdatedAt    time.Time       `json:"updated_at"`
+}
+
+type AddressBookTag struct {
+	EntryID   string    `json:"entry_id"`
+	Tag       string    `json:"tag"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type AddressBookUsageEvent struct {
+	ID          string         `json:"id"`
+	TenantID    string         `json:"tenant_id"`
+	EntryID     string         `json:"entry_id"`
+	ContextType string         `json:"context_type"`
+	ContextID   sql.NullString `json:"context_id"`
+	Role        string         `json:"role"`
+	UserID      sql.NullString `json:"user_id"`
+	UsedAt      time.Time      `json:"used_at"`
+	CreatedAt   time.Time      `json:"created_at"`
 }
 
 type Alert struct {
@@ -110,6 +203,8 @@ type AlertRule struct {
 	IsActive           int64           `json:"is_active"`
 	CreatedAt          time.Time       `json:"created_at"`
 	UpdatedAt          time.Time       `json:"updated_at"`
+	RearmThreshold     sql.NullFloat64 `json:"rearm_threshold"`
+	DebounceSamples    int64           `json:"debounce_samples"`
 }
 
 type AlertSource struct {
@@ -187,6 +282,299 @@ type BreachIncident struct {
 	DetailedAt           sql.NullTime `json:"detailed_at"`
 	CreatedAt            time.Time    `json:"created_at"`
 	UpdatedAt            time.Time    `json:"updated_at"`
+}
+
+type CallAttempt struct {
+	ID             string          `json:"id"`
+	TenantID       string          `json:"tenant_id"`
+	JobID          string          `json:"job_id"`
+	AttemptNo      int64           `json:"attempt_no"`
+	ProviderCallID sql.NullString  `json:"provider_call_id"`
+	Status         string          `json:"status"`
+	DtmfDigits     sql.NullString  `json:"dtmf_digits"`
+	AckStatus      sql.NullString  `json:"ack_status"`
+	AckAt          sql.NullTime    `json:"ack_at"`
+	Intent         sql.NullString  `json:"intent"`
+	Confidence     sql.NullFloat64 `json:"confidence"`
+	TranscriptRef  sql.NullString  `json:"transcript_ref"`
+	RecordingRef   sql.NullString  `json:"recording_ref"`
+	StartedAt      time.Time       `json:"started_at"`
+	EndedAt        sql.NullTime    `json:"ended_at"`
+	CreatedAt      time.Time       `json:"created_at"`
+}
+
+type CallJob struct {
+	ID                    string         `json:"id"`
+	TenantID              string         `json:"tenant_id"`
+	Purpose               string         `json:"purpose"`
+	BookingID             sql.NullString `json:"booking_id"`
+	TripID                sql.NullString `json:"trip_id"`
+	DispatchOfferID       sql.NullString `json:"dispatch_offer_id"`
+	AlertID               sql.NullString `json:"alert_id"`
+	RecipientType         string         `json:"recipient_type"`
+	RecipientID           sql.NullString `json:"recipient_id"`
+	RecipientName         string         `json:"recipient_name"`
+	RecipientRole         string         `json:"recipient_role"`
+	RecipientPhone        string         `json:"recipient_phone"`
+	PhoneResolutionSource string         `json:"phone_resolution_source"`
+	Provider              string         `json:"provider"`
+	Status                string         `json:"status"`
+	Attempts              int64          `json:"attempts"`
+	NextAttemptAt         sql.NullTime   `json:"next_attempt_at"`
+	Outcome               sql.NullString `json:"outcome"`
+	DispatchEffect        sql.NullString `json:"dispatch_effect"`
+	CreatedAt             time.Time      `json:"created_at"`
+	UpdatedAt             time.Time      `json:"updated_at"`
+}
+
+type CargoLockDevice struct {
+	ID              string         `json:"id"`
+	TenantID        string         `json:"tenant_id"`
+	SerialNumber    string         `json:"serial_number"`
+	LockType        string         `json:"lock_type"`
+	VehicleID       sql.NullString `json:"vehicle_id"`
+	ContainerRef    string         `json:"container_ref"`
+	PinHash         string         `json:"pin_hash"`
+	Status          string         `json:"status"`
+	BatteryPct      sql.NullInt64  `json:"battery_pct"`
+	FirmwareVersion string         `json:"firmware_version"`
+	LastSeenAt      sql.NullTime   `json:"last_seen_at"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
+type CargoLockEvent struct {
+	ID          string          `json:"id"`
+	TenantID    string          `json:"tenant_id"`
+	LockID      string          `json:"lock_id"`
+	VehicleID   sql.NullString  `json:"vehicle_id"`
+	EventType   string          `json:"event_type"`
+	Source      string          `json:"source"`
+	PinVerified int64           `json:"pin_verified"`
+	Latitude    sql.NullFloat64 `json:"latitude"`
+	Longitude   sql.NullFloat64 `json:"longitude"`
+	GeofenceID  sql.NullString  `json:"geofence_id"`
+	Details     string          `json:"details"`
+	OccurredAt  time.Time       `json:"occurred_at"`
+	CreatedAt   time.Time       `json:"created_at"`
+}
+
+type CargoLockUnlockRule struct {
+	ID          string          `json:"id"`
+	TenantID    string          `json:"tenant_id"`
+	LockID      string          `json:"lock_id"`
+	GeofenceID  string          `json:"geofence_id"`
+	Action      string          `json:"action"`
+	RequirePin  int64           `json:"require_pin"`
+	MaxSpeedKmh sql.NullFloat64 `json:"max_speed_kmh"`
+	Enabled     int64           `json:"enabled"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+type CoachingAssignment struct {
+	ID             string        `json:"id"`
+	TenantID       string        `json:"tenant_id"`
+	DriverID       string        `json:"driver_id"`
+	ModuleID       string        `json:"module_id"`
+	Source         string        `json:"source"`
+	ContentJson    string        `json:"content_json"`
+	ContentHash    string        `json:"content_hash"`
+	Status         string        `json:"status"`
+	QuizScore      sql.NullInt64 `json:"quiz_score"`
+	DueAt          sql.NullTime  `json:"due_at"`
+	AcknowledgedAt sql.NullTime  `json:"acknowledged_at"`
+	CompletedAt    sql.NullTime  `json:"completed_at"`
+	CreatedBy      string        `json:"created_by"`
+	CreatedAt      time.Time     `json:"created_at"`
+	UpdatedAt      time.Time     `json:"updated_at"`
+}
+
+type CoachingInvitation struct {
+	ID                string       `json:"id"`
+	TenantID          string       `json:"tenant_id"`
+	AssignmentID      string       `json:"assignment_id"`
+	DriverID          string       `json:"driver_id"`
+	TokenHash         string       `json:"token_hash"`
+	Channel           string       `json:"channel"`
+	ExpiresAt         time.Time    `json:"expires_at"`
+	DeliveryStatus    string       `json:"delivery_status"`
+	ProviderMessageID string       `json:"provider_message_id"`
+	SentAt            sql.NullTime `json:"sent_at"`
+	ConsumedAt        sql.NullTime `json:"consumed_at"`
+	LastError         string       `json:"last_error"`
+	CreatedAt         time.Time    `json:"created_at"`
+}
+
+type CoachingModule struct {
+	ID                      string    `json:"id"`
+	TenantID                string    `json:"tenant_id"`
+	Code                    string    `json:"code"`
+	Title                   string    `json:"title"`
+	Description             string    `json:"description"`
+	Category                string    `json:"category"`
+	Source                  string    `json:"source"`
+	DefaultLocale           string    `json:"default_locale"`
+	DurationSeconds         int64     `json:"duration_seconds"`
+	ContentJson             string    `json:"content_json"`
+	QuizPassPercent         int64     `json:"quiz_pass_percent"`
+	AcknowledgementRequired int64     `json:"acknowledgement_required"`
+	Status                  string    `json:"status"`
+	CreatedBy               string    `json:"created_by"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
+}
+
+type CoachingModuleAsset struct {
+	ID              string    `json:"id"`
+	TenantID        string    `json:"tenant_id"`
+	ModuleID        string    `json:"module_id"`
+	AssetType       string    `json:"asset_type"`
+	StorageKey      string    `json:"storage_key"`
+	MimeType        string    `json:"mime_type"`
+	SizeBytes       int64     `json:"size_bytes"`
+	DurationSeconds int64     `json:"duration_seconds"`
+	Checksum        string    `json:"checksum"`
+	Locale          string    `json:"locale"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type CoachingModuleLocalization struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	ModuleID    string    `json:"module_id"`
+	Locale      string    `json:"locale"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	ContentJson string    `json:"content_json"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type CoachingModuleRiskEvent struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	ModuleID    string    `json:"module_id"`
+	EventSource string    `json:"event_source"`
+	EventType   string    `json:"event_type"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type CoachingMonitorWindow struct {
+	ID             string       `json:"id"`
+	TenantID       string       `json:"tenant_id"`
+	AssignmentID   string       `json:"assignment_id"`
+	DriverID       string       `json:"driver_id"`
+	ModuleID       string       `json:"module_id"`
+	WindowStart    time.Time    `json:"window_start"`
+	WindowEnd      time.Time    `json:"window_end"`
+	PreEventCount  int64        `json:"pre_event_count"`
+	PostEventCount int64        `json:"post_event_count"`
+	Outcome        string       `json:"outcome"`
+	EvaluatedAt    sql.NullTime `json:"evaluated_at"`
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+}
+
+type CoachingReport struct {
+	ID              string         `json:"id"`
+	TenantID        string         `json:"tenant_id"`
+	RunID           sql.NullString `json:"run_id"`
+	DriverID        string         `json:"driver_id"`
+	WeekStart       time.Time      `json:"week_start"`
+	WeekEnd         time.Time      `json:"week_end"`
+	ContentJson     string         `json:"content_json"`
+	ContentHash     string         `json:"content_hash"`
+	DeliveryChannel string         `json:"delivery_channel"`
+	DeliveryStatus  string         `json:"delivery_status"`
+	DeliveredAt     sql.NullTime   `json:"delivered_at"`
+	DeliveryError   string         `json:"delivery_error"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
+type CoachingReportRun struct {
+	ID               string       `json:"id"`
+	TenantID         string       `json:"tenant_id"`
+	WeekStart        time.Time    `json:"week_start"`
+	WeekEnd          time.Time    `json:"week_end"`
+	Status           string       `json:"status"`
+	DriversTotal     int64        `json:"drivers_total"`
+	DriversProcessed int64        `json:"drivers_processed"`
+	ReportsGenerated int64        `json:"reports_generated"`
+	ReportsFailed    int64        `json:"reports_failed"`
+	DeliveriesSent   int64        `json:"deliveries_sent"`
+	DeliveriesFailed int64        `json:"deliveries_failed"`
+	Error            string       `json:"error"`
+	TriggeredBy      string       `json:"triggered_by"`
+	StartedAt        sql.NullTime `json:"started_at"`
+	FinishedAt       sql.NullTime `json:"finished_at"`
+	CreatedAt        time.Time    `json:"created_at"`
+	UpdatedAt        time.Time    `json:"updated_at"`
+}
+
+type CollectionCase struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	InvoiceID        string         `json:"invoice_id"`
+	CustomerID       sql.NullString `json:"customer_id"`
+	RunID            sql.NullString `json:"run_id"`
+	Status           string         `json:"status"`
+	Priority         string         `json:"priority"`
+	OutstandingMinor int64          `json:"outstanding_minor"`
+	PromisedMinor    sql.NullInt64  `json:"promised_minor"`
+	PromiseDueAt     sql.NullTime   `json:"promise_due_at"`
+	AssignedTo       string         `json:"assigned_to"`
+	NextActionAt     sql.NullTime   `json:"next_action_at"`
+	OpenedAt         time.Time      `json:"opened_at"`
+	ClosedAt         sql.NullTime   `json:"closed_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+}
+
+type CollectionMessage struct {
+	ID                string         `json:"id"`
+	TenantID          string         `json:"tenant_id"`
+	CaseID            string         `json:"case_id"`
+	Direction         string         `json:"direction"`
+	Channel           string         `json:"channel"`
+	Provider          string         `json:"provider"`
+	ProviderMessageID sql.NullString `json:"provider_message_id"`
+	Status            string         `json:"status"`
+	Subject           string         `json:"subject"`
+	Body              string         `json:"body"`
+	SentAt            sql.NullTime   `json:"sent_at"`
+	CreatedAt         time.Time      `json:"created_at"`
+}
+
+type CollectionOutcome struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	CaseID      string    `json:"case_id"`
+	Outcome     string    `json:"outcome"`
+	AmountMinor int64     `json:"amount_minor"`
+	Notes       string    `json:"notes"`
+	RecordedBy  string    `json:"recorded_by"`
+	RecordedAt  time.Time `json:"recorded_at"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type CollectionRun struct {
+	ID            string         `json:"id"`
+	TenantID      string         `json:"tenant_id"`
+	RunType       string         `json:"run_type"`
+	Status        string         `json:"status"`
+	StartedAt     time.Time      `json:"started_at"`
+	FinishedAt    sql.NullTime   `json:"finished_at"`
+	ScannedCount  int64          `json:"scanned_count"`
+	OpenedCount   int64          `json:"opened_count"`
+	MessagedCount int64          `json:"messaged_count"`
+	ErrorCount    int64          `json:"error_count"`
+	StatsJson     string         `json:"stats_json"`
+	TriggeredBy   string         `json:"triggered_by"`
+	LastError     sql.NullString `json:"last_error"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 type CommOutbox struct {
@@ -460,16 +848,18 @@ type DispatchException struct {
 }
 
 type DispatchOffer struct {
-	ID          string       `json:"id"`
-	TenantID    string       `json:"tenant_id"`
-	BookingID   string       `json:"booking_id"`
-	DriverID    string       `json:"driver_id"`
-	VehicleID   string       `json:"vehicle_id"`
-	Status      string       `json:"status"`
-	OfferedAt   time.Time    `json:"offered_at"`
-	ExpiresAt   time.Time    `json:"expires_at"`
-	RespondedAt sql.NullTime `json:"responded_at"`
-	CreatedAt   time.Time    `json:"created_at"`
+	ID              string         `json:"id"`
+	TenantID        string         `json:"tenant_id"`
+	BookingID       string         `json:"booking_id"`
+	DriverID        string         `json:"driver_id"`
+	VehicleID       string         `json:"vehicle_id"`
+	Status          string         `json:"status"`
+	OfferedAt       time.Time      `json:"offered_at"`
+	ExpiresAt       time.Time      `json:"expires_at"`
+	RespondedAt     sql.NullTime   `json:"responded_at"`
+	CreatedAt       time.Time      `json:"created_at"`
+	ResponseChannel sql.NullString `json:"response_channel"`
+	ResponseReason  sql.NullString `json:"response_reason"`
 }
 
 type DispatchOverride struct {
@@ -512,6 +902,9 @@ type Driver struct {
 	Tier                  sql.NullString  `json:"tier"`
 	DeactivatedAt         sql.NullTime    `json:"deactivated_at"`
 	KycPurgedAt           sql.NullTime    `json:"kyc_purged_at"`
+	PreferredLanguage     string          `json:"preferred_language"`
+	CoachingOptIn         int64           `json:"coaching_opt_in"`
+	CoachingOptInAt       sql.NullTime    `json:"coaching_opt_in_at"`
 }
 
 type DriverAdvanceRequest struct {
@@ -606,6 +999,25 @@ type DriverExpense struct {
 	OcrConfidence     sql.NullFloat64 `json:"ocr_confidence"`
 	TenantID          string          `json:"tenant_id"`
 	ProviderMode      string          `json:"provider_mode"`
+}
+
+type DriverGearUsageDaily struct {
+	ID                string          `json:"id"`
+	TenantID          string          `json:"tenant_id"`
+	DriverID          string          `json:"driver_id"`
+	UsageDate         time.Time       `json:"usage_date"`
+	TripsCount        int64           `json:"trips_count"`
+	DistanceKm        float64         `json:"distance_km"`
+	ShiftCount        int64           `json:"shift_count"`
+	UpshiftCount      int64           `json:"upshift_count"`
+	DownshiftCount    int64           `json:"downshift_count"`
+	GearHuntingCount  int64           `json:"gear_hunting_count"`
+	OverRevSeconds    float64         `json:"over_rev_seconds"`
+	IdleInGearSeconds float64         `json:"idle_in_gear_seconds"`
+	OptimalBandPct    sql.NullFloat64 `json:"optimal_band_pct"`
+	InefficiencyScore float64         `json:"inefficiency_score"`
+	CreatedAt         time.Time       `json:"created_at"`
+	UpdatedAt         time.Time       `json:"updated_at"`
 }
 
 type DriverIdentity struct {
@@ -878,6 +1290,22 @@ type EmailSendLog struct {
 	CreatedAt time.Time      `json:"created_at"`
 }
 
+type EngineRuntimeSession struct {
+	ID                 string         `json:"id"`
+	TenantID           string         `json:"tenant_id"`
+	MachineID          string         `json:"machine_id"`
+	DriverID           sql.NullString `json:"driver_id"`
+	FacilityID         sql.NullString `json:"facility_id"`
+	EngineOnAt         time.Time      `json:"engine_on_at"`
+	EngineOffAt        sql.NullTime   `json:"engine_off_at"`
+	EngineHours        float64        `json:"engine_hours"`
+	IdleHours          float64        `json:"idle_hours"`
+	FuelConsumedLitres float64        `json:"fuel_consumed_litres"`
+	Source             string         `json:"source"`
+	CreatedAt          time.Time      `json:"created_at"`
+	UpdatedAt          time.Time      `json:"updated_at"`
+}
+
 type EngineState struct {
 	VehicleID     string          `json:"vehicle_id"`
 	TenantID      string          `json:"tenant_id"`
@@ -892,6 +1320,19 @@ type EngineState struct {
 	LastLat       sql.NullFloat64 `json:"last_lat"`
 	LastLng       sql.NullFloat64 `json:"last_lng"`
 	UpdatedAt     time.Time       `json:"updated_at"`
+}
+
+type EquipmentSiteAssignment struct {
+	ID         string         `json:"id"`
+	TenantID   string         `json:"tenant_id"`
+	MachineID  string         `json:"machine_id"`
+	FacilityID sql.NullString `json:"facility_id"`
+	SiteLabel  string         `json:"site_label"`
+	ActiveFrom time.Time      `json:"active_from"`
+	ActiveTo   sql.NullTime   `json:"active_to"`
+	AssignedBy sql.NullString `json:"assigned_by"`
+	Notes      string         `json:"notes"`
+	CreatedAt  time.Time      `json:"created_at"`
 }
 
 type ErrorReport struct {
@@ -1143,6 +1584,71 @@ type File struct {
 	CreatedAt      time.Time      `json:"created_at"`
 }
 
+type FirmwareRelease struct {
+	ID             string       `json:"id"`
+	TenantID       string       `json:"tenant_id"`
+	DeviceModel    string       `json:"device_model"`
+	Version        string       `json:"version"`
+	PackageUrl     string       `json:"package_url"`
+	ChecksumSha256 string       `json:"checksum_sha256"`
+	PackageBytes   int64        `json:"package_bytes"`
+	ReleaseNotes   string       `json:"release_notes"`
+	Mandatory      int64        `json:"mandatory"`
+	Status         string       `json:"status"`
+	PublishedAt    sql.NullTime `json:"published_at"`
+	CreatedBy      string       `json:"created_by"`
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+}
+
+type FotaCampaign struct {
+	ID             string       `json:"id"`
+	TenantID       string       `json:"tenant_id"`
+	Name           string       `json:"name"`
+	ReleaseID      string       `json:"release_id"`
+	DeviceModel    string       `json:"device_model"`
+	Status         string       `json:"status"`
+	RolloutPercent int64        `json:"rollout_percent"`
+	TargetJson     string       `json:"target_json"`
+	ScheduledAt    sql.NullTime `json:"scheduled_at"`
+	StartedAt      sql.NullTime `json:"started_at"`
+	CompletedAt    sql.NullTime `json:"completed_at"`
+	CreatedBy      string       `json:"created_by"`
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+}
+
+type FotaJobEvent struct {
+	ID         string         `json:"id"`
+	TenantID   string         `json:"tenant_id"`
+	JobID      string         `json:"job_id"`
+	EventType  string         `json:"event_type"`
+	FromStatus sql.NullString `json:"from_status"`
+	ToStatus   sql.NullString `json:"to_status"`
+	Message    string         `json:"message"`
+	Details    string         `json:"details"`
+	OccurredAt time.Time      `json:"occurred_at"`
+	CreatedAt  time.Time      `json:"created_at"`
+}
+
+type FotaUpdateJob struct {
+	ID          string         `json:"id"`
+	TenantID    string         `json:"tenant_id"`
+	CampaignID  string         `json:"campaign_id"`
+	DeviceID    string         `json:"device_id"`
+	VehicleID   sql.NullString `json:"vehicle_id"`
+	FromVersion string         `json:"from_version"`
+	ToVersion   string         `json:"to_version"`
+	Status      string         `json:"status"`
+	ProgressPct int64          `json:"progress_pct"`
+	Attempts    int64          `json:"attempts"`
+	LastError   string         `json:"last_error"`
+	StartedAt   sql.NullTime   `json:"started_at"`
+	FinishedAt  sql.NullTime   `json:"finished_at"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
 type FounderAudit struct {
 	ID           string         `json:"id"`
 	TenantID     string         `json:"tenant_id"`
@@ -1347,6 +1853,7 @@ type FuelIssue struct {
 	CreatedBy       string          `json:"created_by"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
+	EngineHours     sql.NullFloat64 `json:"engine_hours"`
 }
 
 type FuelPrice struct {
@@ -1357,6 +1864,42 @@ type FuelPrice struct {
 	DieselPrice float64        `json:"diesel_price"`
 	PetrolPrice float64        `json:"petrol_price"`
 	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
+type GearInefficiencyFlag struct {
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	VehicleID      string         `json:"vehicle_id"`
+	DriverID       sql.NullString `json:"driver_id"`
+	TripID         sql.NullString `json:"trip_id"`
+	FlagType       string         `json:"flag_type"`
+	Severity       string         `json:"severity"`
+	PredictedGear  sql.NullInt64  `json:"predicted_gear"`
+	ActualGear     sql.NullInt64  `json:"actual_gear"`
+	Confidence     float64        `json:"confidence"`
+	CoachingStatus string         `json:"coaching_status"`
+	CoachedBy      sql.NullString `json:"coached_by"`
+	CoachedAt      sql.NullTime   `json:"coached_at"`
+	Notes          string         `json:"notes"`
+	DetectedAt     time.Time      `json:"detected_at"`
+	CreatedAt      time.Time      `json:"created_at"`
+}
+
+type GearShiftEvent struct {
+	ID            string          `json:"id"`
+	TenantID      string          `json:"tenant_id"`
+	VehicleID     string          `json:"vehicle_id"`
+	DriverID      sql.NullString  `json:"driver_id"`
+	TripID        sql.NullString  `json:"trip_id"`
+	FromGear      int64           `json:"from_gear"`
+	ToGear        int64           `json:"to_gear"`
+	Rpm           sql.NullFloat64 `json:"rpm"`
+	SpeedKmh      sql.NullFloat64 `json:"speed_kmh"`
+	EngineLoadPct sql.NullFloat64 `json:"engine_load_pct"`
+	Source        string          `json:"source"`
+	ProviderMsgID sql.NullString  `json:"provider_msg_id"`
+	OccurredAt    time.Time       `json:"occurred_at"`
+	ReceivedAt    time.Time       `json:"received_at"`
 }
 
 type Geofence struct {
@@ -1403,6 +1946,74 @@ type HsnSacMaster struct {
 	CreatedAt   sql.NullTime `json:"created_at"`
 }
 
+type ImportJob struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	TemplateID   sql.NullString `json:"template_id"`
+	EntityType   string         `json:"entity_type"`
+	SourceFile   string         `json:"source_file"`
+	Status       string         `json:"status"`
+	TotalRows    int64          `json:"total_rows"`
+	ValidRows    int64          `json:"valid_rows"`
+	ErrorRows    int64          `json:"error_rows"`
+	ImportedRows int64          `json:"imported_rows"`
+	ErrorMessage sql.NullString `json:"error_message"`
+	StartedAt    sql.NullTime   `json:"started_at"`
+	FinishedAt   sql.NullTime   `json:"finished_at"`
+	CreatedBy    string         `json:"created_by"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
+type ImportRow struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	JobID            string         `json:"job_id"`
+	RowNumber        int64          `json:"row_number"`
+	Status           string         `json:"status"`
+	RawJson          string         `json:"raw_json"`
+	NormalizedJson   sql.NullString `json:"normalized_json"`
+	ValidationErrors string         `json:"validation_errors"`
+	EntityID         sql.NullString `json:"entity_id"`
+	CreatedAt        time.Time      `json:"created_at"`
+}
+
+type ImportTemplate struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	Name        string    `json:"name"`
+	EntityType  string    `json:"entity_type"`
+	FileFormat  string    `json:"file_format"`
+	ColumnMap   string    `json:"column_map"`
+	OptionsJson string    `json:"options_json"`
+	Version     int64     `json:"version"`
+	IsActive    int64     `json:"is_active"`
+	CreatedBy   string    `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type InCabVoiceQueue struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	VehicleID    string         `json:"vehicle_id"`
+	DriverID     sql.NullString `json:"driver_id"`
+	AlertID      sql.NullString `json:"alert_id"`
+	AlertCode    string         `json:"alert_code"`
+	TemplateID   sql.NullString `json:"template_id"`
+	Language     string         `json:"language"`
+	RenderedText string         `json:"rendered_text"`
+	Priority     string         `json:"priority"`
+	Status       string         `json:"status"`
+	DedupeKey    string         `json:"dedupe_key"`
+	ScheduledAt  time.Time      `json:"scheduled_at"`
+	PlayedAt     sql.NullTime   `json:"played_at"`
+	AckedAt      sql.NullTime   `json:"acked_at"`
+	ExpiresAt    sql.NullTime   `json:"expires_at"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
 type Incident struct {
 	ID         string         `json:"id"`
 	ErrorID    string         `json:"error_id"`
@@ -1413,6 +2024,101 @@ type Incident struct {
 	RootCause  string         `json:"root_cause"`
 	Created    string         `json:"created"`
 	ResolvedAt sql.NullString `json:"resolved_at"`
+}
+
+type Inspection struct {
+	ID                    string          `json:"id"`
+	TenantID              string          `json:"tenant_id"`
+	TemplateID            string          `json:"template_id"`
+	VehicleID             string          `json:"vehicle_id"`
+	DriverID              sql.NullString  `json:"driver_id"`
+	TripID                sql.NullString  `json:"trip_id"`
+	Status                string          `json:"status"`
+	Result                sql.NullString  `json:"result"`
+	OdometerKm            sql.NullFloat64 `json:"odometer_km"`
+	EngineHours           sql.NullFloat64 `json:"engine_hours"`
+	GpsLat                sql.NullFloat64 `json:"gps_lat"`
+	GpsLng                sql.NullFloat64 `json:"gps_lng"`
+	DriverSignatureUrl    string          `json:"driver_signature_url"`
+	InspectorSignatureUrl string          `json:"inspector_signature_url"`
+	SignedAt              sql.NullTime    `json:"signed_at"`
+	ReviewedBy            sql.NullString  `json:"reviewed_by"`
+	ReviewedAt            sql.NullTime    `json:"reviewed_at"`
+	ReviewNotes           string          `json:"review_notes"`
+	StartedAt             time.Time       `json:"started_at"`
+	SubmittedAt           sql.NullTime    `json:"submitted_at"`
+	CreatedAt             time.Time       `json:"created_at"`
+	UpdatedAt             time.Time       `json:"updated_at"`
+}
+
+type InspectionItem struct {
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	InspectionID   string         `json:"inspection_id"`
+	TemplateItemID sql.NullString `json:"template_item_id"`
+	Seq            int64          `json:"seq"`
+	Label          string         `json:"label"`
+	ItemType       string         `json:"item_type"`
+	Answer         string         `json:"answer"`
+	Passed         sql.NullInt64  `json:"passed"`
+	Severity       sql.NullString `json:"severity"`
+	Notes          string         `json:"notes"`
+	WorkOrderID    sql.NullString `json:"work_order_id"`
+	CreatedAt      time.Time      `json:"created_at"`
+}
+
+type InspectionMedium struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	InspectionID     string         `json:"inspection_id"`
+	InspectionItemID sql.NullString `json:"inspection_item_id"`
+	FileUrl          string         `json:"file_url"`
+	MediaType        string         `json:"media_type"`
+	CapturedAt       sql.NullTime   `json:"captured_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+}
+
+type InspectionTemplate struct {
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	Name           string         `json:"name"`
+	AssetClass     string         `json:"asset_class"`
+	InspectionType string         `json:"inspection_type"`
+	Version        int64          `json:"version"`
+	Active         int64          `json:"active"`
+	Description    string         `json:"description"`
+	CreatedBy      sql.NullString `json:"created_by"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+
+type InspectionTemplateItem struct {
+	ID            string    `json:"id"`
+	TenantID      string    `json:"tenant_id"`
+	TemplateID    string    `json:"template_id"`
+	Seq           int64     `json:"seq"`
+	Label         string    `json:"label"`
+	ItemType      string    `json:"item_type"`
+	Mandatory     int64     `json:"mandatory"`
+	PhotoRequired int64     `json:"photo_required"`
+	FailSeverity  string    `json:"fail_severity"`
+	HelpText      string    `json:"help_text"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type IntegrationSyncState struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	Adapter      string         `json:"adapter"`
+	Entity       string         `json:"entity"`
+	Direction    string         `json:"direction"`
+	Cursor       sql.NullString `json:"cursor"`
+	Status       string         `json:"status"`
+	LastSyncedAt sql.NullTime   `json:"last_synced_at"`
+	LastError    sql.NullString `json:"last_error"`
+	ErrorCount   int64          `json:"error_count"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
 }
 
 type Invoice struct {
@@ -1476,19 +2182,38 @@ type InvoiceSequence struct {
 	Prefix        string `json:"prefix"`
 }
 
+type JournalVoucher struct {
+	ID                  string         `json:"id"`
+	TenantID            string         `json:"tenant_id"`
+	VoucherNo           string         `json:"voucher_no"`
+	VoucherType         string         `json:"voucher_type"`
+	SourceTable         sql.NullString `json:"source_table"`
+	SourceID            sql.NullString `json:"source_id"`
+	EntryDate           time.Time      `json:"entry_date"`
+	PeriodID            sql.NullString `json:"period_id"`
+	Status              string         `json:"status"`
+	ReversalOfVoucherID sql.NullString `json:"reversal_of_voucher_id"`
+	PostedAt            sql.NullTime   `json:"posted_at"`
+	PostedBy            sql.NullString `json:"posted_by"`
+	CreatedAt           time.Time      `json:"created_at"`
+	UpdatedAt           time.Time      `json:"updated_at"`
+}
+
 type LoadBoardBid struct {
-	ID          string         `json:"id"`
-	TenantID    string         `json:"tenant_id"`
-	ListingID   string         `json:"listing_id"`
-	CarrierID   string         `json:"carrier_id"`
-	CarrierName string         `json:"carrier_name"`
-	BidAmount   float64        `json:"bid_amount"`
-	VehicleID   sql.NullString `json:"vehicle_id"`
-	DriverID    sql.NullString `json:"driver_id"`
-	Status      string         `json:"status"`
-	Remarks     sql.NullString `json:"remarks"`
-	SubmittedAt time.Time      `json:"submitted_at"`
-	DecidedAt   sql.NullTime   `json:"decided_at"`
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	ListingID    string         `json:"listing_id"`
+	CarrierID    string         `json:"carrier_id"`
+	CarrierName  string         `json:"carrier_name"`
+	BidAmount    float64        `json:"bid_amount"`
+	VehicleID    sql.NullString `json:"vehicle_id"`
+	DriverID     sql.NullString `json:"driver_id"`
+	Status       string         `json:"status"`
+	Remarks      sql.NullString `json:"remarks"`
+	SubmittedAt  time.Time      `json:"submitted_at"`
+	DecidedAt    sql.NullTime   `json:"decided_at"`
+	VendorID     sql.NullString `json:"vendor_id"`
+	VendorUserID sql.NullString `json:"vendor_user_id"`
 }
 
 type LoadBoardListing struct {
@@ -1508,11 +2233,96 @@ type LoadBoardListing struct {
 	UpdatedAt           time.Time      `json:"updated_at"`
 }
 
+type LoadPlan struct {
+	ID              string          `json:"id"`
+	TenantID        string          `json:"tenant_id"`
+	PlanNumber      string          `json:"plan_number"`
+	Status          string          `json:"status"`
+	FacilityID      sql.NullString  `json:"facility_id"`
+	BayCode         string          `json:"bay_code"`
+	BayLengthMm     sql.NullFloat64 `json:"bay_length_mm"`
+	BayWidthMm      sql.NullFloat64 `json:"bay_width_mm"`
+	BayHeightMm     sql.NullFloat64 `json:"bay_height_mm"`
+	MaxPayloadKg    sql.NullFloat64 `json:"max_payload_kg"`
+	PayloadWeightKg float64         `json:"payload_weight_kg"`
+	PayloadVolumeM3 float64         `json:"payload_volume_m3"`
+	UtilizationPct  float64         `json:"utilization_pct"`
+	TripID          sql.NullString  `json:"trip_id"`
+	VehicleID       sql.NullString  `json:"vehicle_id"`
+	Notes           string          `json:"notes"`
+	CreatedBy       sql.NullString  `json:"created_by"`
+	PlannedAt       sql.NullTime    `json:"planned_at"`
+	DispatchedAt    sql.NullTime    `json:"dispatched_at"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
+}
+
+type LoadPlanItem struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	LoadPlanID       string         `json:"load_plan_id"`
+	HandlingUnitCode string         `json:"handling_unit_code"`
+	SourceType       string         `json:"source_type"`
+	SourceBookingID  sql.NullString `json:"source_booking_id"`
+	SourceStoID      sql.NullString `json:"source_sto_id"`
+	MaterialCode     string         `json:"material_code"`
+	Description      string         `json:"description"`
+	LengthMm         float64        `json:"length_mm"`
+	WidthMm          float64        `json:"width_mm"`
+	HeightMm         float64        `json:"height_mm"`
+	WeightKg         float64        `json:"weight_kg"`
+	PositionXMm      float64        `json:"position_x_mm"`
+	PositionYMm      float64        `json:"position_y_mm"`
+	PositionZMm      float64        `json:"position_z_mm"`
+	RotationDeg      int64          `json:"rotation_deg"`
+	StackLevel       int64          `json:"stack_level"`
+	UnloadSequence   int64          `json:"unload_sequence"`
+	CreatedAt        time.Time      `json:"created_at"`
+}
+
 type LoginThrottle struct {
 	EmailKey    string       `json:"email_key"`
 	Failures    int64        `json:"failures"`
 	LockedUntil sql.NullTime `json:"locked_until"`
 	UpdatedAt   time.Time    `json:"updated_at"`
+}
+
+type LowFuelAlertEvent struct {
+	ID                 string          `json:"id"`
+	TenantID           string          `json:"tenant_id"`
+	VehicleID          string          `json:"vehicle_id"`
+	AlertID            sql.NullString  `json:"alert_id"`
+	DriverID           sql.NullString  `json:"driver_id"`
+	TripID             sql.NullString  `json:"trip_id"`
+	EventType          string          `json:"event_type"`
+	FuelLevelPct       sql.NullFloat64 `json:"fuel_level_pct"`
+	SmoothedLevelPct   sql.NullFloat64 `json:"smoothed_level_pct"`
+	ThresholdPct       float64         `json:"threshold_pct"`
+	RearmPct           sql.NullFloat64 `json:"rearm_pct"`
+	TankCapacityLitres sql.NullFloat64 `json:"tank_capacity_litres"`
+	EstimatedLitres    sql.NullFloat64 `json:"estimated_litres"`
+	Source             string          `json:"source"`
+	Latitude           sql.NullFloat64 `json:"latitude"`
+	Longitude          sql.NullFloat64 `json:"longitude"`
+	Details            string          `json:"details"`
+	OccurredAt         time.Time       `json:"occurred_at"`
+	CreatedAt          time.Time       `json:"created_at"`
+}
+
+type LowFuelAlertState struct {
+	VehicleID        string          `json:"vehicle_id"`
+	TenantID         string          `json:"tenant_id"`
+	State            string          `json:"state"`
+	SmoothedLevelPct sql.NullFloat64 `json:"smoothed_level_pct"`
+	LastLevelPct     sql.NullFloat64 `json:"last_level_pct"`
+	LastLevelRaw     sql.NullFloat64 `json:"last_level_raw"`
+	LevelUnit        sql.NullString  `json:"level_unit"`
+	ConsecutiveBelow int64           `json:"consecutive_below"`
+	ConsecutiveAbove int64           `json:"consecutive_above"`
+	BelowSince       sql.NullTime    `json:"below_since"`
+	ActiveAlertID    sql.NullString  `json:"active_alert_id"`
+	LastEvaluatedAt  time.Time       `json:"last_evaluated_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
 }
 
 type MaintenancePlan struct {
@@ -1533,6 +2343,9 @@ type MaintenancePlan struct {
 	Status             string          `json:"status"`
 	CreatedAt          time.Time       `json:"created_at"`
 	UpdatedAt          time.Time       `json:"updated_at"`
+	CycleIntervalHours sql.NullFloat64 `json:"cycle_interval_hours"`
+	LastScheduledHours sql.NullFloat64 `json:"last_scheduled_hours"`
+	NextDueHours       sql.NullFloat64 `json:"next_due_hours"`
 }
 
 type MaintenanceRecord struct {
@@ -1548,35 +2361,44 @@ type MaintenanceRecord struct {
 	RecordedBy  sql.NullString  `json:"recorded_by"`
 	CreatedAt   time.Time       `json:"created_at"`
 	TenantID    string          `json:"tenant_id"`
+	EngineHours sql.NullFloat64 `json:"engine_hours"`
 }
 
 type MaintenanceSchedule struct {
-	ID           string          `json:"id"`
-	VehicleID    string          `json:"vehicle_id"`
-	ServiceType  string          `json:"service_type"`
-	IntervalKm   sql.NullFloat64 `json:"interval_km"`
-	IntervalDays sql.NullInt64   `json:"interval_days"`
-	LastDoneKm   sql.NullFloat64 `json:"last_done_km"`
-	LastDoneAt   sql.NullTime    `json:"last_done_at"`
-	DueKm        sql.NullFloat64 `json:"due_km"`
-	DueAt        sql.NullTime    `json:"due_at"`
-	Active       int64           `json:"active"`
-	CreatedAt    time.Time       `json:"created_at"`
-	UpdatedAt    time.Time       `json:"updated_at"`
+	ID            string          `json:"id"`
+	VehicleID     string          `json:"vehicle_id"`
+	ServiceType   string          `json:"service_type"`
+	IntervalKm    sql.NullFloat64 `json:"interval_km"`
+	IntervalDays  sql.NullInt64   `json:"interval_days"`
+	LastDoneKm    sql.NullFloat64 `json:"last_done_km"`
+	LastDoneAt    sql.NullTime    `json:"last_done_at"`
+	DueKm         sql.NullFloat64 `json:"due_km"`
+	DueAt         sql.NullTime    `json:"due_at"`
+	Active        int64           `json:"active"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+	IntervalHours sql.NullFloat64 `json:"interval_hours"`
+	LastDoneHours sql.NullFloat64 `json:"last_done_hours"`
+	DueHours      sql.NullFloat64 `json:"due_hours"`
 }
 
 type MoneyLedger struct {
-	ID          string         `json:"id"`
-	TenantID    string         `json:"tenant_id"`
-	TxnType     string         `json:"txn_type"`
-	RefTable    string         `json:"ref_table"`
-	RefID       string         `json:"ref_id"`
-	Direction   string         `json:"direction"`
-	AmountMinor int64          `json:"amount_minor"`
-	Currency    string         `json:"currency"`
-	Memo        sql.NullString `json:"memo"`
-	CreatedBy   sql.NullString `json:"created_by"`
-	CreatedAt   time.Time      `json:"created_at"`
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	TxnType        string         `json:"txn_type"`
+	RefTable       string         `json:"ref_table"`
+	RefID          string         `json:"ref_id"`
+	Direction      string         `json:"direction"`
+	AmountMinor    int64          `json:"amount_minor"`
+	Currency       string         `json:"currency"`
+	Memo           sql.NullString `json:"memo"`
+	CreatedBy      sql.NullString `json:"created_by"`
+	CreatedAt      time.Time      `json:"created_at"`
+	VoucherID      sql.NullString `json:"voucher_id"`
+	AccountID      sql.NullString `json:"account_id"`
+	LineNo         sql.NullInt64  `json:"line_no"`
+	CostCenterType sql.NullString `json:"cost_center_type"`
+	CostCenterID   sql.NullString `json:"cost_center_id"`
 }
 
 type NoteSequence struct {
@@ -1735,21 +2557,22 @@ type Payment struct {
 }
 
 type PayoutInstruction struct {
-	ID               string         `json:"id"`
-	TenantID         string         `json:"tenant_id"`
-	DriverID         string         `json:"driver_id"`
-	PayoutAccountID  sql.NullString `json:"payout_account_id"`
-	Amount           float64        `json:"amount"`
-	Currency         string         `json:"currency"`
-	IdempotencyKey   string         `json:"idempotency_key"`
-	ProviderPayoutID sql.NullString `json:"provider_payout_id"`
-	Status           string         `json:"status"`
-	FailureReason    sql.NullString `json:"failure_reason"`
-	Utr              sql.NullString `json:"utr"`
-	InitiatedAt      time.Time      `json:"initiated_at"`
-	CompletedAt      sql.NullTime   `json:"completed_at"`
-	CreatedAt        time.Time      `json:"created_at"`
-	UpdatedAt        time.Time      `json:"updated_at"`
+	ID                string         `json:"id"`
+	TenantID          string         `json:"tenant_id"`
+	DriverID          string         `json:"driver_id"`
+	PayoutAccountID   sql.NullString `json:"payout_account_id"`
+	Amount            float64        `json:"amount"`
+	Currency          string         `json:"currency"`
+	IdempotencyKey    string         `json:"idempotency_key"`
+	ProviderPayoutID  sql.NullString `json:"provider_payout_id"`
+	Status            string         `json:"status"`
+	FailureReason     sql.NullString `json:"failure_reason"`
+	Utr               sql.NullString `json:"utr"`
+	InitiatedAt       time.Time      `json:"initiated_at"`
+	CompletedAt       sql.NullTime   `json:"completed_at"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+	SettlementBatchID sql.NullString `json:"settlement_batch_id"`
 }
 
 type Permission struct {
@@ -1850,6 +2673,29 @@ type ProviderEvent struct {
 	ProcessedAt     time.Time `json:"processed_at"`
 }
 
+type PttMessage struct {
+	ID              string         `json:"id"`
+	TenantID        string         `json:"tenant_id"`
+	VehicleID       string         `json:"vehicle_id"`
+	DeviceID        sql.NullString `json:"device_id"`
+	DriverID        sql.NullString `json:"driver_id"`
+	TripID          sql.NullString `json:"trip_id"`
+	Direction       string         `json:"direction"`
+	AudioUrl        string         `json:"audio_url"`
+	AudioBytes      int64          `json:"audio_bytes"`
+	DurationSeconds int64          `json:"duration_seconds"`
+	Transcript      string         `json:"transcript"`
+	Language        string         `json:"language"`
+	Priority        string         `json:"priority"`
+	Status          string         `json:"status"`
+	IdempotencyKey  string         `json:"idempotency_key"`
+	SentAt          sql.NullTime   `json:"sent_at"`
+	DeliveredAt     sql.NullTime   `json:"delivered_at"`
+	PlayedAt        sql.NullTime   `json:"played_at"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
 type RazorpayOrder struct {
 	OrderID     string    `json:"order_id"`
 	TenantID    string    `json:"tenant_id"`
@@ -1857,6 +2703,36 @@ type RazorpayOrder struct {
 	AmountPaise int64     `json:"amount_paise"`
 	Currency    string    `json:"currency"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+type ReconciliationItem struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	Source      string    `json:"source"`
+	SourceRef   string    `json:"source_ref"`
+	Direction   string    `json:"direction"`
+	AmountMinor int64     `json:"amount_minor"`
+	Currency    string    `json:"currency"`
+	OccurredAt  time.Time `json:"occurred_at"`
+	Status      string    `json:"status"`
+	RawJson     string    `json:"raw_json"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type ReconciliationProposal struct {
+	ID           string       `json:"id"`
+	TenantID     string       `json:"tenant_id"`
+	ItemID       string       `json:"item_id"`
+	Confidence   float64      `json:"confidence"`
+	MatchType    string       `json:"match_type"`
+	Status       string       `json:"status"`
+	TargetTable  string       `json:"target_table"`
+	TargetID     string       `json:"target_id"`
+	ScoreDetails string       `json:"score_details"`
+	DecidedBy    string       `json:"decided_by"`
+	DecidedAt    sql.NullTime `json:"decided_at"`
+	CreatedAt    time.Time    `json:"created_at"`
 }
 
 type ReeferTemperatureExcursion struct {
@@ -1963,19 +2839,21 @@ type Rfq struct {
 }
 
 type RfqBid struct {
-	ID                string       `json:"id"`
-	TenantID          string       `json:"tenant_id"`
-	RfqID             string       `json:"rfq_id"`
-	CarrierID         string       `json:"carrier_id"`
-	CarrierName       string       `json:"carrier_name"`
-	BidAmount         float64      `json:"bid_amount"`
-	TransitDays       int64        `json:"transit_days"`
-	VehiclesAvailable int64        `json:"vehicles_available"`
-	Remarks           string       `json:"remarks"`
-	Status            string       `json:"status"`
-	SubmittedAt       time.Time    `json:"submitted_at"`
-	DecidedAt         sql.NullTime `json:"decided_at"`
-	DecidedBy         string       `json:"decided_by"`
+	ID                string         `json:"id"`
+	TenantID          string         `json:"tenant_id"`
+	RfqID             string         `json:"rfq_id"`
+	CarrierID         string         `json:"carrier_id"`
+	CarrierName       string         `json:"carrier_name"`
+	BidAmount         float64        `json:"bid_amount"`
+	TransitDays       int64          `json:"transit_days"`
+	VehiclesAvailable int64          `json:"vehicles_available"`
+	Remarks           string         `json:"remarks"`
+	Status            string         `json:"status"`
+	SubmittedAt       time.Time      `json:"submitted_at"`
+	DecidedAt         sql.NullTime   `json:"decided_at"`
+	DecidedBy         string         `json:"decided_by"`
+	VendorID          sql.NullString `json:"vendor_id"`
+	VendorUserID      sql.NullString `json:"vendor_user_id"`
 }
 
 type Role struct {
@@ -2044,6 +2922,26 @@ type RuleOverride struct {
 	Channels        sql.NullString  `json:"channels"`
 	IsActive        int64           `json:"is_active"`
 	CreatedAt       time.Time       `json:"created_at"`
+	TenantID        sql.NullString  `json:"tenant_id"`
+	EntityType      string          `json:"entity_type"`
+	RearmThreshold  sql.NullFloat64 `json:"rearm_threshold"`
+	DebounceSamples sql.NullInt64   `json:"debounce_samples"`
+	Recipients      sql.NullString  `json:"recipients"`
+}
+
+type SecondaryJobDailyRollup struct {
+	TenantID        string    `json:"tenant_id"`
+	RollupDate      time.Time `json:"rollup_date"`
+	LegType         string    `json:"leg_type"`
+	JobCount        int64     `json:"job_count"`
+	CompletedCount  int64     `json:"completed_count"`
+	DistanceKm      float64   `json:"distance_km"`
+	ExpenseMinor    int64     `json:"expense_minor"`
+	TollMinor       int64     `json:"toll_minor"`
+	SettlementMinor int64     `json:"settlement_minor"`
+	MarginMinor     int64     `json:"margin_minor"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type Session struct {
@@ -2054,6 +2952,35 @@ type Session struct {
 	UserAgent sql.NullString `json:"user_agent"`
 	IpAddress sql.NullString `json:"ip_address"`
 	CreatedAt time.Time      `json:"created_at"`
+}
+
+type SettlementBatch struct {
+	ID          string       `json:"id"`
+	TenantID    string       `json:"tenant_id"`
+	BatchNumber string       `json:"batch_number"`
+	Provider    string       `json:"provider"`
+	Status      string       `json:"status"`
+	Currency    string       `json:"currency"`
+	TotalMinor  int64        `json:"total_minor"`
+	LineCount   int64        `json:"line_count"`
+	CreatedBy   string       `json:"created_by"`
+	SubmittedAt sql.NullTime `json:"submitted_at"`
+	SettledAt   sql.NullTime `json:"settled_at"`
+	CreatedAt   time.Time    `json:"created_at"`
+	UpdatedAt   time.Time    `json:"updated_at"`
+}
+
+type SettlementBatchLine struct {
+	ID                  string         `json:"id"`
+	TenantID            string         `json:"tenant_id"`
+	BatchID             string         `json:"batch_id"`
+	PayoutInstructionID sql.NullString `json:"payout_instruction_id"`
+	SourceType          string         `json:"source_type"`
+	SourceRef           string         `json:"source_ref"`
+	Description         string         `json:"description"`
+	AmountMinor         int64          `json:"amount_minor"`
+	Currency            string         `json:"currency"`
+	CreatedAt           time.Time      `json:"created_at"`
 }
 
 type SettlementLine struct {
@@ -2081,6 +3008,43 @@ type ShareLink struct {
 	FailedPinAttempts int64          `json:"failed_pin_attempts"`
 	LockedUntil       sql.NullTime   `json:"locked_until"`
 	RevokedAt         sql.NullTime   `json:"revoked_at"`
+}
+
+type SimPosition struct {
+	ID            string          `json:"id"`
+	TenantID      string          `json:"tenant_id"`
+	DeviceID      string          `json:"device_id"`
+	VehicleID     sql.NullString  `json:"vehicle_id"`
+	DriverID      sql.NullString  `json:"driver_id"`
+	Source        string          `json:"source"`
+	Latitude      float64         `json:"latitude"`
+	Longitude     float64         `json:"longitude"`
+	AccuracyM     sql.NullFloat64 `json:"accuracy_m"`
+	Mcc           sql.NullString  `json:"mcc"`
+	Mnc           sql.NullString  `json:"mnc"`
+	Lac           sql.NullString  `json:"lac"`
+	CellID        sql.NullString  `json:"cell_id"`
+	SignalDbm     sql.NullInt64   `json:"signal_dbm"`
+	ProviderMsgID sql.NullString  `json:"provider_msg_id"`
+	ObservedAt    time.Time       `json:"observed_at"`
+	ReceivedAt    time.Time       `json:"received_at"`
+}
+
+type SimTrackingDevice struct {
+	ID          string         `json:"id"`
+	TenantID    string         `json:"tenant_id"`
+	Kind        string         `json:"kind"`
+	Imei        sql.NullString `json:"imei"`
+	Msisdn      sql.NullString `json:"msisdn"`
+	Iccid       sql.NullString `json:"iccid"`
+	Carrier     string         `json:"carrier"`
+	DriverID    sql.NullString `json:"driver_id"`
+	VehicleID   sql.NullString `json:"vehicle_id"`
+	Status      string         `json:"status"`
+	ActivatedAt sql.NullTime   `json:"activated_at"`
+	LastSeenAt  sql.NullTime   `json:"last_seen_at"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
 }
 
 type StockTransferOrder struct {
@@ -2168,6 +3132,10 @@ type TelemetryDevice struct {
 	DeviceSecretHash sql.NullString `json:"device_secret_hash"`
 	CreatedAt        time.Time      `json:"created_at"`
 	UpdatedAt        time.Time      `json:"updated_at"`
+	DeviceModel      string         `json:"device_model"`
+	SimMobileNumber  sql.NullString `json:"sim_mobile_number"`
+	SimProvider      sql.NullString `json:"sim_provider"`
+	SimExpiryDate    sql.NullTime   `json:"sim_expiry_date"`
 }
 
 type TelemetryInstallation struct {
@@ -2346,6 +3314,22 @@ type TenantUsageMeter struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
+type TrailerCoupling struct {
+	ID                   string          `json:"id"`
+	TenantID             string          `json:"tenant_id"`
+	TrailerID            string          `json:"trailer_id"`
+	PrimeMoverID         string          `json:"prime_mover_id"`
+	Status               string          `json:"status"`
+	CoupledAt            time.Time       `json:"coupled_at"`
+	UncoupledAt          sql.NullTime    `json:"uncoupled_at"`
+	PrimeMoverOdometerKm sql.NullFloat64 `json:"prime_mover_odometer_km"`
+	TrailerOdometerKm    sql.NullFloat64 `json:"trailer_odometer_km"`
+	UncoupledOdometerKm  sql.NullFloat64 `json:"uncoupled_odometer_km"`
+	Remarks              string          `json:"remarks"`
+	CreatedAt            time.Time       `json:"created_at"`
+	UpdatedAt            time.Time       `json:"updated_at"`
+}
+
 type Trip struct {
 	ID                    string          `json:"id"`
 	TripNumber            string          `json:"trip_number"`
@@ -2399,6 +3383,10 @@ type Trip struct {
 	CloseOdometer         sql.NullFloat64 `json:"close_odometer"`
 	StartOdometer         sql.NullFloat64 `json:"start_odometer"`
 	GateFacilityID        sql.NullString  `json:"gate_facility_id"`
+	TrailerID             sql.NullString  `json:"trailer_id"`
+	ParentTripID          sql.NullString  `json:"parent_trip_id"`
+	LegType               string          `json:"leg_type"`
+	LegSequence           int64           `json:"leg_sequence"`
 }
 
 type TripDetention struct {
@@ -2540,6 +3528,46 @@ type TyreInspection struct {
 	CreatedAt      time.Time       `json:"created_at"`
 }
 
+type TyreRfidRead struct {
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	ReaderID       string         `json:"reader_id"`
+	Epc            string         `json:"epc"`
+	TyreID         sql.NullString `json:"tyre_id"`
+	VehicleID      sql.NullString `json:"vehicle_id"`
+	ReadAt         time.Time      `json:"read_at"`
+	Direction      string         `json:"direction"`
+	Rssi           sql.NullInt64  `json:"rssi"`
+	MatchStatus    string         `json:"match_status"`
+	MismatchReason sql.NullString `json:"mismatch_reason"`
+	AlertID        sql.NullString `json:"alert_id"`
+	CreatedAt      time.Time      `json:"created_at"`
+}
+
+type TyreRfidReader struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	FacilityID   sql.NullString `json:"facility_id"`
+	Code         string         `json:"code"`
+	ReaderType   string         `json:"reader_type"`
+	SerialNumber string         `json:"serial_number"`
+	Status       string         `json:"status"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
+type TyreRfidTag struct {
+	ID        string         `json:"id"`
+	TenantID  string         `json:"tenant_id"`
+	TyreID    string         `json:"tyre_id"`
+	Epc       string         `json:"epc"`
+	Tid       sql.NullString `json:"tid"`
+	Status    string         `json:"status"`
+	BoundAt   time.Time      `json:"bound_at"`
+	UnboundAt sql.NullTime   `json:"unbound_at"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
 type User struct {
 	ID              string         `json:"id"`
 	Email           string         `json:"email"`
@@ -2657,17 +3685,45 @@ type VehicleClaim struct {
 }
 
 type VehicleCommand struct {
-	ID             string         `json:"id"`
-	TenantID       string         `json:"tenant_id"`
-	VehicleID      string         `json:"vehicle_id"`
-	CommandType    string         `json:"command_type"`
-	ParametersJson string         `json:"parameters_json"`
-	Status         string         `json:"status"`
-	IssuedBy       string         `json:"issued_by"`
-	CreatedAt      time.Time      `json:"created_at"`
-	AcknowledgedAt sql.NullTime   `json:"acknowledged_at"`
-	ExecutedAt     sql.NullTime   `json:"executed_at"`
-	ErrorMessage   sql.NullString `json:"error_message"`
+	ID                  string         `json:"id"`
+	TenantID            string         `json:"tenant_id"`
+	VehicleID           string         `json:"vehicle_id"`
+	CommandType         string         `json:"command_type"`
+	ParametersJson      string         `json:"parameters_json"`
+	Status              string         `json:"status"`
+	IssuedBy            string         `json:"issued_by"`
+	CreatedAt           time.Time      `json:"created_at"`
+	AcknowledgedAt      sql.NullTime   `json:"acknowledged_at"`
+	ExecutedAt          sql.NullTime   `json:"executed_at"`
+	ErrorMessage        sql.NullString `json:"error_message"`
+	ReasonCode          sql.NullString `json:"reason_code"`
+	SourceAlertID       sql.NullString `json:"source_alert_id"`
+	RequestMode         sql.NullString `json:"request_mode"`
+	ApprovalStatus      sql.NullString `json:"approval_status"`
+	ApprovedBy          sql.NullString `json:"approved_by"`
+	ApprovedAt          sql.NullTime   `json:"approved_at"`
+	ApprovalNote        sql.NullString `json:"approval_note"`
+	DispatchedAt        sql.NullTime   `json:"dispatched_at"`
+	AttemptCount        sql.NullInt64  `json:"attempt_count"`
+	LastAttemptAt       sql.NullTime   `json:"last_attempt_at"`
+	DeviceCommandID     sql.NullString `json:"device_command_id"`
+	ResultCode          sql.NullString `json:"result_code"`
+	OverrideOfCommandID sql.NullString `json:"override_of_command_id"`
+	ExpiresAt           sql.NullTime   `json:"expires_at"`
+}
+
+type VehicleCommandEvent struct {
+	ID          string         `json:"id"`
+	TenantID    string         `json:"tenant_id"`
+	CommandID   string         `json:"command_id"`
+	VehicleID   string         `json:"vehicle_id"`
+	EventType   string         `json:"event_type"`
+	FromStatus  sql.NullString `json:"from_status"`
+	ToStatus    sql.NullString `json:"to_status"`
+	Actor       string         `json:"actor"`
+	DetailsJson string         `json:"details_json"`
+	OccurredAt  time.Time      `json:"occurred_at"`
+	CreatedAt   time.Time      `json:"created_at"`
 }
 
 type VehicleComplianceDocument struct {
@@ -2741,6 +3797,18 @@ type VehicleEvTelemetryLatest struct {
 	LastSyncAt       time.Time       `json:"last_sync_at"`
 }
 
+type VehicleGearProfile struct {
+	VehicleID     string          `json:"vehicle_id"`
+	TenantID      string          `json:"tenant_id"`
+	GearCount     int64           `json:"gear_count"`
+	TopGear       sql.NullInt64   `json:"top_gear"`
+	OptimalRpmMin sql.NullFloat64 `json:"optimal_rpm_min"`
+	OptimalRpmMax sql.NullFloat64 `json:"optimal_rpm_max"`
+	OverRevRpm    sql.NullFloat64 `json:"over_rev_rpm"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+}
+
 type VehicleGeofence struct {
 	VehicleID  string    `json:"vehicle_id"`
 	GeofenceID string    `json:"geofence_id"`
@@ -2773,6 +3841,31 @@ type VehicleLatestPosition struct {
 	Valid           int64           `json:"valid"`
 }
 
+type VehicleLoadProfile struct {
+	VehicleID         string          `json:"vehicle_id"`
+	TenantID          string          `json:"tenant_id"`
+	CargoLengthMm     sql.NullInt64   `json:"cargo_length_mm"`
+	CargoWidthMm      sql.NullInt64   `json:"cargo_width_mm"`
+	CargoHeightMm     sql.NullInt64   `json:"cargo_height_mm"`
+	PayloadCapacityKg sql.NullFloat64 `json:"payload_capacity_kg"`
+	CreatedAt         time.Time       `json:"created_at"`
+	UpdatedAt         time.Time       `json:"updated_at"`
+}
+
+type VehicleLockdownState struct {
+	VehicleID       string         `json:"vehicle_id"`
+	TenantID        string         `json:"tenant_id"`
+	Status          string         `json:"status"`
+	Reason          string         `json:"reason"`
+	SourceAlertID   sql.NullString `json:"source_alert_id"`
+	ActiveCommandID sql.NullString `json:"active_command_id"`
+	LockedAt        sql.NullTime   `json:"locked_at"`
+	UnlockedAt      sql.NullTime   `json:"unlocked_at"`
+	LastCommandAt   sql.NullTime   `json:"last_command_at"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
 type VehicleMeasurement struct {
 	ID                  string          `json:"id"`
 	TenantID            string          `json:"tenant_id"`
@@ -2802,6 +3895,16 @@ type VehicleMeasuringPoint struct {
 	IsCounter      int64           `json:"is_counter"`
 	Description    string          `json:"description"`
 	CreatedAt      time.Time       `json:"created_at"`
+}
+
+type VehicleOpsProfile struct {
+	VehicleID    string         `json:"vehicle_id"`
+	TenantID     string         `json:"tenant_id"`
+	AssetClass   string         `json:"asset_class"`
+	AssetSubtype sql.NullString `json:"asset_subtype"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+	EngineHours  float64        `json:"engine_hours"`
 }
 
 type VehicleOwnership struct {
@@ -2853,6 +3956,73 @@ type VehicleReeferTelemetryLatest struct {
 	LastSyncAt          time.Time       `json:"last_sync_at"`
 }
 
+type VehicleSimLatestPosition struct {
+	VehicleID  string          `json:"vehicle_id"`
+	TenantID   string          `json:"tenant_id"`
+	DeviceID   sql.NullString  `json:"device_id"`
+	Source     string          `json:"source"`
+	Latitude   float64         `json:"latitude"`
+	Longitude  float64         `json:"longitude"`
+	AccuracyM  sql.NullFloat64 `json:"accuracy_m"`
+	Mcc        sql.NullString  `json:"mcc"`
+	Mnc        sql.NullString  `json:"mnc"`
+	Lac        sql.NullString  `json:"lac"`
+	CellID     sql.NullString  `json:"cell_id"`
+	SignalDbm  sql.NullInt64   `json:"signal_dbm"`
+	ObservedAt time.Time       `json:"observed_at"`
+	UpdatedAt  time.Time       `json:"updated_at"`
+}
+
+type Vendor struct {
+	ID              string       `json:"id"`
+	TenantID        string       `json:"tenant_id"`
+	VendorCode      string       `json:"vendor_code"`
+	Name            string       `json:"name"`
+	VendorType      string       `json:"vendor_type"`
+	Status          string       `json:"status"`
+	BlacklistReason string       `json:"blacklist_reason"`
+	BlacklistedAt   sql.NullTime `json:"blacklisted_at"`
+	ContactPerson   string       `json:"contact_person"`
+	ContactEmail    string       `json:"contact_email"`
+	ContactPhone    string       `json:"contact_phone"`
+	Gstin           string       `json:"gstin"`
+	Pan             string       `json:"pan"`
+	Address         string       `json:"address"`
+	City            string       `json:"city"`
+	State           string       `json:"state"`
+	Pincode         string       `json:"pincode"`
+	CreatedAt       time.Time    `json:"created_at"`
+	UpdatedAt       time.Time    `json:"updated_at"`
+}
+
+type VendorDocument struct {
+	ID                 string         `json:"id"`
+	TenantID           string         `json:"tenant_id"`
+	VendorID           string         `json:"vendor_id"`
+	DocumentType       string         `json:"document_type"`
+	DocumentNumber     string         `json:"document_number"`
+	FileUrl            string         `json:"file_url"`
+	IssuedAt           sql.NullTime   `json:"issued_at"`
+	ExpiresAt          sql.NullTime   `json:"expires_at"`
+	VerificationStatus string         `json:"verification_status"`
+	VerifiedBy         sql.NullString `json:"verified_by"`
+	VerifiedAt         sql.NullTime   `json:"verified_at"`
+	RejectionReason    string         `json:"rejection_reason"`
+	CreatedAt          time.Time      `json:"created_at"`
+	UpdatedAt          time.Time      `json:"updated_at"`
+}
+
+type VendorUser struct {
+	ID         string    `json:"id"`
+	TenantID   string    `json:"tenant_id"`
+	VendorID   string    `json:"vendor_id"`
+	UserID     string    `json:"user_id"`
+	PortalRole string    `json:"portal_role"`
+	Status     string    `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 type VerificationAttempt struct {
 	ID                string         `json:"id"`
 	TenantID          string         `json:"tenant_id"`
@@ -2882,28 +4052,100 @@ type VideoLivestreamSession struct {
 }
 
 type VideoSafetyEvent struct {
-	ID              string          `json:"id"`
-	TenantID        string          `json:"tenant_id"`
-	VehicleID       string          `json:"vehicle_id"`
-	DriverID        sql.NullString  `json:"driver_id"`
-	TripID          sql.NullString  `json:"trip_id"`
-	Category        string          `json:"category"`
-	EventType       string          `json:"event_type"`
-	Severity        string          `json:"severity"`
-	EventTime       time.Time       `json:"event_time"`
-	SpeedKmh        float64         `json:"speed_kmh"`
-	Latitude        sql.NullFloat64 `json:"latitude"`
-	Longitude       sql.NullFloat64 `json:"longitude"`
-	LocationName    string          `json:"location_name"`
-	MediaClipUrl    string          `json:"media_clip_url"`
-	ThumbnailUrl    string          `json:"thumbnail_url"`
-	DurationSeconds int64           `json:"duration_seconds"`
-	ReviewStatus    string          `json:"review_status"`
-	CoachingNote    string          `json:"coaching_note"`
-	ReviewedBy      string          `json:"reviewed_by"`
-	ReviewedAt      sql.NullTime    `json:"reviewed_at"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       time.Time       `json:"updated_at"`
+	ID                    string          `json:"id"`
+	TenantID              string          `json:"tenant_id"`
+	VehicleID             string          `json:"vehicle_id"`
+	DriverID              sql.NullString  `json:"driver_id"`
+	TripID                sql.NullString  `json:"trip_id"`
+	Category              string          `json:"category"`
+	EventType             string          `json:"event_type"`
+	Severity              string          `json:"severity"`
+	EventTime             time.Time       `json:"event_time"`
+	SpeedKmh              float64         `json:"speed_kmh"`
+	Latitude              sql.NullFloat64 `json:"latitude"`
+	Longitude             sql.NullFloat64 `json:"longitude"`
+	LocationName          string          `json:"location_name"`
+	MediaClipUrl          string          `json:"media_clip_url"`
+	ThumbnailUrl          string          `json:"thumbnail_url"`
+	DurationSeconds       int64           `json:"duration_seconds"`
+	ReviewStatus          string          `json:"review_status"`
+	CoachingNote          string          `json:"coaching_note"`
+	ReviewedBy            string          `json:"reviewed_by"`
+	ReviewedAt            sql.NullTime    `json:"reviewed_at"`
+	CreatedAt             time.Time       `json:"created_at"`
+	UpdatedAt             time.Time       `json:"updated_at"`
+	GazeZone              sql.NullString  `json:"gaze_zone"`
+	HeadYawDeg            sql.NullFloat64 `json:"head_yaw_deg"`
+	HeadPitchDeg          sql.NullFloat64 `json:"head_pitch_deg"`
+	HeadRollDeg           sql.NullFloat64 `json:"head_roll_deg"`
+	GazeOffRoadSeconds    sql.NullFloat64 `json:"gaze_off_road_seconds"`
+	DistractionConfidence sql.NullFloat64 `json:"distraction_confidence"`
+}
+
+type VoiceAlertTemplate struct {
+	ID           string    `json:"id"`
+	TenantID     string    `json:"tenant_id"`
+	AlertCode    string    `json:"alert_code"`
+	Language     string    `json:"language"`
+	Title        string    `json:"title"`
+	BodyTemplate string    `json:"body_template"`
+	TtsVoice     string    `json:"tts_voice"`
+	Priority     string    `json:"priority"`
+	Enabled      int64     `json:"enabled"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type VoiceEscalationLevel struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	AlertType    string         `json:"alert_type"`
+	Severity     string         `json:"severity"`
+	Level        int64          `json:"level"`
+	AfterSeconds int64          `json:"after_seconds"`
+	Action       string         `json:"action"`
+	TemplateID   sql.NullString `json:"template_id"`
+	TargetRole   string         `json:"target_role"`
+	Enabled      int64          `json:"enabled"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
+type VoiceEscalationLog struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	AlertID      sql.NullString `json:"alert_id"`
+	LevelID      sql.NullString `json:"level_id"`
+	Level        int64          `json:"level"`
+	DriverID     sql.NullString `json:"driver_id"`
+	VehicleID    sql.NullString `json:"vehicle_id"`
+	Language     string         `json:"language"`
+	Action       string         `json:"action"`
+	Status       string         `json:"status"`
+	VoiceQueueID sql.NullString `json:"voice_queue_id"`
+	Details      string         `json:"details"`
+	TriggeredAt  time.Time      `json:"triggered_at"`
+	CreatedAt    time.Time      `json:"created_at"`
+}
+
+type WeighTicket struct {
+	ID            string         `json:"id"`
+	TenantID      string         `json:"tenant_id"`
+	FacilityID    sql.NullString `json:"facility_id"`
+	VisitID       sql.NullString `json:"visit_id"`
+	VehicleID     sql.NullString `json:"vehicle_id"`
+	TripID        sql.NullString `json:"trip_id"`
+	TicketNumber  string         `json:"ticket_number"`
+	ExternalRef   sql.NullString `json:"external_ref"`
+	GrossWeightKg float64        `json:"gross_weight_kg"`
+	TareWeightKg  float64        `json:"tare_weight_kg"`
+	NetWeightKg   float64        `json:"net_weight_kg"`
+	ToleranceKg   float64        `json:"tolerance_kg"`
+	Uom           string         `json:"uom"`
+	WeighedAt     time.Time      `json:"weighed_at"`
+	WeighedBy     sql.NullString `json:"weighed_by"`
+	Notes         string         `json:"notes"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 type WorkOrder struct {
@@ -2925,10 +4167,125 @@ type WorkOrder struct {
 	UpdatedAt    time.Time       `json:"updated_at"`
 	PlanID       sql.NullString  `json:"plan_id"`
 	DueKm        sql.NullFloat64 `json:"due_km"`
+	DueHours     sql.NullFloat64 `json:"due_hours"`
 }
 
 type WorkerLease struct {
 	Name      string `json:"name"`
 	Holder    string `json:"holder"`
 	ExpiresAt int64  `json:"expires_at"`
+}
+
+type WorkflowDecision struct {
+	ID            string    `json:"id"`
+	TenantID      string    `json:"tenant_id"`
+	InstanceID    string    `json:"instance_id"`
+	StepID        string    `json:"step_id"`
+	Decision      string    `json:"decision"`
+	DeciderUserID string    `json:"decider_user_id"`
+	Comments      string    `json:"comments"`
+	DecidedAt     time.Time `json:"decided_at"`
+}
+
+type WorkflowDefinition struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	Name         string         `json:"name"`
+	DocumentType string         `json:"document_type"`
+	FacilityID   sql.NullString `json:"facility_id"`
+	Version      int64          `json:"version"`
+	IsActive     int64          `json:"is_active"`
+	Description  string         `json:"description"`
+	CreatedBy    sql.NullString `json:"created_by"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
+type WorkflowInstance struct {
+	ID                   string         `json:"id"`
+	TenantID             string         `json:"tenant_id"`
+	WorkflowDefinitionID string         `json:"workflow_definition_id"`
+	DocumentType         string         `json:"document_type"`
+	DocumentID           string         `json:"document_id"`
+	FacilityID           sql.NullString `json:"facility_id"`
+	Status               string         `json:"status"`
+	CurrentStepID        sql.NullString `json:"current_step_id"`
+	MakerUserID          sql.NullString `json:"maker_user_id"`
+	StartedAt            time.Time      `json:"started_at"`
+	CompletedAt          sql.NullTime   `json:"completed_at"`
+	CreatedAt            time.Time      `json:"created_at"`
+	UpdatedAt            time.Time      `json:"updated_at"`
+}
+
+type WorkflowStep struct {
+	ID                   string         `json:"id"`
+	TenantID             string         `json:"tenant_id"`
+	WorkflowDefinitionID string         `json:"workflow_definition_id"`
+	StepOrder            int64          `json:"step_order"`
+	Name                 string         `json:"name"`
+	ApproverRole         sql.NullString `json:"approver_role"`
+	ApproverUserID       sql.NullString `json:"approver_user_id"`
+	RequiredApprovals    int64          `json:"required_approvals"`
+	IsMakerStep          int64          `json:"is_maker_step"`
+	SlaHours             sql.NullInt64  `json:"sla_hours"`
+	CreatedAt            time.Time      `json:"created_at"`
+}
+
+type YardGateEvent struct {
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	FacilityID     string         `json:"facility_id"`
+	VisitID        sql.NullString `json:"visit_id"`
+	VehicleID      sql.NullString `json:"vehicle_id"`
+	DriverID       sql.NullString `json:"driver_id"`
+	EventType      string         `json:"event_type"`
+	GateCode       string         `json:"gate_code"`
+	GatePassNumber string         `json:"gate_pass_number"`
+	OccurredAt     time.Time      `json:"occurred_at"`
+	RecordedBy     sql.NullString `json:"recorded_by"`
+	Notes          string         `json:"notes"`
+	CreatedAt      time.Time      `json:"created_at"`
+}
+
+type YardSlot struct {
+	ID                 string          `json:"id"`
+	TenantID           string          `json:"tenant_id"`
+	FacilityID         string          `json:"facility_id"`
+	SlotCode           string          `json:"slot_code"`
+	Zone               string          `json:"zone"`
+	SlotType           string          `json:"slot_type"`
+	Status             string          `json:"status"`
+	MaxVehicleLengthMm sql.NullFloat64 `json:"max_vehicle_length_mm"`
+	Notes              string          `json:"notes"`
+	CreatedAt          time.Time       `json:"created_at"`
+	UpdatedAt          time.Time       `json:"updated_at"`
+}
+
+type YardSlotAssignment struct {
+	ID         string         `json:"id"`
+	TenantID   string         `json:"tenant_id"`
+	SlotID     string         `json:"slot_id"`
+	VisitID    sql.NullString `json:"visit_id"`
+	VehicleID  string         `json:"vehicle_id"`
+	AssignedAt time.Time      `json:"assigned_at"`
+	ReleasedAt sql.NullTime   `json:"released_at"`
+	AssignedBy sql.NullString `json:"assigned_by"`
+	CreatedAt  time.Time      `json:"created_at"`
+}
+
+type YardVisit struct {
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	FacilityID     string         `json:"facility_id"`
+	VehicleID      string         `json:"vehicle_id"`
+	DriverID       sql.NullString `json:"driver_id"`
+	TripID         sql.NullString `json:"trip_id"`
+	BookingID      sql.NullString `json:"booking_id"`
+	Purpose        string         `json:"purpose"`
+	Status         string         `json:"status"`
+	GatePassNumber string         `json:"gate_pass_number"`
+	EnteredAt      time.Time      `json:"entered_at"`
+	ExitedAt       sql.NullTime   `json:"exited_at"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
 }

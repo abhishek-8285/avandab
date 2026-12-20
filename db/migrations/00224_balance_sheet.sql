@@ -94,12 +94,6 @@ ALTER TABLE money_ledger ADD COLUMN cost_center_id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_money_ledger_voucher_line
     ON money_ledger (voucher_id, line_no) WHERE voucher_id IS NOT NULL;
 
-ALTER TABLE accounting_mapping ADD COLUMN tenant_id TEXT;
-ALTER TABLE accounting_mapping ADD COLUMN external_type TEXT;
-ALTER TABLE accounting_mapping ADD COLUMN synced_at DATETIME;
-ALTER TABLE accounting_mapping ADD COLUMN status TEXT;
-CREATE INDEX IF NOT EXISTS idx_accounting_mapping_tenant
-    ON accounting_mapping (tenant_id, status);
 
 ALTER TABLE accounting_gl_rule ADD COLUMN tenant_id TEXT;
 ALTER TABLE accounting_gl_rule ADD COLUMN debit_account_id TEXT;
@@ -188,26 +182,6 @@ END;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-CREATE TRIGGER IF NOT EXISTS trg_accounting_mapping_tenant_fk_insert
-BEFORE INSERT ON accounting_mapping
-FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
-BEGIN
-  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
-  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_mapping.tenant_id') END;
-END;
--- +goose StatementEnd
-
--- +goose StatementBegin
-CREATE TRIGGER IF NOT EXISTS trg_accounting_mapping_tenant_fk_update
-BEFORE UPDATE OF tenant_id ON accounting_mapping
-FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
-BEGIN
-  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
-  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_mapping.tenant_id') END;
-END;
--- +goose StatementEnd
-
--- +goose StatementBegin
 CREATE TRIGGER IF NOT EXISTS trg_accounting_gl_rule_tenant_fk_insert
 BEFORE INSERT ON accounting_gl_rule
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -230,17 +204,10 @@ END;
 -- +goose Down
 DROP TRIGGER IF EXISTS trg_accounting_gl_rule_tenant_fk_update;
 DROP TRIGGER IF EXISTS trg_accounting_gl_rule_tenant_fk_insert;
-DROP TRIGGER IF EXISTS trg_accounting_mapping_tenant_fk_update;
-DROP TRIGGER IF EXISTS trg_accounting_mapping_tenant_fk_insert;
 DROP INDEX IF EXISTS idx_accounting_gl_rule_tenant;
 ALTER TABLE accounting_gl_rule DROP COLUMN credit_account_id;
 ALTER TABLE accounting_gl_rule DROP COLUMN debit_account_id;
 ALTER TABLE accounting_gl_rule DROP COLUMN tenant_id;
-DROP INDEX IF EXISTS idx_accounting_mapping_tenant;
-ALTER TABLE accounting_mapping DROP COLUMN status;
-ALTER TABLE accounting_mapping DROP COLUMN synced_at;
-ALTER TABLE accounting_mapping DROP COLUMN external_type;
-ALTER TABLE accounting_mapping DROP COLUMN tenant_id;
 DROP INDEX IF EXISTS uq_money_ledger_voucher_line;
 ALTER TABLE money_ledger DROP COLUMN cost_center_id;
 ALTER TABLE money_ledger DROP COLUMN cost_center_type;

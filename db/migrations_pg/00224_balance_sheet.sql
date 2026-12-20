@@ -93,12 +93,6 @@ ALTER TABLE money_ledger ADD COLUMN cost_center_id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_money_ledger_voucher_line
     ON money_ledger (voucher_id, line_no) WHERE voucher_id IS NOT NULL;
 
-ALTER TABLE accounting_mapping ADD COLUMN tenant_id TEXT REFERENCES tenants(id);
-ALTER TABLE accounting_mapping ADD COLUMN external_type TEXT;
-ALTER TABLE accounting_mapping ADD COLUMN synced_at TIMESTAMPTZ;
-ALTER TABLE accounting_mapping ADD COLUMN status TEXT;
-CREATE INDEX IF NOT EXISTS idx_accounting_mapping_tenant
-    ON accounting_mapping (tenant_id, status);
 
 ALTER TABLE accounting_gl_rule ADD COLUMN tenant_id TEXT REFERENCES tenants(id);
 ALTER TABLE accounting_gl_rule ADD COLUMN debit_account_id TEXT REFERENCES account_heads(id) ON DELETE SET NULL;
@@ -111,11 +105,6 @@ DROP INDEX IF EXISTS idx_accounting_gl_rule_tenant;
 ALTER TABLE accounting_gl_rule DROP COLUMN credit_account_id;
 ALTER TABLE accounting_gl_rule DROP COLUMN debit_account_id;
 ALTER TABLE accounting_gl_rule DROP COLUMN tenant_id;
-DROP INDEX IF EXISTS idx_accounting_mapping_tenant;
-ALTER TABLE accounting_mapping DROP COLUMN status;
-ALTER TABLE accounting_mapping DROP COLUMN synced_at;
-ALTER TABLE accounting_mapping DROP COLUMN external_type;
-ALTER TABLE accounting_mapping DROP COLUMN tenant_id;
 DROP INDEX IF EXISTS uq_money_ledger_voucher_line;
 ALTER TABLE money_ledger DROP COLUMN cost_center_id;
 ALTER TABLE money_ledger DROP COLUMN cost_center_type;
