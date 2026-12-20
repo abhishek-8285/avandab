@@ -95,19 +95,18 @@ type App struct {
 	PODSigner *podsign.Signer
 
 	// Handler groups
-	Auth      *AuthHandlers
-	OTP       *OTPHandlers
-	Dashboard *DashboardHandlers
-	Users     *UserHandlers
-	Drivers   *DriverHandlers
-	Vehicles  *VehicleHandlers
-	Customers *CustomerHandlers
-	Routes    *RouteHandlers
-	Bookings  *BookingHandlers
-	Trips     *TripHandlers
-	Invoices  *InvoiceHandlers
-	Payments  *PaymentHandlers
-	// Reconciliation matches settlement/bank rows to invoices and payments.
+	Auth           *AuthHandlers
+	OTP            *OTPHandlers
+	Dashboard      *DashboardHandlers
+	Users          *UserHandlers
+	Drivers        *DriverHandlers
+	Vehicles       *VehicleHandlers
+	Customers      *CustomerHandlers
+	Routes         *RouteHandlers
+	Bookings       *BookingHandlers
+	Trips          *TripHandlers
+	Invoices       *InvoiceHandlers
+	Payments       *PaymentHandlers
 	Reconciliation *ReconciliationHandlers
 	Reports        *ReportHandlers
 	SettingsH      *SettingsHandlers
@@ -137,7 +136,6 @@ type App struct {
 	MQTTCredentials *MQTTCredentialsHandlers
 	// Maintenance powers preventive maintenance schedules, DTCs, and records (Spec 04 §6).
 	Maintenance *MaintenanceHandlers
-	// Inspections is the paperless pre/post-trip inspection slice (00219).
 	Inspections *InspectionHandlers
 	// Alerts repository and operational alerts handler (Spec 05 §3).
 	AlertsRepo repository.AlertRepository
@@ -153,8 +151,7 @@ type App struct {
 	FASTag *FASTagHandlers
 	// Accounting sync & reconcile handler (Spec 08 §2.2).
 	Accounting *AccountingHandlers
-	// SAP sync status, trigger and message log handler.
-	SAP *SAPHandlers
+	SAP        *SAPHandlers
 	// Settlements handler (Spec 08 §2.1).
 	Settlements *SettlementHandlers
 	// Document vault handler (Spec 08 §2.3).
@@ -173,8 +170,7 @@ type App struct {
 	SOS *SOSHandlers
 	// Facilities powers the facility master catalog (ZFID sync, TMS SOP pp.1-2, B6).
 	Facilities *FacilityHandlers
-	// Yard powers gate operations, slot occupancy and the weighbridge (00214).
-	Yard *YardHandlers
+	Yard       *YardHandlers
 	// Backhaul powers the return-corridor matching engine and dispatch offers (B7).
 	Backhaul *BackhaulHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).

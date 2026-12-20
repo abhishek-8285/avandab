@@ -786,65 +786,33 @@ func boolPtr(b bool) *bool { return &b }
 // vehicleLabels maps vehicle id → display label (registration, else number).
 func (h *InspectionHandlers) vehicleLabels(ctx context.Context, tenantID string) map[string]string {
 	labels := map[string]string{}
-	if h.DB == nil {
-		return labels
-	}
-	rows, err := h.DB.QueryContext(ctx,
-		`SELECT id, COALESCE(NULLIF(registration_number,''), vehicle_number, id) FROM vehicles WHERE tenant_id = $1`, tenantID)
-	if err != nil {
-		return labels
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id, label string
-		if rows.Scan(&id, &label) == nil {
-			labels[id] = label
-		}
+	for _, o := range h.vehicleOptions(ctx, tenantID) {
+		labels[o.ID] = o.Label
 	}
 	return labels
 }
 
+// vehicleLabel resolves a vehicle id to its display label via the domain service.
 func (h *InspectionHandlers) vehicleLabel(ctx context.Context, tenantID, vehicleID string) string {
-	if label := h.vehicleLabels(ctx, tenantID)[vehicleID]; label != "" {
-		return label
+	opts, err := h.service().VehicleOptions(ctx, tenantID)
+	if err == nil {
+		for _, o := range opts {
+			if o.ID == vehicleID {
+				return o.Label
+			}
+		}
 	}
 	return vehicleID
 }
 
-type option struct {
-	ID    string
-	Label string
+func (h *InspectionHandlers) vehicleOptions(ctx context.Context, tenantID string) []inspection.Option {
+	opts, _ := h.service().VehicleOptions(ctx, tenantID)
+	return opts
 }
 
-func (h *InspectionHandlers) vehicleOptions(ctx context.Context, tenantID string) []option {
-	return h.optionsQuery(ctx,
-		`SELECT id, COALESCE(NULLIF(registration_number,''), vehicle_number, id) FROM vehicles WHERE tenant_id = $1 ORDER BY vehicle_number`,
-		tenantID)
-}
-
-func (h *InspectionHandlers) driverOptions(ctx context.Context, tenantID string) []option {
-	return h.optionsQuery(ctx,
-		`SELECT id, TRIM(first_name || ' ' || last_name) FROM drivers WHERE tenant_id = $1 ORDER BY first_name, last_name`,
-		tenantID)
-}
-
-func (h *InspectionHandlers) optionsQuery(ctx context.Context, query, tenantID string) []option {
-	out := []option{}
-	if h.DB == nil {
-		return out
-	}
-	rows, err := h.DB.QueryContext(ctx, query, tenantID)
-	if err != nil {
-		return out
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var o option
-		if rows.Scan(&o.ID, &o.Label) == nil {
-			out = append(out, o)
-		}
-	}
-	return out
+func (h *InspectionHandlers) driverOptions(ctx context.Context, tenantID string) []inspection.Option {
+	opts, _ := h.service().DriverOptions(ctx, tenantID)
+	return opts
 }
 
 func (h *InspectionHandlers) can(user interface{}, resource, action string) bool {

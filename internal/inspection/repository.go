@@ -20,6 +20,8 @@ type Repository interface {
 	ListTemplates(ctx context.Context, tenantID, assetClass, inspectionType string, activeOnly bool) ([]Template, error)
 	TemplateUsed(ctx context.Context, tenantID, templateID string) (bool, error)
 	VehicleExists(ctx context.Context, tenantID, vehicleID string) (bool, error)
+	VehicleOptions(ctx context.Context, tenantID string) ([]Option, error)
+	DriverOptions(ctx context.Context, tenantID string) ([]Option, error)
 
 	CreateInspection(ctx context.Context, i *Inspection) error
 	GetInspection(ctx context.Context, tenantID, id string) (*Inspection, error)
@@ -232,6 +234,36 @@ func (r *SQLRepository) VehicleExists(ctx context.Context, tenantID, vehicleID s
 		return false, err
 	}
 	return n > 0, nil
+}
+
+// VehicleOptions lists the tenant's vehicles for the inspection form pickers.
+func (r *SQLRepository) VehicleOptions(ctx context.Context, tenantID string) ([]Option, error) {
+	return r.options(ctx,
+		`SELECT id, COALESCE(NULLIF(registration_number,''), vehicle_number, id) FROM vehicles WHERE tenant_id = $1 ORDER BY vehicle_number`,
+		tenantID)
+}
+
+// DriverOptions lists the tenant's drivers for the inspection form pickers.
+func (r *SQLRepository) DriverOptions(ctx context.Context, tenantID string) ([]Option, error) {
+	return r.options(ctx,
+		`SELECT id, TRIM(first_name || ' ' || last_name) FROM drivers WHERE tenant_id = $1 ORDER BY first_name, last_name`,
+		tenantID)
+}
+
+func (r *SQLRepository) options(ctx context.Context, query, tenantID string) ([]Option, error) {
+	rows, err := r.db.QueryContext(ctx, query, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Option{}
+	for rows.Next() {
+		var o Option
+		if rows.Scan(&o.ID, &o.Label) == nil {
+			out = append(out, o)
+		}
+	}
+	return out, rows.Err()
 }
 
 // CreateInspection inserts a draft run plus one snapshot row per template item.

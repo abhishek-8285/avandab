@@ -156,6 +156,16 @@ func (s *Service) GetTemplate(ctx context.Context, tenantID, id string) (*Templa
 	return s.repo.GetTemplate(ctx, tenantID, id)
 }
 
+// VehicleOptions lists the tenant's vehicles for the inspection form pickers.
+func (s *Service) VehicleOptions(ctx context.Context, tenantID string) ([]Option, error) {
+	return s.repo.VehicleOptions(ctx, tenantID)
+}
+
+// DriverOptions lists the tenant's drivers for the inspection form pickers.
+func (s *Service) DriverOptions(ctx context.Context, tenantID string) ([]Option, error) {
+	return s.repo.DriverOptions(ctx, tenantID)
+}
+
 // ListTemplates returns the tenant's templates, optionally filtered.
 func (s *Service) ListTemplates(ctx context.Context, tenantID, assetClass, inspectionType string, activeOnly bool) ([]Template, error) {
 	return s.repo.ListTemplates(ctx, tenantID, assetClass, inspectionType, activeOnly)

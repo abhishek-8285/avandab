@@ -16,6 +16,12 @@ var (
 	ErrValidation    = errors.New("inspection: validation failed")
 )
 
+// Option is a selectable master row (vehicle, driver) for the inspection forms.
+type Option struct {
+	ID    string
+	Label string
+}
+
 // Asset classes, inspection types, item types, severities and statuses mirror
 // the CHECK constraints of migration 00219.
 var (
