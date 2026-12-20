@@ -38,6 +38,14 @@ func DeprecationMiddleware(next http.Handler) http.Handler {
 // If authMiddleware is non-nil, it is applied to the aliased /api/v2/* routes
 // (but not to /api/v2/health) so that v2 inherits the same protection as v1.
 func MountV2(r chi.Router, authMiddleware func(http.Handler) http.Handler, healthH http.Handler, registrars ...V1Registrar) {
+	MountV2WithStacks(r, authMiddleware, nil, healthH, registrars...)
+}
+
+// MountV2WithStacks is MountV2 plus middleware that must run on the alias
+// routes after authentication (e.g. the per-tenant rate limiter v1 applies).
+// The /api/v2 alias previously inherited only auth, so tenants could bypass
+// the noisy-neighbor cap via the deprecated version (audit 2026-11-18 M1).
+func MountV2WithStacks(r chi.Router, authMiddleware func(http.Handler) http.Handler, extraMiddleware []func(http.Handler) http.Handler, healthH http.Handler, registrars ...V1Registrar) {
 	v1 := chi.NewRouter()
 	for _, reg := range registrars {
 		if reg != nil {
@@ -66,8 +74,13 @@ func MountV2(r chi.Router, authMiddleware func(http.Handler) http.Handler, healt
 		v1.ServeHTTP(w, req)
 	})
 
+	stack := make([]func(http.Handler) http.Handler, 0, len(extraMiddleware)+1)
 	if authMiddleware != nil {
-		r.With(authMiddleware).Mount("/api/v2", DeprecationMiddleware(alias))
+		stack = append(stack, authMiddleware)
+	}
+	stack = append(stack, extraMiddleware...)
+	if len(stack) > 0 {
+		r.With(stack...).Mount("/api/v2", DeprecationMiddleware(alias))
 	} else {
 		r.Mount("/api/v2", DeprecationMiddleware(alias))
 	}

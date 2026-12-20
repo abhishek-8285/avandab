@@ -573,7 +573,7 @@ func (e *FuelEngine) pipeline(ctx context.Context, st *vehicleFuelState, s snaps
 		return nil
 	}
 
-	litres := st.toLitres(clampFuel(s.fuelLevel, st.tankCapacity))
+	litres := st.toLitres(clampFuel(s.fuelLevel, st.tankCapacity, st.unit))
 
 	// First reading: establish the baseline WITHOUT spike holding — there is
 	// no history to compare against, so no anomaly is possible (Spec 03 §2.2
@@ -942,13 +942,20 @@ func (st *vehicleFuelState) toLitres(level float64) float64 {
 	return level * st.tankCapacity / 100.0
 }
 
-// clampFuel bounds a raw fuel_level to [0, tankCapacity] (Spec 03 §2.2 step 1).
-func clampFuel(level, capacity float64) float64 {
+// clampFuel bounds a raw fuel_level (Spec 03 §2.2 step 1): litre readings to
+// [0, tankCapacity], percentage readings to [0, 100]. Clamping a percentage to
+// the tank capacity (e.g. 45 % → 45 L for a 45 L tank) would keep a 90 %
+// reading untouched but silently cap a 120 % sensor glitch at capacity.
+func clampFuel(level, capacity float64, unit string) float64 {
+	upper := capacity
+	if unit != "litres" {
+		upper = 100
+	}
 	if level < 0 {
 		return 0
 	}
-	if level > capacity {
-		return capacity
+	if level > upper {
+		return upper
 	}
 	return level
 }

@@ -79,6 +79,34 @@ func TestManagerMobileAPI_KharchaApprovalFlow(t *testing.T) {
 		err := json.Unmarshal(rec.Body.Bytes(), &pending)
 		require.NoError(t, err)
 		assert.GreaterOrEqual(t, len(pending), 2)
+
+		// Contract pinned by mobile/src/services/managerService.ts
+		// (PendingExpense): snake_case keys, expense_type is the category the
+		// manager app renders, and id must be present or Approve/Reject POST to
+		// /api/v1/kharcha/undefined/approve.
+		byID := make(map[string]map[string]interface{}, len(pending))
+		for _, item := range pending {
+			id, _ := item["id"].(string)
+			byID[id] = item
+		}
+		exp, ok := byID["exp-m-1"]
+		require.True(t, ok, "pending list must expose snake_case id; got keys %v", pending)
+		for _, key := range []string{
+			"id", "trip_id", "trip_number", "driver_id", "driver_name",
+			"category", "expense_type", "amount", "description", "receipt_url",
+			"status", "created_at",
+		} {
+			assert.Contains(t, exp, key)
+		}
+		assert.NotContains(t, exp, "ID")
+		assert.NotContains(t, exp, "TripID")
+		assert.Equal(t, "trip-m", exp["trip_id"])
+		assert.Equal(t, "TRIP-M-1", exp["trip_number"])
+		assert.Equal(t, "drv-m", exp["driver_id"])
+		assert.Equal(t, "fuel", exp["expense_type"])
+		assert.Equal(t, "fuel", exp["category"])
+		assert.Equal(t, 1200.50, exp["amount"])
+		assert.Equal(t, "pending", exp["status"])
 	}
 
 	// 2. ApproveAPI: POST /api/v1/kharcha/exp-m-1/approve

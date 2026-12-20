@@ -80,8 +80,6 @@ func (h *InvoiceHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/{id}/irn", h.GetIRNFragment)
 
 	// GST credit/debit notes (migration 00098): post-issuance corrections.
-	// Issued invoices are immutable — reductions via credit note, increases
-	// via debit note. Same permission tier as invoice mutations.
 	notes := &CreditNoteHandlers{App: h.App}
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/{id}/credit-note", notes.CreateCreditNote)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/{id}/debit-note", notes.CreateDebitNote)
@@ -160,9 +158,7 @@ func (h *InvoiceHandlers) ViewByNumber(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invoice not found", http.StatusNotFound)
 		return
 	}
-	// The legacy InvoiceWithJoins read model carries no IRN/e-invoice fields,
-	// so re-fetch the full DTO by the resolved ID — invoice_view.html (and its
-	// irn_qr partial) need them.
+	// Re-fetch the full DTO: the legacy read model lacks IRN/e-invoice fields.
 	idParam := string(invoiceLegacy.ID)
 	invoice, err := h.getUC.Execute(r.Context(), invoiceapp.GetInvoiceQuery{
 		ID:       invoiceagg.InvoiceID(idParam),
@@ -180,12 +176,8 @@ func (h *InvoiceHandlers) ViewByNumber(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// invoiceViewExtra assembles the invoice view template payload shared by
-// View and ViewByNumber: payments, balance, issued credit/debit notes and
-// the computed Locked flag. An invoice is locked once it has an IRN or any
-// recorded payment (immutability guards reject delete/edit with 409), so the
-// UI hides destructive affordances and surfaces notes as the only correction
-// path.
+// invoiceViewExtra assembles the shared invoice view payload (payments,
+// balance, notes and the computed Locked flag).
 func (h *InvoiceHandlers) invoiceViewExtra(r *http.Request, invoiceID string, invoice invoiceapp.InvoiceResponseDTO) map[string]interface{} {
 	payments, errPay := h.Services.Invoices.GetPaymentsForInvoice(r.Context(), domain.InvoiceID(invoiceID))
 	if errPay != nil {
@@ -817,8 +809,7 @@ func (h *InvoiceHandlers) DeleteLineItem(w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, fmt.Sprintf("/invoices/%s/line-items", invoiceID), http.StatusSeeOther)
 }
 
-// writeLineItemFailure maps a line-item write stage failure to the legacy
-// HTTP status/message pair and reports whether it handled the error.
+// writeLineItemFailure maps a line-item write failure to a legacy HTTP status.
 func writeLineItemFailure(w http.ResponseWriter, err error) bool {
 	var writeErr *invoiceapp.LineItemWriteError
 	if !errors.As(err, &writeErr) {
@@ -841,6 +832,10 @@ func writeLineItemFailure(w http.ResponseWriter, err error) bool {
 		http.Error(w, "Failed to save line item", http.StatusInternalServerError)
 	}
 	return true
+}
+
+func (h *InvoiceHandlers) recalculateInvoiceTotalsTx(ctx context.Context, q invoiceapp.InvoiceDBTX, tenantID shared.TenantID, invoiceID string) bool {
+	return invoiceapp.RecalculateInvoiceTotals(ctx, q, tenantID, invoiceID)
 }
 
 func (h *InvoiceHandlers) GenerateIRN(w http.ResponseWriter, r *http.Request) {
@@ -867,6 +862,8 @@ func (h *InvoiceHandlers) GenerateIRN(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, invoiceapp.ErrIRNPaymentStatus):
 			http.Error(w, err.Error(), http.StatusConflict)
 		case errors.Is(err, invoiceapp.ErrIRNAlreadyGenerated):
+			http.Error(w, err.Error(), http.StatusConflict)
+		case errors.Is(err, invoiceapp.ErrIRNInvoiceCancelled):
 			http.Error(w, err.Error(), http.StatusConflict)
 		case errors.As(err, &loadErr):
 			http.Error(w, "Database error", http.StatusInternalServerError)

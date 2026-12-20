@@ -154,6 +154,7 @@ func TestSessionStore_WithValidator(t *testing.T) {
 }
 
 func TestGenerateSecureTokenAndClientIPLocation(t *testing.T) {
+	t.Setenv("TRUST_PROXY", "true") // httptest peer is a documentation-range IP
 	tok, err := auth.GenerateSecureToken()
 	if err != nil || len(tok) == 0 {
 		t.Fatalf("failed to generate secure token: %v", err)
@@ -182,8 +183,9 @@ func TestGenerateSecureTokenAndClientIPLocation(t *testing.T) {
 	// Test X-Forwarded-For fallback
 	req3 := httptest.NewRequest("GET", "/", nil)
 	req3.Header.Set("X-Forwarded-For", "198.51.100.3, 10.0.0.1")
-	if ip := auth.ClientIP(req3); ip != "198.51.100.3" {
-		t.Fatalf("expected X-Forwarded-For first IP 198.51.100.3, got %s", ip)
+	// The rightmost entry is the one appended by the trusted proxy.
+	if ip := auth.ClientIP(req3); ip != "10.0.0.1" {
+		t.Fatalf("expected X-Forwarded-For last IP 10.0.0.1, got %s", ip)
 	}
 }
 

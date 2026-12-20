@@ -972,7 +972,7 @@ func (a *App) renderPage(w http.ResponseWriter, r *http.Request, name string, da
 		return
 	}
 
-	var notifications interface{}
+	var notificationsFeed interface{}
 	var unreadCount int
 	if a.AlertsRepo != nil && r != nil {
 		userID := ""
@@ -983,7 +983,7 @@ func (a *App) renderPage(w http.ResponseWriter, r *http.Request, name string, da
 			unreadCount = count
 		}
 		if recent, err := a.AlertsRepo.Recent(r.Context(), userID, 5); err == nil {
-			notifications = recent
+			notificationsFeed = recent
 		}
 	}
 	if unreadCount > 99 {
@@ -1022,7 +1022,7 @@ func (a *App) renderPage(w http.ResponseWriter, r *http.Request, name string, da
 			}
 			return ""
 		}(),
-		Notifications: notifications,
+		Notifications: notificationsFeed,
 		UnreadCount:   unreadCount,
 		HasUnread:     unreadCount > 0,
 		Features: func() map[string]bool {
@@ -1274,21 +1274,6 @@ func (a *App) Marketing(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := tmpl.Execute(w, a.homeData(lang)); err != nil {
 		templateFailure(w, "home.html", err)
-	}
-}
-
-// homeData builds the data map for home.html so the cached and fallback
-// render paths can never drift apart.
-func (a *App) homeData(lang string) map[string]interface{} {
-	return map[string]interface{}{
-		"Version":        AppVersion,
-		"Title":          "Modern Fleet & Logistics Operations",
-		"SEODescription": "Avandab replaces WhatsApp, spreadsheets and calls with one live cockpit — dispatch, track, e-POD, GST invoice and payments for Indian fleets.",
-		"CanonicalPath":  "/",
-		"Lang":           lang,
-		"NoIndex":        false,
-		"OGType":         "website",
-		"PWAEnabled":     a.Config != nil && a.Config.PWAEnabled,
 	}
 }
 

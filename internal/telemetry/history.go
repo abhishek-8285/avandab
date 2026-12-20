@@ -224,11 +224,14 @@ func queryPositionsWithCursor(ctx context.Context, db *sql.DB, tenantID, vehicle
 	}
 	if after != nil {
 		if afterID != "" {
-			query += ` AND (device_time > ? OR (device_time = ? AND id > ?))`
-			args = append(args, after.UTC().Format("2006-01-02 15:04:05"), after.UTC().Format("2006-01-02 15:04:05"), afterID)
+			// Row-value keyset against the cursor row's stored timestamp: exact
+			// to the storage precision (sub-second included) and independent of
+			// how the driver renders time text.
+			query += ` AND (device_time, id) > (SELECT device_time, id FROM telemetry_positions WHERE id = ?)`
+			args = append(args, afterID)
 		} else {
 			query += ` AND device_time > ?`
-			args = append(args, after.UTC().Format("2006-01-02 15:04:05"))
+			args = append(args, after.UTC())
 		}
 	}
 	query += ` ORDER BY device_time ASC, id ASC LIMIT ?`
@@ -285,11 +288,13 @@ func querySnapshotsWithCursor(ctx context.Context, db *sql.DB, tenantID, vehicle
 	}
 	if after != nil {
 		if afterID != "" {
-			query += ` AND (s.timestamp > ? OR (s.timestamp = ? AND s.id > ?))`
-			args = append(args, after.UTC().Format("2006-01-02 15:04:05"), after.UTC().Format("2006-01-02 15:04:05"), afterID)
+			// Same row-value keyset as the positions query: compare against the
+			// cursor row's stored timestamp so sub-second precision is kept.
+			query += ` AND (s.timestamp, s.id) > (SELECT timestamp, id FROM telemetry_snapshots WHERE id = ?)`
+			args = append(args, afterID)
 		} else {
 			query += ` AND s.timestamp > ?`
-			args = append(args, after.UTC().Format("2006-01-02 15:04:05"))
+			args = append(args, after.UTC())
 		}
 	}
 	query += ` ORDER BY s.timestamp ASC, s.id ASC LIMIT ?`

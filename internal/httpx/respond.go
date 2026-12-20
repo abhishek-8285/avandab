@@ -10,6 +10,7 @@ package httpx
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -122,3 +123,8 @@ func userID(ctx context.Context) string {
 	}
 	return ""
 }
+
+// EscapeHTML escapes untrusted text embedded in an HTML fragment response.
+// Handlers that build fragments with fmt.Sprintf must route every dynamic
+// value through it (stored XSS guard).
+func EscapeHTML(s string) string { return html.EscapeString(s) }

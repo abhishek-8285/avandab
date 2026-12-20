@@ -20,7 +20,7 @@ type RoutingConfig struct {
 // env-only change: set DATABASE_DRIVER plus DATABASE_URL (and pool sizing)
 // — no code edits required. Drivers are registered by internal/database.
 type DatabaseConfig struct {
-	Driver          string        // sqlite (default) | postgres | mysql
+	Driver          string        // sqlite (default) | postgres
 	URL             string        // engine-specific DSN
 	MaxOpenConns    int           // 0 = engine default; sqlite default 64
 	MaxIdleConns    int           // negative = Go default; sqlite default 32
@@ -128,30 +128,36 @@ type Config struct {
 	RazorpayKeyID       string
 	RazorpayKeySecret   string
 	RazorpayWebhook     string
-	OCRProvider         string // mock | http (Spec 22 §6)
+	OCRProvider         string // mock | http | alibaba (Spec 22 §6)
 	OCRHTTPURL          string
 	OCRHTTPKey          string
-	BootstrapAdmin      BootstrapAdminConfig
-	MultiTenant         MultiTenantConfig
-	RAG                 RAGConfig
-	Agent               AgentConfig
-	Experiment          ExperimentConfig
-	Telemetry           TelemetryConfig
-	LiveMap             LiveMapConfig
-	Alerts              AlertConfig
-	EWayBill            EWayBillConfig
-	GSTN                GSTNConfig
-	FASTag              FASTagConfig
-	Video               VideoConfig
-	Routing             RoutingConfig
-	Cache               CacheConfig
-	Storage             StorageConfig
-	WorkerLeaderLock    bool
-	Notify              NotifyConfig
-	Comm                CommConfig
-	Google              GoogleConfig
-	FCM                 FCMConfig
-	Turnstile           TurnstileConfig
+
+	// Alibaba OCR provider (Spec 22 §6).
+	OCRAlibabaRegionID        string
+	OCRAlibabaAccessKeyID     string
+	OCRAlibabaAccessKeySecret string
+
+	BootstrapAdmin   BootstrapAdminConfig
+	MultiTenant      MultiTenantConfig
+	RAG              RAGConfig
+	Agent            AgentConfig
+	Experiment       ExperimentConfig
+	Telemetry        TelemetryConfig
+	LiveMap          LiveMapConfig
+	Alerts           AlertConfig
+	EWayBill         EWayBillConfig
+	GSTN             GSTNConfig
+	FASTag           FASTagConfig
+	Video            VideoConfig
+	Routing          RoutingConfig
+	Cache            CacheConfig
+	Storage          StorageConfig
+	WorkerLeaderLock bool
+	Notify           NotifyConfig
+	Comm             CommConfig
+	Google           GoogleConfig
+	FCM              FCMConfig
+	Turnstile        TurnstileConfig
 }
 
 // CommConfig controls the durable outbound queue (comm_outbox, migration
@@ -412,7 +418,7 @@ func Load() *Config {
 	}
 
 	// Database: driver defaults to sqlite with the legacy file DSN. Setting
-	// DATABASE_DRIVER=postgres|mysql plus a matching DATABASE_URL switches
+	// DATABASE_DRIVER=postgres plus a matching DATABASE_URL switches
 	// engines without touching code (pool knobs are optional).
 	dbURL := getEnv("DATABASE_URL", "file:transport.db?mode=rwc&cache=shared&_foreign_keys=on&_journal_mode=WAL")
 	dbDriver := strings.ToLower(getEnv("DATABASE_DRIVER", "sqlite"))
@@ -476,6 +482,10 @@ func Load() *Config {
 		OCRProvider:            getEnv("OCR_PROVIDER", "mock"),
 		OCRHTTPURL:             getEnv("OCR_HTTP_URL", ""),
 		OCRHTTPKey:             getEnv("OCR_HTTP_KEY", ""),
+
+		OCRAlibabaRegionID:        getEnv("OCR_ALIBABA_REGION_ID", "ap-southeast-1"),
+		OCRAlibabaAccessKeyID:     getEnv("OCR_ALIBABA_ACCESS_KEY_ID", ""),
+		OCRAlibabaAccessKeySecret: getEnv("OCR_ALIBABA_ACCESS_KEY_SECRET", ""),
 		BootstrapAdmin: BootstrapAdminConfig{
 			Email:    os.Getenv("BOOTSTRAP_ADMIN_EMAIL"),
 			Name:     getEnv("BOOTSTRAP_ADMIN_NAME", "Admin"),
@@ -744,12 +754,8 @@ func (c *Config) Validate() error {
 		if strings.TrimSpace(dsn) == "" {
 			return fmt.Errorf("DATABASE_URL: required when DATABASE_DRIVER=postgres")
 		}
-	case "mysql":
-		if strings.TrimSpace(dsn) == "" {
-			return fmt.Errorf("DATABASE_URL: required when DATABASE_DRIVER=mysql")
-		}
 	default:
-		return fmt.Errorf("DATABASE_DRIVER: unsupported driver %q; use sqlite, postgres or mysql", c.Database.Driver)
+		return fmt.Errorf("DATABASE_DRIVER: unsupported driver %q; use sqlite or postgres", c.Database.Driver)
 	}
 
 	switch c.Cache.Driver {

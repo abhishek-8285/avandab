@@ -141,10 +141,14 @@ func (uc *ESGUsecase) GetBRSRReport(ctx context.Context, tenantID, year string) 
 		repPeriod = "All Time"
 	}
 
-	// Scope 1: Direct transport fuel emissions
+	// Scope 1: direct fuel emissions of the fleet's trips. This is the only
+	// measured stream today.
 	scope1Tonne := totalCO2eKG / 1000.0
-	// Scope 3 Category 4 (Upstream / subcontracted transport)
-	scope3TKM := (totalCO2eKG * 0.20) / 1000.0
+	// Scope 3 Category 4 (upstream/subcontracted transport) is NOT derived
+	// from Scope 1: the previous 20%-of-total heuristic counted the same
+	// emissions twice and reported it as a separate scope. Without an
+	// owned-vs-subcontracted split in the data, report it as not measured.
+	scope3Tonne := 0.0
 
 	var intensityPerKM, intensityPerTKM float64
 	if totalDistance > 0 {
@@ -163,8 +167,8 @@ func (uc *ESGUsecase) GetBRSRReport(ctx context.Context, tenantID, year string) 
 		TenantID:             tenantID,
 		ReportingPeriod:      fmt.Sprintf("FY %s", repPeriod),
 		Scope1EmissionsTonne: math.Round(scope1Tonne*100) / 100,
-		Scope3Category4Tonne: math.Round(scope3TKM*100) / 100,
-		TotalEmissionsTonne:  math.Round((scope1Tonne+scope3TKM)*100) / 100,
+		Scope3Category4Tonne: math.Round(scope3Tonne*100) / 100,
+		TotalEmissionsTonne:  math.Round((scope1Tonne+scope3Tonne)*100) / 100,
 		CarbonIntensityPerKM: math.Round(intensityPerKM*100) / 100,
 		CarbonIntensityTKM:   math.Round(intensityPerTKM*10000) / 10000,
 		TotalDistanceKM:      math.Round(totalDistance*100) / 100,

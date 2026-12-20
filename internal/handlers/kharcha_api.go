@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	kharchaapp "transport-app/internal/kharcha/application"
 	"transport-app/internal/service"
@@ -143,4 +144,63 @@ func (h *KharchaHandlers) actingDriverID(ctx context.Context, userID string) (st
 // An empty trip id is allowed: kharcha can be filed off-trip.
 func (h *KharchaHandlers) driverOwnsTrip(ctx context.Context, driverID, tripID string) (bool, error) {
 	return kharchaapp.DriverOwnsTrip(ctx, h.DB, string(shared.TenantIDFromContext(ctx)), driverID, tripID)
+}
+
+// PendingExpenseResponse is the snake_case wire shape consumed by the mobile
+// manager approvals screen (mobile/src/services/managerService.ts PendingExpense).
+// ExpenseType aliases Category because the mobile contract names the field
+// expense_type while the service row calls it Category.
+type PendingExpenseResponse struct {
+	ID             string     `json:"id"`
+	TripID         string     `json:"trip_id"`
+	TripNumber     string     `json:"trip_number"`
+	DriverID       string     `json:"driver_id"`
+	DriverName     string     `json:"driver_name"`
+	Category       string     `json:"category"`
+	ExpenseType    string     `json:"expense_type"`
+	Amount         float64    `json:"amount"`
+	Description    string     `json:"description"`
+	ReceiptURL     *string    `json:"receipt_url"`
+	Status         string     `json:"status"`
+	RejectedReason *string    `json:"rejected_reason"`
+	ApprovedBy     *string    `json:"approved_by"`
+	ApprovedAt     *time.Time `json:"approved_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	AuditStatus    string     `json:"audit_status"`
+	FuelLitres     *float64   `json:"fuel_litres"`
+	VarianceLitres *float64   `json:"variance_litres"`
+	VariancePct    *float64   `json:"variance_pct"`
+}
+
+func toPendingExpenseResponse(e service.KharchaExpense) PendingExpenseResponse {
+	return PendingExpenseResponse{
+		ID:             e.ID,
+		TripID:         e.TripID,
+		TripNumber:     e.TripNumber,
+		DriverID:       e.DriverID,
+		DriverName:     e.DriverName,
+		Category:       e.Category,
+		ExpenseType:    e.Category,
+		Amount:         e.Amount,
+		Description:    e.Description,
+		ReceiptURL:     e.ReceiptURL,
+		Status:         e.Status,
+		RejectedReason: e.RejectedReason,
+		ApprovedBy:     e.ApprovedBy,
+		ApprovedAt:     e.ApprovedAt,
+		CreatedAt:      e.CreatedAt,
+		AuditStatus:    e.AuditStatus,
+		FuelLitres:     e.FuelLitres,
+		VarianceLitres: e.VarianceLitres,
+		VariancePct:    e.VariancePct,
+	}
+}
+
+// PendingExpenseResponses maps service rows onto the mobile wire shape.
+func PendingExpenseResponses(pending []service.KharchaExpense) []PendingExpenseResponse {
+	out := make([]PendingExpenseResponse, 0, len(pending))
+	for _, e := range pending {
+		out = append(out, toPendingExpenseResponse(e))
+	}
+	return out
 }

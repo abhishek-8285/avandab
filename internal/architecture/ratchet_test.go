@@ -101,7 +101,7 @@ func handlerLineCaps() map[string]int {
 		"fuel_issues.go":          538,
 		"failpage.go":             315,
 		"customers.go":            418,
-		"bookings.go":             458,
+		"bookings.go":             504,
 		"backhaul.go":             246,
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	gstn "transport-app/internal/integration/gstn"
 	"transport-app/internal/shared"
@@ -23,6 +24,9 @@ var ErrIRNPaymentStatus = errors.New("Cannot generate IRN for paid/partially pai
 // ErrIRNAlreadyGenerated rejects a duplicate IRN for an already e-invoiced
 // invoice.
 var ErrIRNAlreadyGenerated = errors.New("IRN already generated for this invoice")
+
+// ErrIRNInvoiceCancelled rejects IRN generation for a cancelled invoice.
+var ErrIRNInvoiceCancelled = errors.New("Cannot generate IRN for a cancelled invoice")
 
 // IRNQueryError reports a database failure while loading invoice data for IRN
 // generation (as opposed to the not-found case, which returns sql.ErrNoRows).
@@ -74,24 +78,36 @@ func (uc *GenerateIRNUseCase) Execute(ctx context.Context, cmd GenerateIRNComman
 		return nil, errors.New("IRN generator is required")
 	}
 
-	// 1. Fetch invoice and status.
-	var invNum, custID, invStatus, existingIRN, invDate sql.NullString
-	var totalVal, cgstVal, sgstVal, igstVal float64
+	// 1. Fetch invoice and status. The invoice date is rendered in fleet time
+	// below; payment_status/paid_amount are the real settlement signals.
+	var invNum, custID, invStatus, invPayStatus, existingIRN, invDate sql.NullString
+	var totalVal, cgstVal, sgstVal, igstVal, paidAmount float64
+	var createdAt time.Time
 	err := uc.db.QueryRowContext(ctx, `
-		SELECT invoice_number, customer_id, status, irn, substr(CAST(created_at AS TEXT), 1, 10), total, cgst, sgst, igst
+		SELECT invoice_number, customer_id, status, COALESCE(payment_status, ''), COALESCE(paid_amount, 0),
+		       irn, created_at, total, cgst, sgst, igst
 		FROM invoices
 		WHERE id = $1 AND tenant_id = $2
-	`, cmd.InvoiceID, string(cmd.TenantID)).Scan(&invNum, &custID, &invStatus, &existingIRN, &invDate, &totalVal, &cgstVal, &sgstVal, &igstVal)
+	`, cmd.InvoiceID, string(cmd.TenantID)).Scan(&invNum, &custID, &invStatus, &invPayStatus, &paidAmount, &existingIRN, &createdAt, &totalVal, &cgstVal, &sgstVal, &igstVal)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
 		return nil, &IRNQueryError{Err: err}
 	}
+	invDate = sql.NullString{String: createdAt.In(shared.FleetLocation()).Format("2006-01-02"), Valid: true}
 
-	// 2. Block on paid / partially paid invoices per Spec 07 §5.3.
+	// 2. Block on paid / partially paid invoices per Spec 07 §5.3. The
+	// invoice `status` column is not the payment state: check payment_status
+	// and paid_amount too (legacy rows carry paid in status).
 	statusStr := strings.ToLower(invStatus.String)
-	if statusStr == "paid" || statusStr == "partially_paid" {
+	payStatus := strings.ToLower(invPayStatus.String)
+	if statusStr == "cancelled" || statusStr == "canceled" {
+		return nil, ErrIRNInvoiceCancelled
+	}
+	if statusStr == "paid" || statusStr == "partially_paid" ||
+		payStatus == "paid" || payStatus == "partially_paid" || payStatus == "partial" ||
+		paidAmount > 0 {
 		return nil, ErrIRNPaymentStatus
 	}
 

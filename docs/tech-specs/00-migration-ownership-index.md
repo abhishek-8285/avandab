@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00189_kharcha_read_permission.sql`; next free slot is `00190`.
+`00195_planned_stops_run_tenant_guard.sql`; next free slot is `00196`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
@@ -185,7 +185,13 @@ which always allocate head-ward from the maximum above.
 | 00187 | auth_one_time_tokens — persistent password-reset / email-verify tokens; HMAC hash of the token value only, email stored as the lookup key (PII) | Audit M1 |
 | 00188 | login_throttle — per-account failed-login lockout keyed by sha256(email) | Audit M3 |
 | 00189 | kharcha:read seeded + granted to admin (1), dispatcher (2), accountant (3), viewer (4), org_admin (6); driver (5) denied; kharcha dashboard/queue/ledger/API read routes moved off trips:read | Audit follow-up (H1 read surface) |
-| 00190+ | future specs | reserved |
+| 00190 | razorpay_order_binding — order→invoice binding table (`razorpay_orders`) for webhook idempotency and tenant-scoped order lookup | Payment integrity |
+| 00191 | accounting_sync_tenant — add `tenant_id` to `accounting_sync_log` | Multi-tenancy |
+| 00192 | invoice_number_per_tenant — make invoice numbers unique per tenant instead of globally | Multi-tenancy |
+| 00193 | backfill_accounting_sync_tenant — data backfill of the pre-00191 accounting sync queue (tenant from referenced invoice/payment/settlement); unresolvable rows stay `''` and are reported by the sync consumer | Audit H3 follow-up |
+| 00194 | work_order_open_dedupe — partial unique index enforcing one open job card per (tenant, vehicle, schedule); the worker treats a conflict as "someone else won" | Audit M95 |
+| 00195 | planned_stops.run_id tenant guard — PG trigger mirroring the SQLite guard from 00160 (referenced planner run must belong to the stop's tenant); SQLite side is a no-op | Multi-tenancy |
+| 00195+ | future specs | reserved |
 
 ## Implementation rule
 Pick the number from this table for your feature and update the spec's §3 to

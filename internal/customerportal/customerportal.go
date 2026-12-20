@@ -232,8 +232,8 @@ type TrackingTrip struct {
 }
 
 // Tracking loads the customer's trip (scoped via customer_users); nil means
-// not found/not yours. Legacy DBs without customer_users fall back to
-// tenant-only matching, matching the previous handler behavior.
+// not found/not yours. Fails closed: with no customer_users link there is no
+// readable trip, and a trip without a booking is not implicitly public.
 func (s *Service) Tracking(ctx context.Context, tenantID, userID, tripID string) (*TrackingTrip, error) {
 	if s == nil || s.db == nil {
 		return nil, nil
@@ -245,27 +245,13 @@ func (s *Service) Tracking(ctx context.Context, tenantID, userID, tripID string)
 		FROM trips t
 		LEFT JOIN bookings b ON b.id = t.booking_id
 		LEFT JOIN vehicles v ON v.id = t.vehicle_id
-		WHERE t.id = $1 AND t.tenant_id = $2 AND (b.customer_id IN (SELECT customer_id FROM customer_users WHERE user_id=$3) OR (t.booking_id IS NULL AND $4 = $5))
-	`, tripID, tenantID, userID, "", "").Scan(&t.TripNumber, &t.Status, &t.VehicleID, &t.ArrivalTime, &t.DepartureTime, &t.VehicleReg, &t.VehicleNum, &bookingID)
+		WHERE t.id = $1 AND t.tenant_id = $2
+		  AND b.customer_id IN (SELECT customer_id FROM customer_users WHERE user_id=$3)
+	`, tripID, tenantID, userID).Scan(&t.TripNumber, &t.Status, &t.VehicleID, &t.ArrivalTime, &t.DepartureTime, &t.VehicleReg, &t.VehicleNum, &bookingID)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "no such table") {
-			// Legacy DB without customer_users: tenant-only fallback.
-			var t2 TrackingTrip
-			var b2 sql.NullString
-			if err2 := s.db.QueryRowContext(ctx, `
-				SELECT t.trip_number, t.status, COALESCE(t.vehicle_id,''), COALESCE(CAST(t.arrival_time AS TEXT), ''), COALESCE(CAST(t.departure_time AS TEXT), ''), COALESCE(v.registration_number,''), COALESCE(v.vehicle_number,''), t.booking_id
-				FROM trips t
-				LEFT JOIN vehicles v ON v.id = t.vehicle_id
-				WHERE t.id = $1 AND t.tenant_id = $2
-			`, tripID, tenantID).Scan(&t2.TripNumber, &t2.Status, &t2.VehicleID, &t2.ArrivalTime, &t2.DepartureTime, &t2.VehicleReg, &t2.VehicleNum, &b2); err2 != nil {
-				return nil, nil
-			}
-			t2.BookingID = b2.String
-			return &t2, nil
-		}
 		return nil, err
 	}
 	t.BookingID = bookingID.String

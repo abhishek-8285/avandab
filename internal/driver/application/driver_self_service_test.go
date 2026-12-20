@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
+	"transport-app/internal/shared"
 )
 
 const driverSelfServiceSchema = `
@@ -376,7 +378,7 @@ func TestDriverSelfService_UpdateMe_VehicleBinding(t *testing.T) {
 
 func TestDriverSelfService_UpdateMyStatus_StatusTransitionsAndKYCClock(t *testing.T) {
 	db := newDriverSelfServiceTestDB(t)
-	ctx := context.Background()
+	ctx := shared.ContextWithTenantID(context.Background(), "1")
 	mustExecDriverTest(t, db, `INSERT INTO users (id, email) VALUES ('u-1', 'one@example.com')`)
 	mustExecDriverTest(t, db, `INSERT INTO drivers (id, driver_id, first_name, last_name, phone, email, status, tenant_id)
 		VALUES ('d-1', 'DRV-1', 'Status', 'Toggle', '9000000001', 'one@example.com', 'available', '1')`)
@@ -411,24 +413,31 @@ func TestDriverSelfService_UpdateMyStatus_StatusTransitionsAndKYCClock(t *testin
 
 func TestDriverSelfService_LegacyUnscopedIdentity(t *testing.T) {
 	db := newDriverSelfServiceTestDB(t)
-	ctx := context.Background()
 	mustExecDriverTest(t, db, `INSERT INTO users (id, email) VALUES ('u-9', 'nine@example.com')`)
 	mustExecDriverTest(t, db, `INSERT INTO drivers (id, driver_id, first_name, last_name, phone, email, status, tenant_id)
 		VALUES ('d-9', 'DRV-9', 'Other', 'Tenant', '9000000009', 'nine@example.com', 'available', '2')`)
 
-	// FROZEN LEGACY BEHAVIOR: the mobile status/issue endpoints predate
-	// tenant scoping and resolve the driver by id-or-user-email without a
-	// tenant filter. Behavior is preserved exactly by the extraction; the
-	// tenant-scoped GetMe/UpdateMe paths are pinned separately above.
+	// Tenant-scoped: with no tenant in context nothing resolves (fail closed)…
 	self := NewDriverSelfService(db)
-	driverID, err := self.UpdateMyStatus(ctx, "u-9", "inactive")
+	_, err := self.UpdateMyStatus(context.Background(), "u-9", "inactive")
+	require.ErrorIs(t, err, ErrDriverNotFound)
+
+	// …a caller in tenant 1 cannot resolve tenant 2's driver by email…
+	ctxOther := shared.ContextWithTenantID(context.Background(), "1")
+	_, err = self.UpdateMyStatus(ctxOther, "u-9", "inactive")
+	require.ErrorIs(t, err, ErrDriverNotFound)
+	assert.Equal(t, "available", driverKYCColumn(t, db, "d-9", "status"))
+
+	// …and its own tenant resolves and writes.
+	ctxOwn := shared.ContextWithTenantID(context.Background(), "2")
+	driverID, err := self.UpdateMyStatus(ctxOwn, "u-9", "inactive")
 	require.NoError(t, err)
 	assert.Equal(t, "d-9", driverID)
 	assert.Equal(t, "inactive", driverKYCColumn(t, db, "d-9", "status"))
 
-	_, err = self.ReportIssue(ctx, ReportIssueCommand{DriverID: driverID, Category: "vehicle", Severity: "high", Message: "legacy scope"})
+	_, err = self.ReportIssue(context.Background(), ReportIssueCommand{DriverID: driverID, Category: "vehicle", Severity: "high", Message: "legacy scope"})
 	require.NoError(t, err)
-	issues, err := self.ListMyIssues(ctx, "u-9")
+	issues, err := self.ListMyIssues(context.Background(), "u-9")
 	require.NoError(t, err)
 	require.Len(t, issues, 1)
 }

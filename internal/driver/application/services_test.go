@@ -62,6 +62,9 @@ CREATE TABLE IF NOT EXISTS trips (
     vehicle_id TEXT,
     status TEXT NOT NULL DEFAULT 'draft',
     started_at DATETIME,
+    reached_pickup_at DATETIME,
+    in_transit_at DATETIME,
+    completed_at DATETIME,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -70,6 +73,7 @@ CREATE TABLE IF NOT EXISTS trip_stops (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
     trip_id TEXT NOT NULL,
+    pod_required INTEGER NOT NULL DEFAULT 1,
     pod_url TEXT
 );
 `
@@ -406,7 +410,7 @@ func TestDriverAppService_DispatchOffersAndConcurrency(t *testing.T) {
 	respStart, err := svc.ProcessDriverCommand(ctx, tenantID, driverA, startCmd)
 	require.NoError(t, err)
 	assert.True(t, respStart.Success)
-	assert.Equal(t, "en_route_pickup", respStart.TripState)
+	assert.Equal(t, "started", respStart.TripState)
 
 	// Complete trip
 	completeCmd := application.DriverCommandRequest{
@@ -505,7 +509,7 @@ func TestDriverAppService_FullTripStateMachineAndPODEnforcement(t *testing.T) {
 
 	// New workflow seam (commit 20c0660c): booking confirmation creates the
 	// operational trip; ACCEPT_OFFER only assigns driver/vehicle to it.
-	_, err = db.Exec(`INSERT INTO trips (id, tenant_id, booking_id, status) VALUES ('trip-full-flow', ?, ?, 'created')`, tenantID, bookingID)
+	_, err = db.Exec(`INSERT INTO trips (id, tenant_id, booking_id, status) VALUES ('trip-full-flow', ?, ?, 'scheduled')`, tenantID, bookingID)
 	require.NoError(t, err)
 
 	cmdAccept := application.DriverCommandRequest{
@@ -532,13 +536,13 @@ func TestDriverAppService_FullTripStateMachineAndPODEnforcement(t *testing.T) {
 		cmdType   string
 		wantState string
 	}{
-		{"START_TRIP", "en_route_pickup"},
-		{"ARRIVE_PICKUP", "arrived_pickup"},
-		{"START_LOADING", "loading"},
-		{"COMPLETE_LOADING", "loaded"},
+		{"START_TRIP", "started"},
+		{"ARRIVE_PICKUP", "reached_pickup"},
+		{"START_LOADING", "reached_pickup"},
+		{"COMPLETE_LOADING", "reached_pickup"},
 		{"START_DELIVERY", "in_transit"},
-		{"ARRIVE_DELIVERY", "arrived_delivery"},
-		{"START_UNLOADING", "unloading"},
+		{"ARRIVE_DELIVERY", "in_transit"},
+		{"START_UNLOADING", "in_transit"},
 	}
 
 	for _, s := range steps {
@@ -552,22 +556,31 @@ func TestDriverAppService_FullTripStateMachineAndPODEnforcement(t *testing.T) {
 		assert.Equal(t, s.wantState, resp.TripState)
 	}
 
-	// POD enforcement test: COMPLETE_TRIP with pod_required = true fails if no POD document is uploaded
+	// POD enforcement: the requirement comes from the stop row
+	// (pod_required=1), never from the driver payload.
+	_, err = db.Exec(`INSERT INTO trip_stops (id, tenant_id, trip_id, pod_required) VALUES ('stop-pod-1', ?, ?, 1)`, tenantID, tripID)
+	require.NoError(t, err)
+
+	// COMPLETE_TRIP with a POD-required stop and no POD fails, even when the
+	// payload omits pod_required.
 	cmdCompleteBlocked := application.DriverCommandRequest{
 		CommandID: "cmd-complete-block",
 		Type:      "COMPLETE_TRIP",
-		Payload:   map[string]interface{}{"trip_id": tripID, "pod_required": true},
+		Payload:   map[string]interface{}{"trip_id": tripID},
 	}
 	respBlocked, err := svc.ProcessDriverCommand(ctx, tenantID, driverID, cmdCompleteBlocked)
 	assert.Error(t, err)
 	assert.False(t, respBlocked.Success)
 	assert.Contains(t, err.Error(), "POD")
 
-	// Complete trip with POD doc ID attached
+	// Upload the POD for the stop, then completion succeeds even though the
+	// payload claims pod_required=false.
+	_, err = db.Exec(`UPDATE trip_stops SET pod_url = 'https://files.example/pod.jpg' WHERE trip_id = ?`, tripID)
+	require.NoError(t, err)
 	cmdCompleteOK := application.DriverCommandRequest{
 		CommandID: "cmd-complete-ok",
 		Type:      "COMPLETE_TRIP",
-		Payload:   map[string]interface{}{"trip_id": tripID, "pod_required": true, "pod_document_id": "doc-pod-999"},
+		Payload:   map[string]interface{}{"trip_id": tripID, "pod_required": false},
 	}
 	respOK, err := svc.ProcessDriverCommand(ctx, tenantID, driverID, cmdCompleteOK)
 	require.NoError(t, err)

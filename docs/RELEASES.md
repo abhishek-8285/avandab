@@ -221,3 +221,39 @@ sqlc regen: `AuthOneTimeToken`, `LoginThrottle`; `db/schema.sql` regenerated (18
 - Migrations 00186, 00187+00188 and 00189 apply and roll back on SQLite (`go test ./db/ -run 'TestMigration0018'`); PG ports apply via CI `pg-parity` on PG 16 (goose up).
 - Handler/service/middleware tests cover the new guards: cross-driver and cross-trip expense filing, driver kharcha-read denial, RBAC pins (dispatcher denied `kharcha:approve`) plus migration grant assertions, uploads cross-tenant 404, invoice-number 404, tenant branding isolation, reset-token single-use/purpose isolation, login-throttle lock/clear, and Razorpay order↔invoice binding including the fail-closed no-gateway path.
 - Environment limits: `govulncheck`, `-race` and the full `security-check.sh` gate are CI-only on this android/arm64 host.
+
+## Audit batch 2026-11-18/19 — payment, tenancy, trip, ops hardening (2026-11-27, head `b66f701`)
+
+Scope: the 2026-11-18 mistake audit (`docs/MISTAKE-AUDIT-2026-11-18.md`, 159 findings) and open-code review (`docs/OPEN-CODE-REVIEW-2026-11-18.md`). Status: 4/4 critical and 61/64 high defects fixed with red-proven regression tests; medium/low items remain tracked in the audit document. Branch: `feat/trip-fuel-rollup` on top of merged PR #49 (`eb78a06`); `db/schema.sql` and the migration index are regenerated for the new chain.
+
+### Migrations (sqlite + pg mirrors, up/down-tested on SQLite, PG ports via CI `pg-parity`)
+| # | Change | Data note |
+|---|--------|-----------|
+| 00190 | `razorpay_orders` — order→invoice binding persisted at order creation | `/verify` rejects an order bound to another invoice/tenant (C-3); no backfill needed for historical orders, they are re-verified against the gateway |
+| 00191 | `accounting_sync_log.tenant_id` + `(tenant_id, status, created_at)` index | accounting sync is per-tenant; pre-existing rows get `''` (treated as unattributed, not exported cross-tenant) |
+| 00192 | per-tenant invoice numbering — `invoices.invoice_number` unique per `(tenant_id, invoice_number)` instead of globally unique | table rebuild on SQLite (append-only migration, no data loss); PG drops the global unique and adds the composite unique index |
+
+Head → `00192_invoice_number_per_tenant.sql`, next free `00193`.
+
+### Behavior changes (operator-visible)
+- **Payment integrity**: Razorpay `/verify` now requires the payment to belong to the created order, the order to be bound to the submitted invoice/tenant, captured status and matching amounts; partial refunds are cumulative and capped per payment; `order.paid` webhook dedupe is order-id based.
+- **Invoice integrity**: terminal invoices (IRN issued or payments recorded) cannot be voided; per-tenant numbering unblocks every tenant after the first; auto-attached lines carry tax; e-invoice generation fails closed without a supplier GSTIN profile.
+- **Trip lifecycle**: driver commands write only canonical trip statuses (started/reached_pickup/in_transit/completed/cancelled); terminal trips are immutable; editing a trip no longer reassigns driver/vehicle past the state machine (`trips:assign` enforced); deliver no longer force-completes POD stops; public e-POD requires the UUID (guessable trip numbers rejected).
+- **Tenancy**: EWB list/read/cancel/extend, FASTag reads/reconcile/toll, accounting sync export, cold-chain reefer writes, alert list, share-PIN lockout, scorecard/advance decisions and RL few-shot store are tenant-scoped; cross-tenant reads/writes now fail closed with the same not-found shape.
+- **Auth/session**: password-reset and email-verify links are built from the configured public origin (no Host-header poisoning); one-time OTP/reset tokens are atomically single-use under concurrency (replay race closed); unknown/hidden role IDs fail closed to viewer and are no longer granted in Casbin.
+- **Ops surfaces**: payout provider webhook is mounted outside session auth (signature-verified, fails closed); `/api/v2` alias carries the same per-tenant rate limiter as v1; SOS is not acknowledged when its outbox write fails (503 instead of a false "dispatchers alerted"); hardware GPS TCP ingest binds loopback-only unless `TELEMETRY_TCP_ALLOWED_IMEIS` is set; OCR provider is configurable (`OCR_PROVIDER=mock|http|alibaba`); unbounded AI batch/telemetry/upload bodies are capped with `http.MaxBytesReader`.
+
+### Proof
+- `go build ./...`, `go vet ./...`, `gofmt -l -s` clean on the branch (after the review pass in this entry).
+- Migrations `00190`–`00192` apply and roll back on SQLite (`go test ./db/ -run 'TestMigration0019'`); PG ports covered by CI `pg-parity`.
+- Full `go test ./internal/... ./db/...` suite run on this branch; targeted regression tests for every critical/high fix named in `docs/MISTAKE-AUDIT-2026-11-18.md` (red-proven per that document).
+- CI gates not yet run on this branch (no PR was opened when the commits landed); a local CI-readiness pass fixed format/schema/doc drift before this entry was written.
+
+### Review pass — 2026-11-27 (after independent security + CI review)
+- **Migration 00192 is now FK-safe on SQLite.** The invoices rebuild ran inside a normal transaction with `foreign_keys=ON`, so production `DROP TABLE invoices` would have silently cascaded every `payments` row (or aborted on NO ACTION children). It now uses `-- +goose NO TRANSACTION` + `PRAGMA foreign_keys=OFF` (00126 pattern), explicit column lists, and a test that seeds live invoices+payments+credit-notes with FK enforcement ON and asserts none are lost (red on the old migration).
+- **Razorpay order→invoice binding is actually wired.** `main()` built unbound order/verify use cases and injected them over the handler's bound ones, so public `/pay/{id}/razorpay/verify` still trusted the HMAC tuple alone. Construction moved to `cmd/server/razorpay_wiring.go` with the persisted binding attached to both, boot refuses to start if either is unbound, and `cmd/server/razorpay_wiring_test.go` pins it.
+- **`MarkPaid` is tenant-scoped** (`settlements:approve` sibling paths were fixed in the batch; MarkPaid was missed) — foreign settlement ids resolve as not-found and advance rows only flip inside the same tenant; cross-tenant regression test added.
+- **Post-login redirect XSS closed**: `SafeRedirect` now rejects quotes/angle brackets (raw and percent-encoded) and the two remaining inline `window.location.href='…'` sinks are JSON-encoded; payload regression tests added.
+- **Stranded accounting queue backfilled**: migration `00193` derives `tenant_id` from the referenced invoice/payment/settlement and the sync consumer now reports unattributed rows loudly (`TriggerResult.unattributed` + error log) instead of skipping them forever.
+- **Other mediums**: `/api/v2` alias inherits the per-tenant rate limiter (regression test); OTP attempt budget uses an atomic per-code counter (parallel-guess regression test); payout webhook dedupe key derives from the signed body instead of the unsigned header; duplicate payout webhook route removed; hard-coded supplier GSTIN fallback removed; Casbin `LoadPolicy` now checks `rows.Err()`; dead `tenantFileGuard` deleted; settlement tenant-lookup error no longer discarded.
+- **CI readiness**: 3 committed files gofmt-fixed, `db/schema.sql` regenerated for 00190–00193 (182 tables / 287 indexes), docs/ROADMAP/README/index/counts refreshed, legacy-freeze gate updated with sanctioned companion-split allowlist + PR-base resolution, and the `gorilla/websocket` indirect dependency bumped to the GO-2026-6278-fixed pseudo-version v1.5.4-0.20240701034025-d67f41855da4.

@@ -226,3 +226,30 @@ func TestHistoryHandler_GPXExport(t *testing.T) {
 	// Ascending: older point first.
 	assert.Less(t, strings.Index(body, `lat="19.1"`), strings.Index(body, `lat="19.2"`))
 }
+
+// TestQueryPositionsWithCursor_SubSecondKeyset pins M65: the cursor must not
+// truncate sub-second precision, otherwise a row sharing the cursor's second
+// is returned again on the next page.
+func TestQueryPositionsWithCursor_SubSecondKeyset(t *testing.T) {
+	db := newTestIngestorDB(t)
+	base := time.Date(2026, 5, 1, 10, 0, 0, 100_000_000, time.UTC)
+	for _, row := range []struct {
+		id string
+		ts time.Time
+	}{
+		{"p-a", base},
+		{"p-b", base.Add(100 * time.Millisecond)},
+		{"p-c", base.Add(time.Second)},
+	} {
+		_, err := db.Exec(`INSERT INTO telemetry_positions (id, tenant_id, imei, device_time, latitude, longitude, vehicle_id)
+			VALUES (?, '1', 'IMEI-K', ?, 19.0, 72.8, 'v1')`, row.id, row.ts)
+		require.NoError(t, err)
+	}
+
+	after := base
+	pts, err := queryPositionsWithCursor(context.Background(), db, "1", "v1", "", nil, nil, &after, "p-a", 10)
+	require.NoError(t, err)
+	require.Len(t, pts, 2, "the cursor row itself must not be repeated")
+	assert.Equal(t, "p-b", pts[0].ID)
+	assert.Equal(t, "p-c", pts[1].ID)
+}

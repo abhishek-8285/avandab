@@ -6,8 +6,8 @@
     <title>{{if .Title}}{{.Title}} - Avandab{{else}}Avandab - Modern Fleet & Logistics Operations{{end}}</title>
     {{template "seo_head.html" .}}
     <link rel="stylesheet" href="/static/css/fonts.css?v={{if .Version}}{{.Version}}{{else}}20260812{{end}}">
-    <script src="/static/js/loader.js?v={{if .Version}}{{.Version}}{{else}}20260818{{end}}" defer></script>
     <script src="/static/js/htmx.min.js?v={{if .Version}}{{.Version}}{{else}}20260822{{end}}" defer></script>
+    <script src="/static/js/loader.js?v={{if .Version}}{{.Version}}{{else}}20260818{{end}}" defer></script>
     <link rel="stylesheet" href="/static/css/tailwind.css?v={{if .Version}}{{.Version}}{{else}}20260812{{end}}">
     <link rel="stylesheet" href="/static/css/app.css?v={{if .Version}}{{.Version}}{{else}}20260812{{end}}">
     <!-- PostHog analytics is loaded only after cookie consent (see cookie-consent partial) -->
@@ -51,15 +51,18 @@
 
         /* Responsive ECASB Mini Features Component with Proper Card Sizing */
         .ecasb-mini-features {
-            padding: 4.5rem 0;
+            padding: 3.25rem 0;
             background-color: var(--color-surface-container-lowest);
             border-top: 1px solid var(--color-border-subtle);
             border-bottom: 1px solid var(--color-border-subtle);
         }
         .ecasb-mini-features .container {
-            max-width: 84rem;
+            max-width: 80rem;
             margin: 0 auto;
-            padding: 0 2rem;
+            padding: 0 1.5rem;
+        }
+        @media (min-width: 1024px) {
+            .ecasb-mini-features .container { padding: 0 2rem; }
         }
         .ecasb-mini-features .mini-title {
             font-family: 'Outfit', sans-serif;
@@ -77,86 +80,31 @@
         .ecasb-mini-features .mini-title:first-child {
             margin-top: 0;
         }
-        .ecasb-mini-features .mini-grid {
-            display: grid;
-            grid-template-columns: repeat(1, minmax(0, 1fr));
-            gap: 1.25rem;
-            margin-bottom: 3rem;
-        }
-        @media (min-width: 640px) {
-            .ecasb-mini-features .mini-grid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-        }
-        @media (min-width: 1024px) {
-            .ecasb-mini-features .mini-grid {
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-            }
-        }
-        @media (min-width: 1280px) {
-            .ecasb-mini-features .mini-grid {
-                grid-template-columns: repeat(5, minmax(0, 1fr));
-            }
-        }
-        .ecasb-mini-features .mini-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 1rem;
-            padding: 1.25rem;
-            min-height: 7.25rem;
-            background-color: var(--color-background);
-            border: 1px solid var(--color-border-subtle);
-            border-radius: 0.875rem;
-            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
-            transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out, box-shadow 0.2s ease-in-out, transform 0.2s ease-in-out;
-        }
-        .ecasb-mini-features .mini-item:hover {
-            background-color: var(--color-surface-container-lowest);
-            border-color: rgba(0, 104, 95, 0.4);
-            box-shadow: 0 6px 16px -2px rgba(0, 64, 55, 0.08);
-            transform: translateY(-2px);
-        }
-        .ecasb-mini-features .mini-icon-wrap {
-            width: 2.75rem;
-            height: 2.75rem;
-            border-radius: 0.625rem;
-            background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
-            color: var(--color-primary);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .ecasb-mini-features .mini-item h4 {
-            font-family: 'Outfit', sans-serif;
-            font-weight: 700;
-            font-size: 0.95rem;
-            color: var(--color-on-surface);
-            margin-bottom: 0.35rem;
-            line-height: 1.35;
-        }
-        .ecasb-mini-features .mini-item p {
-            font-size: 0.8125rem;
-            color: var(--color-secondary);
-            line-height: 1.45;
-            margin: 0;
-        }
 
         /* Full feature matrix */
-        .feat-intro{margin-bottom:2rem;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;border-bottom:2px solid color-mix(in srgb,var(--color-primary) 10%,transparent);padding-bottom:1rem}
-        .feat-count{display:inline-flex;align-items:center;gap:.5rem;background:color-mix(in srgb,var(--color-primary) 10%,transparent);color:var(--color-primary);font-weight:800;font-size:.8rem;border-radius:9999px;padding:.45rem 1rem}
+        .feat-intro{margin-bottom:1.5rem;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;padding-bottom:.5rem}
+        .feat-count{display:inline-block;color:var(--color-secondary);font-weight:800;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;padding:0}
         .feat-intro .mini-title{border-bottom:none;margin:0;padding-bottom:0}
         .feat-groups{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:1.25rem}
         @media(min-width:768px){.feat-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(min-width:1280px){.feat-groups{grid-template-columns:repeat(3,minmax(0,1fr))}}
-        .feat-group{background:var(--color-background);border:1px solid var(--color-border-subtle);border-radius:1rem;padding:1.5rem;transition:border-color .2s ease-in-out,box-shadow .2s ease-in-out,transform .2s ease-in-out}
-        .feat-group:hover{border-color:rgba(0,104,95,.4);box-shadow:0 10px 28px -8px rgba(0,64,55,.14);transform:translateY(-3px)}
-        .fg-head{display:flex;align-items:center;gap:.65rem;margin-bottom:1.05rem}
-        .fg-icon{width:38px;height:38px;border-radius:.65rem;background:color-mix(in srgb,var(--color-primary) 10%,transparent);color:var(--color-primary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+        .feat-group{background:transparent;border:0;border-top:1px solid var(--color-border-subtle);border-radius:0;padding:1.15rem 0 1.35rem}
+        .fg-head{display:flex;align-items:center;gap:.65rem;margin-bottom:.75rem}
+        .fg-icon{width:24px;height:24px;border-radius:0;background:transparent;color:var(--color-on-surface);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+        .fg-icon svg{width:22px;height:22px}
         .fg-head h3{font-family:'Outfit',sans-serif;font-weight:800;font-size:1rem;color:var(--color-on-surface);line-height:1.3}
-        .fg-chips{display:flex;flex-wrap:wrap;gap:.45rem}
-        .fg-chips span{font-size:.72rem;font-weight:700;color:var(--color-secondary);background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:9999px;padding:.32rem .72rem;transition:color .15s,border-color .15s;cursor:default}
-        .fg-chips span:hover{color:var(--color-primary);border-color:rgba(0,104,95,.4)}
+        /* Plain metadata line instead of pill chips. */
+        .fg-chips{display:block;font-size:.8rem;line-height:1.7;color:var(--color-secondary)}
+        .fg-chips span{font-size:inherit;font-weight:500;color:inherit;background:none;border:0;border-radius:0;padding:0}
+        .fg-chips span+span::before{content:" · ";color:var(--color-text-muted)}
+        /* FAQ: native details/summary, no JS. */
+        .faq{border-top:1px solid var(--color-border-subtle)}
+        .faq-item{border-bottom:1px solid var(--color-border-subtle)}
+        .faq-item summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;cursor:pointer;list-style:none;padding:1.05rem 0;font-weight:600;font-size:.95rem;line-height:1.4;color:var(--color-on-surface)}
+        .faq-item summary::-webkit-details-marker{display:none}
+        .faq-item summary svg{flex-shrink:0;width:18px;height:18px;color:var(--color-secondary);transition:transform .2s ease}
+        .faq-item[open] summary svg{transform:rotate(180deg)}
+        .faq-item p{margin:0;padding:0 2rem 1.1rem 0;font-size:.9rem;line-height:1.65;color:var(--color-secondary)}
         .fg-desc{font-size:.82rem;line-height:1.55;color:var(--color-secondary);margin:-0.35rem 0 .9rem}
         .feat-groups.personas{grid-template-columns:repeat(1,minmax(0,1fr))}
         @media(min-width:640px){.feat-groups.personas{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -173,253 +121,131 @@
         .hero-enter.d5{animation-delay:.45s}
         @keyframes heroUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
 
-        .pill-float{animation:pillFloat 4.5s ease-in-out infinite alternate}
-        .pill-float.pd{animation-delay:2.2s}
-        @keyframes pillFloat{from{transform:translateY(0)}to{transform:translateY(-7px)}}
-        .hero-trust{font-size:.72rem;font-weight:700;color:var(--color-secondary);border:1px solid var(--color-border-subtle);background:var(--color-surface-container-lowest);border-radius:9999px;padding:.34rem .8rem}
 
         /* Scroll reveal */
-        .reveal{opacity:0;transform:translateY(20px);transition:opacity .6s ease,transform .6s cubic-bezier(.22,.61,.36,1);transition-delay:var(--rd,0s)}
-        .reveal.is-visible{opacity:1;transform:translateY(0)}
-        .mini-grid>.reveal:nth-child(2){--rd:.07s}
-        .mini-grid>.reveal:nth-child(3){--rd:.14s}
-        .mini-grid>.reveal:nth-child(4){--rd:.21s}
-        .mini-grid>.reveal:nth-child(5){--rd:.28s}
-        #features .grid>.reveal:nth-child(2){--rd:.1s}
-        #features .grid>.reveal:nth-child(3){--rd:.2s}
+        /* Progressive enhancement: content stays visible without JS. */
+        .js .reveal{opacity:0;transform:translateY(20px);transition:opacity .6s ease,transform .6s cubic-bezier(.22,.61,.36,1);transition-delay:var(--rd,0s)}
+        .js .reveal.is-visible{opacity:1;transform:translateY(0)}
 
         /* Scroll-driven story */
         .story{position:relative;background:linear-gradient(180deg,var(--color-background) 0%,color-mix(in srgb,var(--color-primary) 5%,var(--color-background)) 100%)}
-        .story-progress{position:absolute;top:0;left:0;right:0;height:3px;z-index:6}
-        .story-progress-bar{height:100%;background:var(--color-primary);transform:scaleX(0);transform-origin:left}
-        .story-stage{position:sticky;top:80px;height:calc(100vh - 80px);height:calc(100dvh - 80px);min-height:460px;overflow:hidden;--roadH:96px}
-        html.cookie-open .story-stage{height:calc(100vh - 80px - var(--bannerH,0px));height:calc(100dvh - 80px - var(--bannerH,0px));min-height:0}
-        .scene-sky{position:absolute;inset:0;background:radial-gradient(120% 90% at 72% 8%,color-mix(in srgb,var(--color-primary) 20%,transparent) 0%,transparent 55%),linear-gradient(180deg,color-mix(in srgb,var(--color-primary) 10%,transparent),transparent 60%)}
-        .scene-glow{position:absolute;top:-30%;right:6%;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--color-primary) 32%,transparent) 0%,transparent 70%);filter:blur(12px);animation:glowPulse 7s ease-in-out infinite alternate}
-        @keyframes glowPulse{from{opacity:.5;transform:scale(1)}to{opacity:.95;transform:scale(1.12)}}
-        .cloud{position:absolute;left:0;height:16px;width:72px;border-radius:999px;background:color-mix(in srgb,var(--color-on-surface) 20%,transparent);opacity:.45;filter:blur(2px);animation:cloudDrift 32s linear infinite}
-        .cloud::before{content:"";position:absolute;left:14px;top:-9px;width:26px;height:18px;border-radius:999px;background:inherit}
-        .cloud::after{content:"";position:absolute;right:12px;top:-6px;width:20px;height:14px;border-radius:999px;background:inherit}
-        .cloud.c1{top:12%;animation-duration:36s}
-        .cloud.c2{top:26%;scale:.8;animation-duration:46s;animation-delay:-14s}
-        .cloud.c3{top:6%;scale:.6;animation-duration:40s;animation-delay:-27s}
-        @keyframes cloudDrift{from{transform:translateX(-18vw)}to{transform:translateX(112vw)}}
-        .scene-skyline{position:absolute;left:0;right:0;bottom:var(--roadH);height:110px;overflow:hidden;color:var(--color-on-surface)}
-        .scene-skyline svg{width:200%;height:100%;display:block;animation:skylineSlide 46s linear infinite}
-        @keyframes skylineSlide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-        .scene-road{position:absolute;left:0;right:0;bottom:0;height:var(--roadH)}
-        .road-base{position:absolute;inset:0;background:linear-gradient(180deg,#4b5563 0%,#374151 10%,#1f2937 100%)}
-        .road-base::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:#6b7280}
-        .road-base::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 2px,transparent 2px 9px),repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 23px)}
-        .scene-roadside{position:absolute;left:0;right:0;bottom:calc(var(--roadH) - 4px);height:70px;overflow:hidden;color:var(--color-on-surface)}
-        .scene-roadside svg{width:200%;height:100%;display:block;animation:skylineSlide 16s linear infinite}
-        .puff{opacity:0;transform-box:fill-box;transform-origin:center;animation:puffRise 1.6s ease-out infinite}
-        .puff.p2{animation-delay:.5s}
-        .puff.p3{animation-delay:1s}
-        @keyframes puffRise{0%{opacity:.5;transform:translate(0,0) scale(.5)}100%{opacity:0;transform:translate(-18px,-24px) scale(1.8)}}
-        .lane-dashes{position:absolute;left:0;right:0;top:calc(var(--roadH)*.5);height:5px;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.55) 0 54px,transparent 54px 116px);animation:dashScroll .85s linear infinite}
-        .story-stage[data-state="solved"] .lane-dashes{animation-duration:.4s}
-        @keyframes dashScroll{to{background-position-x:-116px}}
+        .story-list{display:grid;gap:2.5rem}
+        @media(min-width:640px){.story-list{gap:3rem}}
+        .story-item h2{font-family:'Outfit','Satoshi','Plus Jakarta Sans',sans-serif;font-weight:800;font-size:1.3rem;line-height:1.3;color:var(--color-on-surface);margin-bottom:.55rem}
+        .story-item p{font-size:.92rem;line-height:1.65;color:var(--color-secondary);margin:0}
+        .story-item .step-chip{margin-bottom:.55rem}
+        
 
-        .vehicle-track{position:absolute;left:0;right:0;bottom:18px;z-index:3;display:flex;justify-content:center}
-        .story-truck{position:relative;width:clamp(240px,32vw,420px);transform:translateX(var(--truck-x,0px));will-change:transform;transition:filter .6s ease,opacity .6s ease}
-        .story-truck svg{width:100%;display:block;overflow:visible}
-        .story-stage[data-state="blind"] .story-truck{filter:grayscale(1);opacity:.5}
-        .truck-bob{animation:truckBob 1s ease-in-out infinite alternate}
-        .story-stage[data-state="calls"] .truck-bob{animation:truckShake .45s linear infinite}
-        @keyframes truckBob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
-        @keyframes truckShake{0%,100%{transform:translate(0,0) rotate(0)}25%{transform:translate(-1.5px,-2px) rotate(-.7deg)}75%{transform:translate(1.5px,1px) rotate(.6deg)}}
-        .wheel{animation:wheelSpin .8s linear infinite;transform-box:fill-box;transform-origin:center}
-        .story-stage[data-state="solved"] .wheel{animation-duration:.4s}
-        @keyframes wheelSpin{to{transform:rotate(360deg)}}
-        .truck-shadow{animation:shadowSquash 1s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
-        @keyframes shadowSquash{from{transform:scaleX(1);opacity:.16}to{transform:scaleX(.93);opacity:.11}}
-        .truck-glow{position:absolute;left:50%;bottom:4px;width:72%;height:28px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--color-primary) 55%,transparent),transparent);filter:blur(8px);opacity:0;transition:opacity .6s ease}
-        .story-stage[data-state="solved"] .truck-glow{opacity:.9}
-
-        .fx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s ease;z-index:4}
-        .story-stage[data-state="business"] .fx-business,
-        .story-stage[data-state="calls"] .fx-calls,
-        .story-stage[data-state="blind"] .fx-blind,
-        .story-stage[data-state="papers"] .fx-papers,
-        .story-stage[data-state="solved"] .fx-solved{opacity:1}
-
-        .fx-call{position:absolute;display:flex;align-items:center;gap:.55rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:.9rem;padding:.55rem .8rem;box-shadow:0 10px 28px rgba(2,20,15,.16);animation:callFloat 3.2s ease-in-out infinite;font-size:.72rem;font-weight:700;color:var(--color-on-surface)}
-        .fx-call svg{width:16px;height:16px;color:#dc2626;animation:ringWiggle .8s ease-in-out infinite;flex-shrink:0}
-        .call-badge{background:#dc2626;color:#fff;border-radius:999px;font-size:.62rem;padding:.1rem .45rem}
-        .fx-call.k1{top:15%;left:10%}
-        .fx-call.k2{top:24%;right:9%;animation-delay:-1.1s}
-        .fx-call.k3{top:47%;left:17%;animation-delay:-2.2s}
-        @keyframes callFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
-        @keyframes ringWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}65%{transform:rotate(12deg)}}
-
-        .fx-route{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);width:min(560px,86%)}
-        .ping{position:absolute;width:74px;height:74px;border:3px solid #ef4444;border-radius:50%;opacity:0;animation:pingOut 1.7s ease-out infinite}
-        .ping.p1{left:24%;bottom:190px}
-        .ping.p2{right:20%;bottom:250px;animation-delay:.85s}
-        @keyframes pingOut{0%{transform:scale(.25);opacity:.85}100%{transform:scale(1.5);opacity:0}}
-
-        .fx-shop{position:absolute;left:7%;bottom:168px;width:116px;height:102px;background:var(--color-surface-container-lowest);border:2px solid var(--color-border-subtle);border-radius:12px;box-shadow:0 14px 30px rgba(2,20,15,.16);overflow:hidden}
-        .fx-shop::before{content:"";display:block;height:26px;background:var(--color-primary);opacity:.9}
-        .fx-shop span{position:absolute;left:0;right:0;top:52%;text-align:center;font-size:.62rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--color-on-surface)}
-        .loadbox{position:absolute;width:32px;height:32px;border-radius:7px;background:#e8b06b;border:2px solid #c68a3f;box-shadow:inset 0 -7px 0 rgba(146,96,38,.35);opacity:0;animation:loadHop 3.6s ease-in-out infinite}
-        .loadbox.b1{left:15%;bottom:206px}
-        .loadbox.b2{left:18%;bottom:212px;animation-delay:1.2s}
-        .loadbox.b3{left:21%;bottom:218px;animation-delay:2.4s}
-        @keyframes loadHop{0%{opacity:0;transform:translate(0,0) rotate(0)}10%{opacity:1}42%{transform:translate(150px,-54px) rotate(-16deg)}58%{transform:translate(240px,10px) rotate(8deg)}70%{opacity:0;transform:translate(300px,26px) rotate(0)}100%{opacity:0}}
-        .fx-note{position:absolute;right:9%;top:18%;width:148px;height:176px;background:#fffbe8;border:1px solid #e7dfc2;border-left:5px solid #ef4444;border-radius:8px;box-shadow:0 14px 30px rgba(2,20,15,.16);padding:20px 14px;animation:noteWobble 4.5s ease-in-out infinite}
-        .fx-note i{display:block;height:7px;border-radius:4px;background:#d7cdb0;width:0;animation:writeLine 3.2s ease-in-out infinite}
-        .fx-note i:nth-child(1){--w:88%}
-        .fx-note i:nth-child(2){--w:70%;animation-delay:.55s}
-        .fx-note i:nth-child(3){--w:80%;background:#f3b9b9;animation-delay:1.1s}
-        .fx-note i:nth-child(4){--w:60%;animation-delay:1.65s}
-        .fx-note i:nth-child(5){--w:75%;animation-delay:2.2s}
-        @keyframes writeLine{0%{width:0}60%,100%{width:var(--w,85%)}}
-        @keyframes noteWobble{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
-        .cust-bubble{position:absolute;top:13%;right:8%;display:flex;align-items:center;gap:.6rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:1rem;border-bottom-right-radius:.25rem;padding:.6rem .9rem;box-shadow:0 12px 28px rgba(2,20,15,.16);font-size:.78rem;font-weight:700;color:var(--color-on-surface);animation:bubblePop 3.2s ease-in-out infinite}
-        .cust-bubble svg{width:30px;height:30px;flex-shrink:0}
-        @keyframes bubblePop{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-
-        .paper{position:absolute;width:76px;height:98px;border-radius:6px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.2);padding:12px 10px;animation:paperFloat 4.2s ease-in-out infinite}
-        .paper i{display:block;height:6px;border-radius:3px;background:#e2e8f0;margin-bottom:7px}
-        .paper i:nth-child(2){width:80%}
-        .paper i:nth-child(3){width:65%}
-        .paper i:nth-child(4){width:72%;background:#fecaca}
-        .paper.pa1{top:14%;left:14%;--rot:-10deg}
-        .paper.pa2{top:22%;right:13%;--rot:8deg;animation-delay:-.9s}
-        .paper.pa3{top:44%;left:24%;--rot:-6deg;animation-delay:-1.7s}
-        .paper.pa4{top:38%;right:23%;--rot:12deg;animation-delay:-2.5s}
-        .paper.pa5{top:58%;left:46%;--rot:-14deg;animation-delay:-3.3s}
-        @keyframes paperFloat{0%,100%{transform:translateY(0) rotate(var(--rot,0deg))}50%{transform:translateY(-16px) rotate(calc(var(--rot,0deg) + 7deg))}}
-
-        .coin,.drop{position:absolute;animation:fallAway 1.5s ease-in infinite}
-        .coin{width:24px;height:24px;border-radius:50%;background:#f59e0b;color:#451a03;font-size:.66rem;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -3px 0 rgba(69,26,3,.35)}
-        .drop{width:12px;height:17px;background:#334155;border-radius:50% 50% 50% 50%/62% 62% 38% 38%}
-        @keyframes fallAway{0%{transform:translateY(-10px);opacity:0}18%{opacity:1}100%{transform:translateY(200px);opacity:0}}
-        .lk1{top:34%;left:44%}
-        .lk2{top:29%;left:51%;animation-delay:.35s}
-        .lk3{top:36%;left:57%;animation-delay:.7s}
-        .lk4{top:32%;left:47%;animation-delay:1s}
-        .lk5{top:35%;left:53%;animation-delay:1.2s}
-        .loss-chip{position:absolute;top:52%;left:50%;transform:translateX(-50%);background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:999px;padding:.35rem .8rem;font-size:.72rem;font-weight:800;animation:lossPulse 2s ease-in-out infinite;white-space:nowrap}
-        @keyframes lossPulse{0%,100%{opacity:.75}50%{opacity:1}}
-
-        .zip{position:absolute;height:4px;border-radius:2px;background:var(--color-primary);opacity:0;animation:speedZip .8s linear infinite}
-        .zp1{width:34px;top:56%;left:26%}
-        .zp2{width:44px;top:62%;left:21%;animation-delay:.25s}
-        .zp3{width:28px;top:68%;left:28%;animation-delay:.5s}
-        @keyframes speedZip{0%{opacity:0;transform:translateX(0)}25%{opacity:.85}100%{opacity:0;transform:translateX(-46px)}}
-
-        .checkchip{position:absolute;width:38px;height:38px;border-radius:50%;background:var(--color-status-success,#047857);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(4,120,87,.4);transform:scale(0);transition:transform .5s cubic-bezier(.34,1.56,.64,1)}
-        .story-stage[data-state="solved"] .checkchip{transform:scale(1)}
-        .checkchip.ck1{top:38%;left:30%;transition-delay:.25s}
-        .checkchip.ck2{top:28%;right:29%;transition-delay:.5s}
-        .fx-dash{position:absolute;right:5%;bottom:118px;width:min(330px,84vw);background:color-mix(in srgb,var(--color-surface-container-lowest) 94%,transparent);backdrop-filter:blur(10px);border:1px solid var(--color-border-subtle);border-radius:1rem;box-shadow:0 26px 60px rgba(2,20,15,.28);overflow:hidden;transform:translateY(36px);transition:transform .65s cubic-bezier(.22,.61,.36,1) .15s}
-        .story-stage[data-state="solved"] .fx-dash{transform:translateY(0)}
-        .dash-head{display:flex;align-items:center;gap:.45rem;padding:.6rem .9rem;border-bottom:1px solid var(--color-border-subtle)}
-        .dash-dot{width:9px;height:9px;border-radius:50%}
-        .dash-title{font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--color-secondary)}
-        .dash-live{margin-left:auto;display:inline-flex;align-items:center;gap:.3rem;font-size:.6rem;font-weight:800;color:var(--color-status-success,#059669)}
-        .dash-live::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulseDot 1.4s ease-in-out infinite}
-        @keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.35}}
-        .dash-row{display:flex;align-items:center;gap:.55rem;padding:.55rem .9rem;font-size:.74rem;font-weight:600;color:var(--color-on-surface);border-top:1px solid color-mix(in srgb,var(--color-border-subtle) 60%,transparent)}
-        .dash-row svg{width:14px;height:14px;color:var(--color-primary);flex-shrink:0}
-        .dash-pill{margin-left:auto;font-size:.6rem;font-weight:800;border-radius:999px;padding:.12rem .5rem;background:color-mix(in srgb,var(--color-status-success,#059669) 14%,transparent);color:var(--color-status-success,#059669);white-space:nowrap}
-        .dash-bars{display:flex;align-items:flex-end;gap:6px;height:54px;padding:.7rem .9rem .9rem}
-        .dash-bars b{flex:1;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--color-primary) 65%,transparent);transform:scaleY(.08);transform-origin:bottom;transition:transform .7s cubic-bezier(.22,.61,.36,1)}
-        .dash-bars b:nth-child(1){--h:.45;transition-delay:.1s}
-        .dash-bars b:nth-child(2){--h:.7;transition-delay:.2s}
-        .dash-bars b:nth-child(3){--h:.55;transition-delay:.3s}
-        .dash-bars b:nth-child(4){--h:.9;transition-delay:.4s}
-        .dash-bars b:nth-child(5){--h:.65;transition-delay:.5s}
-        .dash-bars b:nth-child(6){--h:1;transition-delay:.6s}
-        .story-stage[data-state="solved"] .dash-bars b{transform:scaleY(var(--h,.6))}
-
-        .story-chapter{position:relative;z-index:2;min-height:104vh;display:flex;align-items:center;padding:0 7vw}
-        .story-chapter.align-right{justify-content:flex-end}
-        .story-card{max-width:26rem;background:color-mix(in srgb,var(--color-surface-container-lowest) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--color-border-subtle);border-radius:1.25rem;padding:1.9rem;box-shadow:0 26px 70px rgba(2,20,15,.22)}
         .step-chip{display:inline-flex;align-items:center;gap:.55rem;font-size:.68rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--color-primary);margin-bottom:.9rem}
-        .step-chip b{width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--color-primary) 12%,transparent);display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
-        .story-card h2{font-family:'Outfit','Satoshi','Plus Jakarta Sans',sans-serif;font-weight:800;font-size:1.45rem;line-height:1.25;color:var(--color-on-surface);margin-bottom:.7rem}
-        .story-card p{font-size:.92rem;line-height:1.6;color:var(--color-secondary);margin:0}
-        .pain-tags{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1.1rem}
-        .pain-tags span{font-size:.68rem;font-weight:700;color:var(--color-secondary);border:1px solid var(--color-border-subtle);border-radius:999px;padding:.25rem .65rem;background:color-mix(in srgb,var(--color-surface-container-lowest) 70%,transparent)}
-        .chapter-solved .story-card{border-color:color-mix(in srgb,var(--color-primary) 50%,transparent);box-shadow:0 30px 80px color-mix(in srgb,var(--color-primary) 22%,transparent)}
+        .step-chip b{width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--color-primary) 12%,transparent);color:var(--color-primary-hover);display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
+        .pain-tags{display:block;margin-top:.9rem;font-size:.76rem;line-height:1.7;color:var(--color-secondary)}
+        .pain-tags span{font-size:inherit;font-weight:500;color:inherit;border:0;border-radius:0;padding:0;background:none}
+        .pain-tags span+span::before{content:" · ";color:var(--color-text-muted)}
         .solved-points{list-style:none;margin:1.1rem 0 0;padding:0;display:grid;gap:.5rem}
         .solved-points li{display:flex;gap:.55rem;align-items:flex-start;font-size:.85rem;color:var(--color-on-surface);font-weight:600}
         .solved-points li::before{content:"✓";flex-shrink:0;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--color-primary) 14%,transparent);color:var(--color-primary);font-size:.72rem;font-weight:900;display:inline-flex;align-items:center;justify-content:center;margin-top:.1rem}
         .cta-row{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:1.4rem}
-        .story-continue{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:.4rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:999px;padding:.42rem .85rem;font-size:.7rem;font-weight:800;color:var(--color-secondary);box-shadow:0 8px 24px rgba(2,20,15,.18);text-decoration:none;animation:hintBounce 1.6s ease-in-out infinite;transition:opacity .35s,transform .35s}
-        .story-continue svg{width:14px;height:14px;flex-shrink:0}
-        @keyframes hintBounce{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(4px)}}
-        .story-continue.is-hidden{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(-8px)}
-        .chapter-continue{display:flex;align-items:center;justify-content:center;gap:.4rem;margin-top:1rem;font-size:.72rem;font-weight:700;color:var(--color-secondary);opacity:.9}
-        .chapter-continue svg{width:14px;height:14px}
-
-        @media (max-width:640px){
-            .story-stage{--roadH:72px}
-            .scene-skyline{height:54px}
-            .story-truck{width:clamp(170px,56vw,230px)}
-            .vehicle-track{bottom:12px}
-            .story-chapter{align-items:flex-end;padding-bottom:12vh;min-height:100vh}
-            .story-card{padding:1.3rem;border-radius:1rem}
-            .story-card h2{font-size:1.2rem}
-            .pain-tags span{font-size:.66rem}
-            .ping.p2,.paper.pa5,.loadbox.b3{display:none}
-            .cust-bubble{right:4%;font-size:.7rem;padding:.5rem .7rem}
-            .cust-bubble svg{width:24px;height:24px}
-            .fx-call{font-size:.64rem;padding:.45rem .6rem;gap:.4rem}
-            .fx-note{right:5%;top:13%;width:116px;height:140px;padding:14px 11px}
-            .book-card{top:9%;left:4%;width:min(270px,86vw);padding:.75rem .85rem}
-            .bk-row{font-size:.66rem;padding:.22rem 0}
-            .driver-card{top:11%}
-            .avatar{width:32px;height:32px;font-size:.7rem}
-            .map-panel{top:8%;right:4%;width:min(300px,88vw)}
-            .eta-chip{font-size:.6rem;padding:.26rem .6rem}
-            .stamp{top:18%;font-size:1.05rem;padding:.4rem .85rem;border-width:3px}
-            .pod-card{left:4%;top:auto;bottom:118px;width:min(210px,74vw);padding:.7rem}
-            .invoice-card{top:8%;right:4%;width:min(250px,84vw)}
-            .inv-total{font-size:1rem;padding:.6rem .75rem}
-            .exp-chips{bottom:110px;width:94vw}
-            .exp-chip{font-size:.62rem;padding:.28rem .6rem}
-            .loss-chip{top:44%;font-size:.66rem;white-space:normal;text-align:center;width:max-content;max-width:80vw}
-            .toast{top:27%;white-space:normal;text-align:center;max-width:88vw}
-            .fx-dash{left:50%;right:auto;transform:translate(-50%,36px);bottom:96px;width:min(320px,92vw)}
-            .story-stage[data-state="solved"] .fx-dash{transform:translate(-50%,0)}
-            .dash-row{font-size:.68rem;padding:.45rem .75rem}
-            .zip.zp2{display:none}
-            .story-continue{top:10px;font-size:.64rem;padding:.35rem .7rem}
-        }
-
         @media (max-height:600px){
-            .story-stage{min-height:0;--roadH:52px}            .scene-skyline,.scene-glow,.cloud,.scene-roadside{display:none}
-            .story-truck{width:clamp(150px,36vh,220px)}
-            .vehicle-track{bottom:8px}
-            .story-chapter{min-height:102vh;align-items:flex-end;padding-bottom:9vh}
-            .story-card{padding:1rem 1.15rem;box-shadow:0 14px 40px rgba(2,20,15,.2)}
-            .story-card h2{font-size:1.05rem;margin-bottom:.45rem}
-            .story-card p{font-size:.82rem;line-height:1.45}
             .step-chip{margin-bottom:.55rem}
             .cta-row{margin-top:.9rem;gap:.55rem}
             .solved-points li{font-size:.78rem}
-            .fx-call,.ping{display:none}
         }
 
         @media (prefers-reduced-motion:reduce){
             .hero-enter{opacity:1;animation:none}
-            .pill-float{animation:none}
-            .reveal{opacity:1;transform:none;transition:none}
-            .story-stage *,.story-stage *::before,.story-stage *::after{animation:none!important;transition:none!important}
-            .story-progress-bar{display:none}
-            .story-continue{animation:none!important}
+            .js .reveal{opacity:1;transform:none;transition:none}
         }
 
+        /* ── Modern landing polish ─────────────────────────────────────── */
+        #main :focus-visible{outline:2px solid var(--color-primary);outline-offset:3px;border-radius:.5rem}
+
+        /* Anchor jumps land below the sticky public header. */
+        html{scroll-padding-top:5.5rem}
+        #main section[id]{scroll-margin-top:5.5rem}
+        ::selection{background:color-mix(in srgb,var(--color-primary) 24%,transparent);color:var(--color-on-surface)}
+
+        /* Gradient washes instead of flat bands. */
+        #benefits{background:linear-gradient(180deg,var(--color-background) 0%,var(--color-surface-container-low) 55%,var(--color-background) 100%)}
+        #calculator{background:radial-gradient(120% 80% at 80% 0%,color-mix(in srgb,var(--color-primary) 8%,transparent) 0%,transparent 55%),var(--color-surface-container-low)}
+        #faq{background:linear-gradient(180deg,var(--color-surface-container-lowest),var(--color-surface-container-low))}
+
+        /* Typography rhythm. */
+        #main h2{letter-spacing:-.02em;text-wrap:balance}
+        #main p{text-wrap:pretty}
+
+        /* Benefit / persona cards. */
+        .feat-groups{gap:1rem}
+        .feat-group{background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:1rem;padding:1.25rem 1.25rem 1.35rem;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+        .feat-group:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--color-primary) 35%,var(--color-border-subtle));box-shadow:0 14px 32px -18px color-mix(in srgb,var(--color-primary) 35%,transparent)}
+        .feat-group .fg-icon{width:2.4rem;height:2.4rem;border-radius:.7rem;background:color-mix(in srgb,var(--color-primary) 10%,transparent);color:var(--color-primary)}
+
+        /* FAQ as cards. */
+        .faq{display:grid;gap:.6rem;border-top:0}
+        .faq-item{border:1px solid var(--color-border-subtle);border-radius:.9rem;padding:0 1.1rem;background:var(--color-surface-container-lowest);transition:border-color .15s ease,box-shadow .15s ease}
+        .faq-item:hover{border-color:color-mix(in srgb,var(--color-primary) 30%,var(--color-border-subtle))}
+        .faq-item summary{padding:1rem 0}
+        .faq-item p{padding:0 0 1.05rem}
+
+        /* Comparison table. */
+        #comparison table th{padding:.9rem 1rem}
+        #comparison table td{padding:.85rem 1rem}
+
+        /* Testimonial cards. */
+        #stories figure{height:100%;border:1px solid var(--color-border-subtle);border-radius:1.1rem;padding:1.4rem;background:var(--color-surface-container-lowest);transition:transform .18s ease,box-shadow .18s ease}
+        #stories figure:hover{transform:translateY(-2px);box-shadow:0 18px 40px -24px color-mix(in srgb,var(--color-on-surface) 40%,transparent)}
+        #stories blockquote{font-size:1.05rem;line-height:1.45}
+
+        /* Hero chips + CTA depth. */
+        .hero-premium a[href="/register"]{box-shadow:0 14px 30px -14px color-mix(in srgb,var(--color-primary) 70%,transparent)}
+
+        /* Gradient section separators instead of hard rules. */
+        #main > section{border-top-color:transparent;position:relative}
+        #main > section::before{content:"";position:absolute;top:0;left:8%;right:8%;height:1px;background:linear-gradient(90deg,transparent,var(--color-border-subtle) 20%,var(--color-border-subtle) 80%,transparent);pointer-events:none}
+        #main > section.hero-premium::before,#main > section.story::before{display:none}
+
+        /* Hero product window: gradient hairline + gentle 3D on wide screens. */
+        .hero-window{position:relative}
+        .hero-window::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(140deg,color-mix(in srgb,var(--color-primary) 45%,transparent),transparent 42%,color-mix(in srgb,var(--color-primary) 18%,transparent));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+        @media(min-width:1280px){.hero-window{transform:perspective(1400px) rotateY(-3deg) rotateX(1.2deg);transition:transform .4s ease}.hero-window:hover{transform:none}}
+
+        .hero-premium [style*="heroFloat"],.hero-premium [style*="heroTruck"]{animation:none!important}
+
+        /* No decorative motion on the landing page: everything below is
+           static or an instant state change. Only native control behavior
+           remains animated. */
+        .hero-enter{opacity:1!important;animation:none!important}
+        .hero-premium [style*="heroPing"],.hero-premium [style*="heroBar"],
+        [class*="animate-"]{animation:none!important}
+        .js .reveal{opacity:1!important;transform:none!important;transition:none!important}
+        .hero-window{transition:none!important}
+        html{scroll-behavior:auto!important}
+
+        /* Slider value pills keep "6,500 km" on one line on narrow screens. */
+        #calc-trucks-display,#calc-km-display,#calc-monthly-total{white-space:nowrap}
+
+        /* AA contrast for primary text on primary-tinted surfaces. */
+        #comparison .text-primary{color:var(--color-primary-hover)}
+        #calc-trucks-display,#calc-km-display{color:var(--color-primary-hover)}
+
+        /* Range sliders: keep the 8px track but give the control a 44px touch target. */
+        #calculator input[type="range"]{height:2.75rem;padding:1.125rem 0;background-clip:content-box}
+
+        /* Closing conversion band. */
+        .closing-band{padding:clamp(2.5rem, 5vw, 3.5rem) clamp(1.5rem, 4vw, 3rem);background:linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 10%, transparent), var(--color-surface-container-lowest) 55%, var(--color-surface-container-lowest))}
+        .closing-band-row{display:flex;flex-direction:column;gap:2rem}
+        @media (min-width:1024px){.closing-band-row{flex-direction:row;align-items:center;justify-content:space-between}}
+
+        /* Mobile conversion dock. */
+        #mobile-sticky-dock{backdrop-filter:blur(14px) saturate(1.2)}
+
+        @media(prefers-reduced-motion:reduce){.hero-premium *{animation:none!important;transition:none!important}}
+        @keyframes heroShine{0%{transform:translateX(-120%)}100%{transform:translateX(220%)}}
+        @keyframes heroPing{75%,100%{transform:scale(1.9);opacity:0}}
+        @keyframes heroTruck{0%{offset-distance:0%}100%{offset-distance:100%}}
+        @keyframes heroBar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
     </style>
     <script>
-        document.documentElement.style.opacity = "1";
-        document.addEventListener("DOMContentLoaded", function() {
-            document.documentElement.style.opacity = "1";
-        });
+        document.documentElement.classList.add("js");
     </script>
 </head>
 <body class="bg-background text-on-surface font-sans antialiased overflow-x-hidden has-public-nav">
@@ -430,15 +256,6 @@
     <main id="main">
 
     <!-- Premium Hero — rebuilt for clarity, depth and product truth -->
-    <style>
-      @media(prefers-reduced-motion:reduce){.hero-premium *{animation:none!important;transition:none!important}}
-      @keyframes heroShine{0%{transform:translateX(-120%)}100%{transform:translateX(220%)}}
-      @keyframes heroFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-      @keyframes heroFloat2{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(0.6deg)}}
-      @keyframes heroPing{75%,100%{transform:scale(1.9);opacity:0}}
-      @keyframes heroTruck{0%{offset-distance:0%}100%{offset-distance:100%}}
-      @keyframes heroBar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-    </style>
     <section class="hero-premium relative overflow-hidden">
       <!-- Background: mesh + grid + glow -->
       <div class="pointer-events-none absolute inset-0 -z-10">
@@ -461,12 +278,12 @@
                   <span class="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-30" style="animation:heroPing 1.8s cubic-bezier(0,0,0.2,1) infinite"></span>
                   <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
                 </span>
-                <span class="text-[11px] sm:text-[11px] font-extrabold tracking-widest text-primary uppercase whitespace-nowrap">{{t "home.badge"}}</span>
+                <span class="text-[11px] sm:text-[11px] font-extrabold tracking-widest text-primary uppercase whitespace-nowrap" style="color:var(--color-primary-hover)">{{t "home.badge"}}</span>
               </div>
 
               <h1 class="hero-enter d2 font-display text-display font-[800] tracking-[-0.035em] text-on-surface text-balance">
                 {{t "home.h1a"}}<br/>
-                <span class="bg-gradient-to-br from-primary via-primary to-primary bg-clip-text text-transparent" style="filter: saturate(1.1)">{{t "home.h1b"}}</span><br/>
+                <span class="bg-clip-text text-transparent" style="background-image: linear-gradient(115deg, var(--color-primary) 10%, color-mix(in srgb, var(--color-primary) 55%, #0e7490) 100%); filter: saturate(1.1)">{{t "home.h1b"}}</span><br/>
                 {{t "home.h1c"}}
               </h1>
 
@@ -476,28 +293,28 @@
               </p>
 
               <div class="hero-enter d4 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
-                <a href="/register" class="group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full bg-primary px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-primary shadow-[0_10px_24px_-12px_var(--color-primary),0_4px_12px_-6px_rgba(0,0,0,0.08)] transition hover:bg-primary/90 hover:shadow-[0_16px_32px_-14px_var(--color-primary)] hover:-translate-y-px active:translate-y-0 whitespace-nowrap">
+                <a href="/register" class="group relative inline-flex shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full bg-primary px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-primary shadow-[0_10px_24px_-12px_var(--color-primary),0_4px_12px_-6px_rgba(0,0,0,0.08)] transition hover:bg-primary/90 hover:shadow-[0_16px_32px_-14px_var(--color-primary)] hover:-translate-y-px active:translate-y-0 whitespace-nowrap">
                   <span class="absolute inset-0 -translate-x-[120%] bg-gradient-to-r from-transparent via-white/20 to-transparent group-hover:animate-[heroShine_1.1s_ease]" style="animation: none"></span>
                   <span class="relative">{{t "home.cta_start"}}</span>
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="relative w-4 h-4 transition-transform group-hover:translate-x-[3px]"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                 </a>
-                <a href="#story" class="inline-flex items-center justify-center gap-2 rounded-full border border-border-subtle bg-surface-container-lowest px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-surface hover:bg-surface-container-low hover:border-border-subtle transition whitespace-nowrap">
+                <a href="#story" class="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-border-subtle bg-surface-container-lowest px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-surface hover:bg-surface-container-low hover:border-border-subtle transition whitespace-nowrap">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 text-primary"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
                   {{t "home.cta_demo"}}
                 </a>
-                <span class="hidden sm:inline-flex text-[11px] font-medium text-text-muted whitespace-nowrap">{{t "home.nocard"}}</span>
+                <span class="hidden xl:inline-flex text-[11px] font-medium text-text-muted whitespace-nowrap">{{t "home.nocard"}}</span>
               </div>
 
               <div class="hero-enter d4 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-2 pt-1">
-                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-mid font-bold">✓</span> {{t "home.f_hw"}}</span>
-                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-mid font-bold">✓</span> {{t "home.f_lang"}}</span>
-                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-mid font-bold">✓</span> {{t "home.f_gst"}}</span>
+                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-strong font-semibold">✓</span> {{t "home.f_hw"}}</span>
+                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-strong font-semibold">✓</span> {{t "home.f_lang"}}</span>
+                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-strong font-semibold">✓</span> {{t "home.f_gst"}}</span>
               </div>
 
               <div class="hero-enter d4 flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-1">
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-emerald-soft text-emerald-mid shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/><circle cx="12" cy="9" r="2.2"/></svg></span>{{t "home.chip_gps"}}</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-emerald-soft text-emerald-strong shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/><circle cx="12" cy="9" r="2.2"/></svg></span>{{t "home.chip_gps"}}</span>
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>{{t "home.chip_gst"}}</span>
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-amber-soft text-amber-mid shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>{{t "home.chip_kharcha"}}</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-amber-soft text-amber-strong shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>{{t "home.chip_kharcha"}}</span>
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3.2"/></svg></span>{{t "home.chip_cust"}}</span>
               </div>
             </div>
@@ -508,7 +325,7 @@
               <div class="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-primary/18 via-primary/7 to-transparent blur-3xl"></div>
               <div class="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2 h-[420px] w-[420px] rounded-full bg-primary/8 blur-[60px]"></div>
 
-              <div class="relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]">
+              <div class="hero-window relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]" role="img" lang="en" aria-label="{{t "home.hero_mockup"}}">
                 <!-- window chrome -->
                 <div class="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-container-low/70 backdrop-blur px-4 py-3">
                   <div class="flex items-center gap-2">
@@ -533,7 +350,7 @@
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <div class="rounded-xl border border-border-subtle bg-surface-container-lowest p-2.5 shadow-sm">
                       <div class="text-[11px] font-bold tracking-widest text-text-muted uppercase">Trips today</div>
-                      <div class="mt-1 flex items-baseline gap-1"><span class="text-[18px] font-extrabold leading-none text-on-surface">128</span><span class="text-[11px] font-bold text-emerald-mid">↗12%</span></div>
+                      <div class="mt-1 flex items-baseline gap-1"><span class="text-[18px] font-extrabold leading-none text-on-surface">128</span><span class="text-[11px] font-bold text-emerald-strong">↗12%</span></div>
                       <div class="mt-2 flex gap-px h-6 items-end">
                         <span class="flex-1 rounded-sm bg-primary/20" style="height:38%; animation: heroBar .6s ease .1s both; transform-origin: bottom"></span>
                         <span class="flex-1 rounded-sm bg-primary/30" style="height:62%; animation: heroBar .6s ease .18s both; transform-origin: bottom"></span>
@@ -546,12 +363,12 @@
                       <div class="text-[11px] font-bold tracking-widest text-text-muted uppercase">On road</div>
                       <div class="mt-1 text-[18px] font-extrabold leading-none text-on-surface">42<span class="text-[11px] font-bold text-text-muted">/45</span></div>
                       <div class="mt-2 h-1.5 rounded-full bg-border-subtle overflow-hidden"><span class="block h-full rounded-full bg-emerald-500" style="width:93%"></span></div>
-                      <div class="mt-1 text-[11px] font-semibold text-emerald-mid">93% active</div>
+                      <div class="mt-1 text-[11px] font-semibold text-emerald-strong">93% active</div>
                     </div>
                     <div class="rounded-xl border border-border-subtle bg-surface-container-lowest p-2.5 shadow-sm">
-                      <div class="text-[11px] font-bold tracking-widest text-amber-mid uppercase">Pending</div>
+                      <div class="text-[11px] font-bold tracking-widest text-amber-strong uppercase">Pending</div>
                       <div class="mt-1 text-[18px] font-extrabold leading-none text-on-surface">₹2.4L</div>
-                      <div class="mt-1 text-[11px] font-semibold text-amber-mid">• 11 invoices</div>
+                      <div class="mt-1 text-[11px] font-semibold text-amber-strong">• 11 invoices</div>
                       <div class="mt-2 h-1.5 rounded-full bg-border-subtle overflow-hidden"><span class="block h-full rounded-full bg-amber-500" style="width:62%"></span></div>
                     </div>
                     <div class="rounded-xl border border-emerald-line bg-emerald-500/[0.06] p-2.5 shadow-sm">
@@ -577,24 +394,24 @@
                           </defs>
                           <rect width="420" height="132" fill="url(#heroGrid)"/>
                           <!-- roads -->
-                          <path d="M22 92 C 88 18, 168 118, 228 42 C 286 18, 360 86, 398 54" stroke="var(--color-border-subtle)" stroke-width="14" fill="none" stroke-linecap="round" opacity="0.55"/>
-                          <path d="M22 92 C 88 18, 168 118, 228 42 C 286 18, 360 86, 398 54" stroke="var(--color-primary)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-dasharray="9 9" opacity="0.9"/>
+                          <path d="M70 92 C 118 18, 178 118, 228 42 C 276 18, 330 86, 350 54" stroke="var(--color-border-subtle)" stroke-width="14" fill="none" stroke-linecap="round" opacity="0.55"/>
+                          <path d="M70 92 C 118 18, 178 118, 228 42 C 276 18, 330 86, 350 54" stroke="var(--color-primary)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-dasharray="9 9" opacity="0.9"/>
                           <!-- pins -->
                           <g>
-                            <circle cx="22" cy="92" r="8" fill="var(--color-surface-container-lowest)" stroke="var(--color-primary)" stroke-width="1.7"/>
-                            <circle cx="22" cy="92" r="2.8" fill="var(--color-primary)"/>
-                            <text x="22" y="114" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-secondary)">MUM</text>
+                            <circle cx="70" cy="92" r="8" fill="var(--color-surface-container-lowest)" stroke="var(--color-primary)" stroke-width="1.7"/>
+                            <circle cx="70" cy="92" r="2.8" fill="var(--color-primary)"/>
+                            <text x="70" y="114" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-secondary)">MUM</text>
                           </g>
                           <g>
                             <circle cx="228" cy="42" r="7" fill="var(--color-primary)"/><circle cx="228" cy="42" r="2.6" fill="white"/>
                             <text x="228" y="28" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-primary)">PUNE</text>
                           </g>
                           <g>
-                            <circle cx="398" cy="54" r="7" fill="var(--color-on-surface)"/><circle cx="398" cy="54" r="2.6" fill="white"/>
-                            <text x="398" y="72" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-on-surface)">NAG</text>
+                            <circle cx="350" cy="54" r="7" fill="var(--color-on-surface)"/><circle cx="350" cy="54" r="2.6" fill="white"/>
+                            <text x="350" y="72" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-on-surface)">NAG</text>
                           </g>
                           <!-- moving truck: offset-path -->
-                          <g style="offset-path: path('M22 92 C 88 18, 168 118, 228 42 C 286 18, 360 86, 398 54'); animation: heroTruck 4.2s linear infinite">
+                          <g style="offset-path: path('M70 92 C 118 18, 178 118, 228 42 C 276 18, 330 86, 350 54'); animation: heroTruck 4.2s linear infinite">
                             <g transform="translate(-12,-10)">
                               <rect x="0" y="0" width="24" height="14" rx="3" fill="var(--color-primary)" stroke="white" stroke-width="1.2"/>
                               <circle cx="6" cy="14" r="2.3" fill="var(--color-on-surface)"/><circle cx="18" cy="14" r="2.3" fill="var(--color-on-surface)"/>
@@ -603,7 +420,7 @@
                           </g>
                         </svg>
                         <span class="absolute left-3 bottom-3 rounded-full bg-surface-container-lowest/95 backdrop-blur px-2.5 py-1 text-[11px] font-bold text-secondary shadow ring-1 ring-border-subtle">TRP-1042 • 148 km • ETA 14:32</span>
-                        <span class="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-emerald-500 text-white px-2.5 py-1 text-[11px] font-extrabold shadow">
+                        <span class="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-extrabold shadow">
                           <span class="h-1.5 w-1.5 rounded-full bg-white animate-pulse"></span> LIVE
                         </span>
                       </div>
@@ -621,7 +438,7 @@
                       </div>
                       <div class="rounded-xl border border-border-subtle bg-surface-container-lowest p-3">
                         <div class="flex items-center gap-2">
-                          <span class="h-7 w-7 rounded-full bg-emerald-soft text-emerald-mid flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>
+                          <span class="h-7 w-7 rounded-full bg-emerald-soft text-emerald-strong flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>
                           <div>
                             <div class="text-xs font-bold text-on-surface">₹42,800 collected</div>
                             <div class="text-[11px] text-secondary">INV-221 • Shree Traders • now</div>
@@ -637,7 +454,7 @@
                     <div class="flex items-center gap-3 rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2.5">
                       <span class="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[11px] font-extrabold">RS</span>
                       <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5"><span class="text-xs font-extrabold text-on-surface">TRP-1042</span><span class="h-1 w-1 rounded-full bg-border-subtle"></span><span class="text-[11px] text-secondary">Ramesh • MH12</span></div>
+                        <div class="flex items-center gap-1.5 min-w-0"><span class="text-xs font-extrabold text-on-surface whitespace-nowrap">TRP-1042</span><span class="h-1 w-1 rounded-full bg-border-subtle shrink-0"></span><span class="text-[11px] text-secondary truncate">Ramesh • MH12</span></div>
                         <div class="text-[11px] text-secondary">Mumbai → Pune • In transit • POD pending</div>
                       </div>
                       <span class="rounded-full bg-emerald-soft px-2.5 py-1 text-[11px] font-extrabold text-emerald-strong flex items-center gap-1"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Live</span>
@@ -662,33 +479,18 @@
               </div>
 
               <!-- floating glass metrics -->
-              <div class="hidden xl:flex absolute -left-4 top-[22%] items-center gap-2 rounded-2xl border border-border-subtle bg-surface-container-lowest/90 backdrop-blur-xl px-3.5 py-2.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.18)]" style="animation: heroFloat 4.2s ease-in-out infinite">
-                <span class="h-8 w-8 rounded-xl bg-emerald-soft text-emerald-mid flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/></svg></span>
-                <div>
-                  <div class="text-[11px] font-extrabold tracking-wide text-on-surface">On-time</div>
-                  <div class="text-[11px] font-bold text-emerald-mid">98.2% • +1.4%</div>
-                </div>
-              </div>
-              <div class="hidden xl:flex absolute -right-3 bottom-[18%] items-center gap-2 rounded-2xl border border-border-subtle bg-surface-container-lowest/90 backdrop-blur-xl px-3.5 py-2.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.18)]" style="animation: heroFloat2 4.8s ease-in-out infinite">
-                <span class="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
-                <div>
-                  <div class="text-[11px] font-extrabold tracking-wide text-on-surface">INV-221 paid</div>
-                  <div class="text-[11px] text-secondary">₹18,500 • UPI</div>
-                </div>
-              </div>
             </div>
           </div>
 
           <!-- logo / proof strip -->
           <div class="hero-enter d5 mt-10 sm:mt-14 border-t border-border-subtle/60 pt-6 sm:pt-8">
             <div class="flex flex-col xl:flex-row items-center justify-between gap-5 text-center xl:text-left">
-              <span class="text-[11px] font-bold tracking-widest text-text-muted uppercase whitespace-nowrap">Powering dispatches for Indian fleets</span>
-              <div class="flex flex-wrap items-center justify-center gap-5 sm:gap-6 xl:gap-8 text-[12px] font-extrabold tracking-wide text-secondary/80">
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> Shree Roadlines</span>
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Patel Logistics</span>
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> VRL Fleet</span>
-                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> Raj Transports</span>
-                <span class="hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-text-muted"></span> +496 more</span>
+              <span class="text-[11px] font-bold tracking-widest text-text-muted uppercase whitespace-nowrap">{{t "home.proof_strip"}}</span>
+              <div class="flex flex-wrap items-center justify-center gap-5 sm:gap-6 xl:gap-8 text-[12px] font-extrabold tracking-wide text-secondary">
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> {{t "home.pov_owner"}}</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> {{t "home.pov_ops"}}</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> {{t "home.pov_driv"}}</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> {{t "home.pov_cust"}}</span>
               </div>
               <span class="inline-flex items-center gap-2 text-[11px] font-semibold text-text-muted whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> GST • DPDPA • AES-256</span>
             </div>
@@ -697,323 +499,55 @@
       </div>
     </section>
 
-    <!-- Scroll Story: fleet pains to Avandab relief -->
-    <section class="story" id="story">
-        <div class="story-stage" id="story-stage" data-state="business" aria-hidden="true">
-            <div class="story-progress"><div class="story-progress-bar"></div></div>
-            <div class="scene-sky"></div>
-            <div class="scene-glow"></div>
-            <div class="cloud c1"></div>
-            <div class="cloud c2"></div>
-            <div class="cloud c3"></div>
-            <div class="scene-skyline">
-                <svg aria-hidden="true" viewBox="0 0 1200 90" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-                    <defs>
-                        <g id="skyline-set" fill="currentColor" fill-opacity="0.08">
-                            <rect x="0" y="32" width="34" height="58"/>
-                            <rect x="40" y="8" width="42" height="82"/>
-                            <rect x="88" y="44" width="30" height="46"/>
-                            <rect x="124" y="20" width="38" height="70"/>
-                            <rect x="168" y="50" width="28" height="40"/>
-                            <rect x="202" y="2" width="40" height="88"/>
-                            <rect x="248" y="36" width="34" height="54"/>
-                            <rect x="288" y="16" width="36" height="74"/>
-                            <rect x="330" y="46" width="30" height="44"/>
-                            <rect x="366" y="28" width="40" height="62"/>
-                            <rect x="412" y="6" width="34" height="84"/>
-                            <rect x="452" y="40" width="30" height="50"/>
-                            <rect x="488" y="22" width="38" height="68"/>
-                            <rect x="532" y="34" width="30" height="56"/>
-                            <rect x="568" y="14" width="32" height="76"/>
-                        </g>
-                    </defs>
-                <use href="#skyline-set" x="0"/>
-                <use href="#skyline-set" x="600"/>
-            </svg>
-            </div>
-            <div class="scene-roadside">
-                <svg aria-hidden="true" viewBox="0 0 600 70" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-                    <defs>
-                        <g id="rs-set" fill="currentColor" fill-opacity=".12">
-                            <rect x="36" y="34" width="7" height="30"/>
-                            <circle cx="39.5" cy="24" r="16"/>
-                            <path d="M150 64h26l-4-14h-18Z"/>
-                            <rect x="158" y="58" width="10" height="6"/>
-                            <rect x="268" y="6" width="5" height="58"/>
-                            <rect x="252" y="0" width="44" height="20" rx="3"/>
-                            <circle cx="392" cy="52" r="12"/>
-                            <circle cx="404" cy="56" r="9"/>
-                            <rect x="500" y="10" width="5" height="54"/>
-                            <rect x="486" y="4" width="40" height="17" rx="3"/>
-                        </g>
-                    </defs>
-                    <use href="#rs-set" x="0"/>
-                    <use href="#rs-set" x="600"/>
-                </svg>
-            </div>
-
-            <div class="fx fx-business">
-                <div class="fx-shop"><span>Shree Traders</span></div>
-                <span class="loadbox b1"></span>
-                <span class="loadbox b2"></span>
-                <span class="loadbox b3"></span>
-            </div>
-
-            <div class="fx fx-calls">
-                <div class="fx-call k1">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                    <span>“Truck chahiye kal subah”</span><span class="call-badge">×4</span>
-                </div>
-                <div class="fx-call k2">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                    <span>Driver calling</span><span class="call-badge">×7</span>
-                </div>
-                <div class="fx-note"><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
-
-            <div class="fx fx-blind">
-                <div class="cust-bubble">
-                    <svg aria-hidden="true" viewBox="0 0 40 40"><circle cx="20" cy="14" r="8" fill="var(--color-primary)" opacity=".85"/><path d="M6 36c2-8 8-12 14-12s12 4 14 12" fill="var(--color-primary)" opacity=".85"/></svg>
-                    <span>“Where is my load?”</span>
-                </div>
-                <svg aria-hidden="true" class="fx-route" viewBox="0 0 480 170" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M24 140C120 30 250 190 456 34" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 16"/>
-                    <circle cx="24" cy="140" r="9" fill="#ef4444"/>
-                    <circle cx="24" cy="140" r="17" stroke="#ef4444" stroke-opacity=".35" stroke-width="3"/>
-                    <circle cx="456" cy="34" r="9" fill="#94a3b8"/>
-                    <text x="228" y="104" font-size="64" font-weight="800" fill="#94a3b8" font-family="Outfit, sans-serif" text-anchor="middle">?</text>
-                </svg>
-                <span class="ping p1"></span>
-                <span class="ping p2"></span>
-            </div>
-
-            <div class="fx fx-papers">
-                <div class="paper pa1"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa2"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa3"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa4"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa5"><i></i><i></i><i></i><i></i></div>
-                <span class="coin lk1">₹</span>
-                <span class="coin lk2">₹</span>
-                <span class="drop lk3"></span>
-                <div class="loss-chip">Payments slip through the cracks</div>
-            </div>
-
-            <div class="fx fx-solved">
-                <span class="zip zp1"></span>
-                <span class="zip zp2"></span>
-                <span class="zip zp3"></span>
-                <div class="checkchip ck1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="m5 13 4 4L19 7"/></svg></div>
-                <div class="checkchip ck2"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="m5 13 4 4L19 7"/></svg></div>
-                <div class="fx-dash">
-                    <div class="dash-head">
-                        <span class="dash-dot" style="background:#f87171"></span>
-                        <span class="dash-dot" style="background:#fbbf24"></span>
-                        <span class="dash-dot" style="background:#34d399"></span>
-                        <span class="dash-title">Ops Console</span>
-                        <span class="dash-live">LIVE</span>
+    <!-- Story: the day-to-day pain, then the Avandab way -->
+    <section class="story py-16 sm:py-20 border-t border-border-subtle" id="story">
+        <div class="max-w-3xl mx-auto px-6 lg:px-8">
+            <div class="story-list">
+                <article class="story-item">
+                    <div class="step-chip"><b>1</b>{{t "home.s1_kicker"}}</div>
+                    <h2>{{t "home.s1_title"}}</h2>
+                    <p>{{t "home.s1_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s1_c1"}}</span><span>{{t "home.s1_c2"}}</span><span>{{t "home.s1_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>2</b>{{t "home.s2_title"}}</div>
+                    <h2>{{t "home.s2_sub"}}</h2>
+                    <p>{{t "home.s2_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s2_c1"}}</span><span>{{t "home.s2_c2"}}</span><span>{{t "home.s2_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>3</b>{{t "home.s3_quote"}}</div>
+                    <h2>{{t "home.s3_title"}}</h2>
+                    <p>{{t "home.s3_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s3_c1"}}</span><span>{{t "home.s3_c2"}}</span><span>{{t "home.s3_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>4</b>{{t "home.s4_title"}}</div>
+                    <h2>{{t "home.s4_sub"}}</h2>
+                    <p>{{t "home.s4_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s4_c1"}}</span><span>{{t "home.s4_c2"}}</span><span>{{t "home.s4_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>✓</b>{{t "home.s5_kicker"}}</div>
+                    <h2>{{t "home.s5_title"}}</h2>
+                    <p>{{t "home.s5_body"}}</p>
+                    <ul class="solved-points">
+                        <li>{{t "home.s5_f1"}}</li>
+                        <li>{{t "home.s5_f2"}}</li>
+                        <li>{{t "home.s5_f3"}}</li>
+                        <li>{{t "home.s5_f4"}}</li>
+                    </ul>
+                    <div class="cta-row">
+                        <a href="#benefits" style="background-color: var(--color-primary) !important; color: var(--color-surface-container-lowest) !important;" class="px-7 py-3.5 rounded-full font-semibold text-sm shadow-md transition duration-150 flex items-center justify-center gap-2 hover:-translate-y-px">
+                            {{t "home.story_more"}}
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+                        </a>
+                        <a href="/login" class="px-7 py-3.5 rounded-full border border-border-subtle bg-surface-container-lowest text-on-surface-variant font-semibold text-sm hover:bg-surface-container-low transition duration-150 shadow-xs flex items-center justify-center hover:-translate-y-px">
+                            {{t "home.take_wheel"}}
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </a>
                     </div>
-                    <div class="dash-row">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1v2a1 1 0 0 0 2 0v-2h9v2a1 1 0 0 0 2 0v-2h2a1 1 0 0 0 1-1v-7l-4-4H3Zm11 4h3l2 2v2h-5V9Z"/></svg>
-                        <span>TRP-1042 · Nashik → Pune</span><span class="dash-pill">En Route</span>
-                    </div>
-                    <div class="dash-row">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                        <span>INV-2210 · Shree Traders</span><span class="dash-pill">Auto-sent</span>
-                    </div>
-                    <div class="dash-row">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="15" y2="22"/><line x1="4" y1="9" x2="14" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg>
-                        <span>Diesel 38.4 L · Trip-linked</span><span class="dash-pill">Logged</span>
-                    </div>
-                    <div class="dash-bars"><b></b><b></b><b></b><b></b><b></b><b></b></div>
-                </div>
-            </div>
-
-            <div class="vehicle-track">
-                <div class="story-truck">
-                    <div class="truck-glow"></div>
-                    <svg aria-hidden="true" viewBox="0 0 340 180" style="overflow:visible" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <defs>
-                            <linearGradient id="tg-body" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0" stop-color="#ffffff"/>
-                                <stop offset="1" stop-color="#dde5ee"/>
-                            </linearGradient>
-                            <linearGradient id="tg-cab" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0" style="stop-color:var(--color-primary)"/>
-                                <stop offset="1" style="stop-color:color-mix(in srgb,var(--color-primary) 62%,#06251f)"/>
-                            </linearGradient>
-                            <linearGradient id="tg-glass" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0" stop-color="#e0f2fe"/>
-                                <stop offset="1" stop-color="#7dd3fc"/>
-                            </linearGradient>
-                            <clipPath id="tg-box"><rect x="14" y="22" width="190" height="104" rx="10"/></clipPath>
-                            <clipPath id="tg-win"><rect x="216" y="46" width="30" height="24" rx="4"/></clipPath>
-                        </defs>
-                        <ellipse class="truck-shadow" cx="170" cy="171" rx="150" ry="5.5" fill="#000"/>
-                        <g class="truck-bob">
-                            <circle class="puff p1" cx="212" cy="14" r="5" fill="#cbd5e1"/>
-                            <circle class="puff p2" cx="206" cy="8" r="4" fill="#cbd5e1"/>
-                            <circle class="puff p3" cx="200" cy="2" r="3" fill="#cbd5e1"/>
-                            <rect x="207" y="16" width="6" height="86" rx="3" fill="#64748b"/>
-                            <rect x="205" y="14" width="10" height="5" rx="2.5" fill="#475569"/>
-                            <rect x="14" y="22" width="190" height="104" rx="10" fill="url(#tg-body)" stroke="#cbd5e1" stroke-width="1.5"/>
-                            <g clip-path="url(#tg-box)">
-                                <path d="M34 22v104M54 22v104M74 22v104M94 22v104M114 22v104M134 22v104M154 22v104M174 22v104M194 22v104" stroke="#e5ebf2" stroke-width="4"/>
-                            </g>
-                            <rect x="14" y="22" width="190" height="7" rx="3.5" fill="#94a3b8" opacity=".55"/>
-                            <rect x="14" y="112" width="190" height="14" fill="var(--color-primary)"/>
-                            <rect x="14" y="126" width="190" height="2.5" fill="#0f172a" opacity=".14"/>
-                            <rect x="52" y="46" width="114" height="36" rx="7" fill="#fff" stroke="#e2e8f0"/>
-                            <text x="109" y="66" text-anchor="middle" font-family="Outfit, sans-serif" font-size="17" font-weight="800" letter-spacing="2.5" fill="var(--color-primary)">AVANDAB</text>
-                            <text x="109" y="77" text-anchor="middle" font-family="Outfit, sans-serif" font-size="6.5" font-weight="700" letter-spacing="3.5" fill="#64748b">FLEET OPERATIONS</text>
-                            <rect x="188" y="30" width="3" height="88" rx="1.5" fill="#cbd5e1"/>
-                            <rect x="196" y="30" width="3" height="88" rx="1.5" fill="#cbd5e1"/>
-                            <rect x="8" y="106" width="6" height="14" rx="2" fill="#ef4444"/>
-                            <rect x="14" y="128" width="250" height="10" rx="3" fill="#334155"/>
-                            <rect x="118" y="137" width="44" height="17" rx="8.5" fill="#7c8ba1"/>
-                            <rect x="124" y="135" width="5" height="21" rx="2" fill="#475569"/>
-                            <rect x="150" y="135" width="5" height="21" rx="2" fill="#475569"/>
-                            <circle cx="158" cy="141" r="3" fill="#cbd5e1"/>
-                            <rect x="168" y="139" width="20" height="14" rx="3" fill="#475569"/>
-                            <path d="M210 40h44c5 0 9.8 2 13.3 5.6L296 74a16 16 0 0 1 4.7 11.3V132a4 4 0 0 1-4 4H210V40Z" fill="url(#tg-cab)"/>
-                            <circle cx="234" cy="31" r="3" fill="#94a3b8"/>
-                            <rect x="232" y="33" width="4" height="8" fill="#64748b"/>
-                            <path d="M254 46l34 30v4h-34V46Z" fill="url(#tg-glass)" opacity=".95"/>
-                            <path d="M258 50l22 22" stroke="#fff" stroke-width="3" opacity=".45"/>
-                            <rect x="216" y="46" width="30" height="24" rx="4" fill="url(#tg-glass)" opacity=".95"/>
-                            <g clip-path="url(#tg-win)">
-                                <circle cx="230" cy="57" r="5" fill="#334155"/>
-                                <path d="M221 72c2-7 6-9 9-9s7 2 9 9v-4h-18Z" fill="#334155"/>
-                            </g>
-                            <path d="M248 44v86" stroke="#0f172a" stroke-opacity=".16" stroke-width="2"/>
-                            <rect x="238" y="82" width="9" height="3.5" rx="1.75" fill="#0f172a" opacity=".35"/>
-                            <path d="M250 50l11-3" stroke="#334155" stroke-width="3"/>
-                            <rect x="259" y="41" width="6" height="15" rx="2.5" fill="#334155"/>
-                            <rect x="288" y="80" width="13" height="11" rx="3" fill="#fef9c3" stroke="#f59e0b"/>
-                            <circle cx="294" cy="97" r="3.5" fill="#fb923c"/>
-                            <circle cx="292" cy="110" r="4" fill="#e2e8f0" stroke="#94a3b8"/>
-                            <rect x="278" y="117" width="22" height="11" rx="2" fill="#fff" stroke="#94a3b8"/>
-                            <text x="289" y="125" text-anchor="middle" font-family="monospace" font-size="6.5" font-weight="700" fill="#334155">MH12</text>
-                            <rect x="286" y="128" width="16" height="9" rx="3" fill="#475569"/>
-                            <rect x="214" y="136" width="16" height="4" rx="2" fill="#475569"/>
-                            <rect x="214" y="142" width="16" height="4" rx="2" fill="#475569"/>
-                            <rect x="40" y="144" width="16" height="15" rx="2" fill="#1e293b"/>
-                            <rect x="238" y="144" width="16" height="15" rx="2" fill="#1e293b"/>
-                        </g>
-                        <g transform="translate(64 150)">
-                            <g class="wheel">
-                                <circle r="20" fill="#111827"/>
-                                <circle r="17" fill="none" stroke="#374151" stroke-width="3" stroke-dasharray="4 6"/>
-                                <circle r="12.5" fill="#e5e7eb"/>
-                                <g fill="#94a3b8">
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75"/>
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75" transform="rotate(60)"/>
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75" transform="rotate(-60)"/>
-                                </g>
-                                <circle r="5.5" fill="#475569"/>
-                                <circle r="2" fill="#cbd5e1"/>
-                            </g>
-                        </g>
-                        <g transform="translate(102 150)">
-                            <g class="wheel">
-                                <circle r="20" fill="#111827"/>
-                                <circle r="17" fill="none" stroke="#374151" stroke-width="3" stroke-dasharray="4 6"/>
-                                <circle r="12.5" fill="#e5e7eb"/>
-                                <g fill="#94a3b8">
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75"/>
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75" transform="rotate(60)"/>
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75" transform="rotate(-60)"/>
-                                </g>
-                                <circle r="5.5" fill="#475569"/>
-                                <circle r="2" fill="#cbd5e1"/>
-                            </g>
-                        </g>
-                        <g transform="translate(264 150)">
-                            <g class="wheel">
-                                <circle r="20" fill="#111827"/>
-                                <circle r="17" fill="none" stroke="#374151" stroke-width="3" stroke-dasharray="4 6"/>
-                                <circle r="12.5" fill="#e5e7eb"/>
-                                <g fill="#94a3b8">
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75"/>
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75" transform="rotate(60)"/>
-                                    <rect x="-1.75" y="-11.5" width="3.5" height="23" rx="1.75" transform="rotate(-60)"/>
-                                </g>
-                                <circle r="5.5" fill="#475569"/>
-                                <circle r="2" fill="#cbd5e1"/>
-                            </g>
-                        </g>
-                    </svg>
-                </div>
-            </div>
-
-            <div class="scene-road">
-                <div class="road-base"></div>
-                <div class="lane-dashes"></div>
-            </div>
-            <a href="#benefits" class="story-continue is-hidden" id="story-continue" aria-label="{{t "home.story_more"}}"
-               data-sc-more="{{t "home.sc_more"}}" data-sc-ahead="{{t "home.sc_ahead"}}">
-                <span class="sc-text">{{t "home.scroll_more"}}</span>
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
-            </a>
-        </div>
-
-        <div class="story-chapter" data-scene="business">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>1</b>{{t "home.s1_kicker"}}</div>
-                <h2>{{t "home.s1_title"}}</h2>
-                <p>{{t "home.s1_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s1_c1"}}</span><span>{{t "home.s1_c2"}}</span><span>{{t "home.s1_c3"}}</span></div>
-            </div>
-        </div>
-
-        <div class="story-chapter align-right" data-scene="calls">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>2</b>{{t "home.s2_title"}}</div>
-                <h2>{{t "home.s2_sub"}}</h2>
-                <p>{{t "home.s2_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s2_c1"}}</span><span>{{t "home.s2_c2"}}</span><span>{{t "home.s2_c3"}}</span></div>
-            </div>
-        </div>
-
-        <div class="story-chapter" data-scene="blind">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>3</b>{{t "home.s3_quote"}}</div>
-                <h2>{{t "home.s3_title"}}</h2>
-                <p>{{t "home.s3_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s3_c1"}}</span><span>{{t "home.s3_c2"}}</span><span>{{t "home.s3_c3"}}</span></div>
-            </div>
-        </div>
-
-        <div class="story-chapter align-right" data-scene="papers">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>4</b>{{t "home.s4_title"}}</div>
-                <h2>{{t "home.s4_sub"}}</h2>
-                <p>{{t "home.s4_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s4_c1"}}</span><span>{{t "home.s4_c2"}}</span><span>{{t "home.s4_c3"}}</span></div>
-            </div>
-        </div>
-
-        <div class="story-chapter chapter-solved" data-scene="solved">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>✓</b>{{t "home.s5_kicker"}}</div>
-                <h2>{{t "home.s5_title"}}</h2>
-                <p>{{t "home.s5_body"}}</p>
-                <ul class="solved-points">
-                    <li>{{t "home.s5_f1"}}</li>
-                    <li>{{t "home.s5_f2"}}</li>
-                    <li>{{t "home.s5_f3"}}</li>
-                    <li>{{t "home.s5_f4"}}</li>
-                </ul>
-                <div class="cta-row">
-                    <a href="/login" style="background-color: var(--color-primary) !important; color: var(--color-surface-container-lowest) !important;" class="px-7 py-3.5 rounded-full font-bold text-sm shadow-md transition duration-150 flex items-center justify-center gap-2 hover:-translate-y-px">
-                        Take the wheel
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-                    </a>
-                    <a href="#benefits" class="px-7 py-3.5 rounded-full border border-border-subtle bg-surface-container-lowest text-on-surface-variant font-bold text-sm hover:bg-surface-container-low transition duration-150 shadow-xs flex items-center justify-center hover:-translate-y-px">
-                        See all features
-                    </a>
-                </div>
-                <div class="chapter-continue" aria-hidden="true"><span>{{t "home.keep_scrolling"}}</span> <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></div>
+                </article>
             </div>
         </div>
     </section>
@@ -1021,11 +555,11 @@
     <!-- ECASB Mini Features Section (Optimized Card Sizing & Responsive Grid) -->
     <section id="benefits" class="ecasb-mini-features" dir="ltr">
         <div class="container">
-            <div class="feat-intro reveal">
+            <div class="feat-intro">
                 <div>
                     <h2 class="mini-title">
                         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="w-6 h-6"><path d="M3 5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1v2a1 1 0 0 0 2 0v-2h9v2a1 1 0 0 0 2 0v-2h2a1 1 0 0 0 1-1v-7l-4-4H3Zm11 4h3l2 2v2h-5V9Z"/></svg>
-                        Every module. One login.
+                        {{t "home.ben_title"}}
                     </h2>
                     <p style="color:var(--color-secondary);font-size:.95rem;margin:.5rem 0 0;">{{t "home.ben_sub"}}</p>
                 </div>
@@ -1080,7 +614,7 @@
 
     <!-- Who it's for -->
     <section id="features" class="py-20 border-t border-border-subtle bg-background">
-        <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
             <div class="mb-12 space-y-2 text-center sm:text-left reveal">
                 <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface">{{t "home.pov_title"}}</h2>
                 <p class="text-secondary text-sm sm:text-base">{{t "home.pov_sub"}}</p>
@@ -1121,12 +655,14 @@
                 </div>
             </div>
         </div>
+    </section>
+
     <!-- Interactive Fleet Savings Calculator -->
     <section id="calculator" class="py-20 border-t border-border-subtle bg-surface-container-low"
         data-truck-sg="{{t "home.unit_truck_sg"}}" data-truck-pl="{{t "home.unit_truck_pl"}}" data-km="{{t "home.unit_km"}}"
         data-lakh="{{t "home.unit_lakh"}}" data-crore="{{t "home.unit_crore"}}" data-permo="{{t "home.unit_permo"}}"
         data-claim-pre="{{t "home.claim_pre"}}" data-claim-post="{{t "home.claim_post"}}">
-        <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
             <div class="mb-12 space-y-2 text-center sm:text-left reveal">
                 <span class="ecasb-badge">{{t "home.calc_title"}}</span>
                 <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface mt-2">{{t "home.calc_sub"}}</h2>
@@ -1196,7 +732,7 @@
                     </div>
 
                     <div class="text-[11px] text-text-muted italic border-t border-border-subtle pt-3">
-                        * Illustrative math — assumes a 4.5% fuel-efficiency gain and ₹5,000/mo recovered unbilled detention per truck. Move the sliders to match your fleet.
+                        {{t "home.calc_note"}}
                     </div>
                 </div>
 
@@ -1207,18 +743,18 @@
                     <div class="space-y-6 relative z-10" aria-live="polite">
                         <div>
                             <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">{{t "home.calc_annual"}}</span>
-                            <div id="calc-annual-total" class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-primary font-display tracking-tight mt-1">₹18.48 Lakhs</div>
+                            <div id="calc-annual-total" class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-primary font-display tracking-tight mt-1">₹22.67 Lakhs</div>
                             <div class="text-xs text-secondary mt-1 font-medium">{{t "home.calc_annual_d"}}</div>
                         </div>
 
                         <div class="border-t border-border-subtle pt-4 space-y-3">
-                            <div class="flex justify-between items-center text-sm">
+                            <div class="flex flex-wrap justify-between items-center gap-x-2 text-sm">
                                 <span class="text-on-surface-variant font-medium">{{t "home.calc_monthly"}}</span>
-                                <span id="calc-monthly-total" class="font-data-mono font-semibold text-on-surface text-base">₹1,54,000 / mo</span>
+                                <span id="calc-monthly-total" class="font-data-mono font-semibold text-on-surface text-base">₹1,88,953 / mo</span>
                             </div>
                             <div class="flex justify-between items-center text-xs text-text-muted pl-2 border-l-2 border-primary/30">
                                 <span>{{t "home.calc_diesel"}}</span>
-                                <span id="calc-diesel-total" class="font-data-mono font-semibold text-on-surface">₹69,500</span>
+                                <span id="calc-diesel-total" class="font-data-mono font-semibold text-on-surface">₹1,04,203</span>
                             </div>
                             <div class="flex justify-between items-center text-xs text-text-muted pl-2 border-l-2 border-emerald-500/30">
                                 <span>{{t "home.calc_det"}}</span>
@@ -1226,21 +762,21 @@
                             </div>
                             <div class="flex justify-between items-center text-xs text-text-muted pl-2 border-l-2 border-amber-500/30">
                                 <span>{{t "home.calc_admin"}}</span>
-                                <span id="calc-admin-total" class="font-data-mono font-semibold text-on-surface">₹9,500</span>
+                                <span id="calc-admin-total" class="font-data-mono font-semibold text-on-surface">₹9,750</span>
                             </div>
                         </div>
                     </div>
 
                     <div class="mt-8 space-y-3 relative z-10">
-                        <a id="calc-cta-btn" href="/register" class="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-md hover:bg-primary/90 hover:-translate-y-0.5 hover:shadow-lg transition text-center">
+                        <a id="calc-cta-btn" href="/register" class="w-full inline-flex items-center justify-center gap-2 py-3 px-2 sm:px-4 rounded-full bg-primary text-on-primary font-semibold text-xs sm:text-sm shadow-md hover:bg-primary/90 hover:-translate-y-0.5 hover:shadow-lg transition text-center leading-snug">
                             <span>{{t "home.calc_cta"}}</span>
                         </a>
-                        <div class="flex items-center justify-center gap-3 text-[11px] text-text-muted">
-                            <span class="flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_free"}}</span>
+                        <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-text-muted">
+                            <span class="flex items-center gap-1 whitespace-nowrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_free"}}</span>
                             <span>&bull;</span>
-                            <span class="flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_nocard"}}</span>
+                            <span class="flex items-center gap-1 whitespace-nowrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_nocard"}}</span>
                             <span>&bull;</span>
-                            <span class="flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_setup"}}</span>
+                            <span class="flex items-center gap-1 whitespace-nowrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_setup"}}</span>
                         </div>
                     </div>
                 </div>
@@ -1250,14 +786,15 @@
 
     <!-- Competitor Comparison -->
     <section id="comparison" class="py-20 border-t border-border-subtle bg-surface-container-lowest">
-        <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
             <div class="mb-12 space-y-2 text-center sm:text-left reveal">
                 <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface">{{t "home.cmp_title"}}</h2>
                 <p class="text-secondary text-sm sm:text-base">{{t "home.cmp_sub"}}</p>
             </div>
 
-            <div class="overflow-x-auto ecasb-card overflow-hidden">
-                <table class="w-full text-left border-collapse text-sm">
+            <p class="sm:hidden text-xs text-text-muted mb-2">{{t "home.cmp_swipe"}}</p>
+            <div class="overflow-x-auto ecasb-card" tabindex="0" role="region" aria-label="{{t "home.cmp_title"}}">
+                <table class="w-full text-left border-collapse text-sm" style="min-width:560px">
                     <thead>
                         <tr class="border-b border-border-subtle bg-surface-container-low">
                             <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">{{t "home.cmp_feature"}}</th>
@@ -1281,23 +818,132 @@
                             <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_spa"}}</td>
                             <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_heavy"}}</td>
                         </tr>
+                        <tr>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-on-surface">{{t "home.cmp_hardware"}}</td>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_nohw"}}</td>
+                            <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_vendorhw"}}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-on-surface">{{t "home.cmp_driverapp"}}</td>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_included"}}</td>
+                            <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_addon"}}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-on-surface">{{t "home.cmp_lang"}}</td>
+                            <td class="px-4 py-2.5 text-sm font-semibold text-primary tabular-nums bg-primary/10">{{t "home.cmp_lang_multi"}}</td>
+                            <td class="px-4 py-2.5 text-sm text-text-muted">{{t "home.cmp_lang_en"}}</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </section>
 
+    {{if .Testimonials}}
+    <!-- Real customer quotes only; hidden entirely until config/testimonials.json exists. -->
+    <section id="stories" class="py-20 border-t border-border-subtle bg-background">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
+            <div class="mb-12 space-y-2 text-center sm:text-left reveal">
+                <p class="text-eyebrow text-primary">{{t "home.ts_eyebrow"}}</p>
+                <h2 class="font-display font-bold text-2xl sm:text-3xl text-on-surface">{{t "home.ts_title"}}</h2>
+                <p class="text-secondary text-sm sm:text-base">{{t "home.ts_sub"}}</p>
+            </div>
+            <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+                {{range .Testimonials}}
+                <figure class="border-t border-border-subtle pt-5">
+                    <blockquote class="font-display text-lg leading-snug text-on-surface">“{{.Quote}}”</blockquote>
+                    <figcaption class="mt-4 text-sm text-secondary">
+                        <span class="font-semibold text-on-surface">{{.Name}}</span>{{if .Role}}<span> · {{.Role}}</span>{{end}}{{if .Company}}<span>, {{.Company}}</span>{{end}}
+                    </figcaption>
+                </figure>
+                {{end}}
+            </div>
+        </div>
+    </section>
+    {{end}}
+
+    <!-- Answers to the questions fleet owners actually ask; no invented proof. -->
+    <section id="faq" class="py-20 border-t border-border-subtle bg-surface-container-lowest">
+        <div class="max-w-3xl mx-auto px-6">
+            <div class="mb-10 space-y-2 reveal">
+                <p class="text-eyebrow text-primary">{{t "home.faq_eyebrow"}}</p>
+                <h2 class="font-display font-semibold text-2xl sm:text-3xl text-on-surface">{{t "home.faq_title"}}</h2>
+                <p class="text-secondary text-sm sm:text-base">{{t "home.faq_sub"}}</p>
+            </div>
+            <div class="faq">
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q1"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a1"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q2"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a2"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q3"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a3"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q4"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a4"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q5"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a5"}}</p>
+                </details>
+                <details class="faq-item">
+                    <summary>{{t "home.faq_q6"}}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <p>{{t "home.faq_a6"}}</p>
+                </details>
+            </div>
+        </div>
+    </section>
+
+    <!-- Closing conversion band -->
+    <section id="get-started" class="py-20 border-t border-border-subtle bg-background">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8">
+            <div class="closing-band relative overflow-hidden rounded-3xl border border-primary/20">
+                <div class="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/10 blur-3xl"></div>
+                <div class="closing-band-row relative">
+                    <div class="max-w-xl">
+                        <p class="text-eyebrow text-primary">{{t "home.final_eyebrow"}}</p>
+                        <h2 class="mt-2 font-display text-2xl sm:text-3xl font-bold text-on-surface">{{t "home.final_title"}}</h2>
+                        <p class="mt-3 text-secondary text-sm sm:text-base">{{t "home.final_sub"}}</p>
+                        <p class="mt-3 text-xs text-text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span class="inline-flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_free"}}</span>
+                            <span>&bull;</span>
+                            <span class="inline-flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_nocard"}}</span>
+                            <span>&bull;</span>
+                            <span class="inline-flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_setup"}}</span>
+                        </p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-3 shrink-0">
+                        <a href="/register" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-bold text-on-primary hover:bg-primary/90 transition-colors">
+                            {{t "home.final_start"}}
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </a>
+                        <a href="/contact-us" class="inline-flex items-center justify-center gap-2 rounded-full border border-border-subtle bg-surface-container-lowest px-6 py-3 text-sm font-bold text-on-surface hover:bg-surface-container-low transition-colors">
+                            {{t "home.final_demo"}}
+                        </a>
+                    </div>
+                </div>
+                <p class="relative mt-6 text-xs text-text-muted">
+                    <a href="/pricing" class="font-semibold text-primary hover:underline" style="text-underline-offset:4px">{{t "home.final_pricing"}}</a>
+                </p>
+            </div>
+        </div>
+    </section>
+
     <!-- ECASB Footer -->
     </main>
-    <div class="pb-16 md:pb-0">
+    <div>
         {{template "footer.html" .}}
     </div>
 
     <!-- Sticky Mobile Conversion Dock (Visible only on mobile devices) -->
     <aside id="mobile-sticky-dock" class="md:hidden fixed bottom-0 inset-x-0 z-40 p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] bg-surface-container-lowest/95 backdrop-blur-md border-t border-border-subtle shadow-[0_-4px_16px_rgba(0,0,0,0.12)] flex items-center gap-2" aria-label="{{t "home.dock_label"}}">
-        <a href="https://wa.me/918285336507?text=Hi%20Avandab,%20I%20want%20a%20demo%20of%20the%20fleet%20platform" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm active:scale-[0.98] transition">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 shrink-0"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.52 11.66c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.02-1.25-.75-.67-1.26-1.5-1.41-1.75-.14-.25-.02-.39.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1 0 1.24.9 2.44 1.03 2.61.13.17 1.77 2.7 4.29 3.78.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.06-.1-.22-.16-.47-.29"/></svg>
-            <span>{{t "home.dock_wa"}}</span>
+        <a href="https://wa.me/918285336507?text=Hi%20Avandab,%20I%20want%20a%20demo%20of%20the%20fleet%20platform" target="_blank" rel="noopener noreferrer" aria-label="{{t "home.dock_wa"}}" class="w-11 flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm active:scale-[0.98] transition">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 shrink-0"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.52 11.66c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.02-1.25-.75-.67-1.26-1.5-1.41-1.75-.14-.25-.02-.39.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1 0 1.24.9 2.44 1.03 2.61.13.17 1.77 2.7 4.29 3.78.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.06-.1-.22-.16-.47-.29"/></svg>
         </a>
         <a href="/register" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm active:scale-[0.98] transition">
             <span>{{t "home.dock_start"}}</span>
@@ -1342,6 +988,8 @@
 
                 trucksDisplay.textContent = trucks + ' ' + (trucks === 1 ? (STR.truckSg || 'Truck') : (STR.truckPl || 'Trucks'));
                 kmDisplay.textContent = km.toLocaleString('en-IN') + ' ' + (STR.km || 'km');
+                trucksInput.setAttribute('aria-valuetext', trucksDisplay.textContent);
+                kmInput.setAttribute('aria-valuetext', kmDisplay.textContent);
 
                 // 4.5% diesel savings at ₹95/L and ~4 km/L
                 var dieselMonthly = (trucks * km / 4) * 95 * 0.045;
@@ -1388,76 +1036,6 @@
                 });
             }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
             els.forEach(function (el) { io.observe(el); });
-        })();
-        (function () {
-            var stage = document.getElementById("story-stage");
-            if (!stage) return;
-            var chapters = document.querySelectorAll(".story-chapter");
-            var bar = document.querySelector(".story-progress-bar");
-            var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if ("IntersectionObserver" in window && chapters.length) {
-                var io = new IntersectionObserver(function (entries) {
-                    entries.forEach(function (entry) {
-                        if (entry.isIntersecting) {
-                            stage.dataset.state = entry.target.dataset.scene;
-                        }
-                    });
-                }, { rootMargin: "-42% 0px -42% 0px", threshold: 0 });
-                chapters.forEach(function (c) { io.observe(c); });
-            }
-            if (bar && !reduce && chapters.length) {
-                var story = document.getElementById("story");
-                var ticking = false;
-                var update = function () {
-                    ticking = false;
-                    var rect = story.getBoundingClientRect();
-                    var total = rect.height - window.innerHeight;
-                    var p = total > 0 ? Math.min(1, Math.max(0, -rect.top / total)) : 1;
-                    bar.style.transform = "scaleX(" + p + ")";
-                    var travel = window.innerWidth * 0.18;
-                    var tx = -travel * 0.33 + p * travel;
-                    stage.style.setProperty("--truck-x", tx.toFixed(1) + "px");
-                };
-                window.addEventListener("scroll", function () {
-                    if (!ticking) { ticking = true; requestAnimationFrame(update); }
-                }, { passive: true });
-                update();
-            } else if (bar) {
-                bar.style.display = "none";
-            }
-            var cont = document.getElementById("story-continue");
-            var benefits = document.getElementById("benefits");
-            var storyEl = document.getElementById("story");
-            if (cont && benefits && storyEl && "IntersectionObserver" in window) {
-                var storyInView = false;
-                var benefitsInView = false;
-                var syncCont = function () {
-                    if (benefitsInView) cont.classList.add("is-hidden");
-                    else if (storyInView) cont.classList.remove("is-hidden");
-                    else cont.classList.add("is-hidden");
-                };
-                var ioStory = new IntersectionObserver(function (ents) {
-                    ents.forEach(function (e) { storyInView = e.isIntersecting; syncCont(); });
-                }, { threshold: 0.05 });
-                ioStory.observe(storyEl);
-                var io2 = new IntersectionObserver(function (ents) {
-                    ents.forEach(function (e) { benefitsInView = e.isIntersecting; syncCont(); });
-                }, { threshold: 0.05 });
-                io2.observe(benefits);
-                var scText = cont.querySelector(".sc-text");
-                var io3 = new IntersectionObserver(function (ents) {
-                    ents.forEach(function (e) {
-                        if (!e.isIntersecting || !scText) return;
-                        if (e.target.dataset.scene === "solved") scText.textContent = cont.dataset.scMore || "Keep scrolling — features & comparison ↓";
-                        else scText.textContent = cont.dataset.scAhead || "Scroll — 30+ modules ahead";
-                    });
-                }, { rootMargin: "-42% 0px -42% 0px", threshold: 0 });
-                chapters.forEach(function (c) { io3.observe(c); });
-                cont.addEventListener("click", function (e) {
-                    e.preventDefault();
-                    benefits.scrollIntoView({ behavior: "smooth", block: "start" });
-                });
-            }
         })();
     </script>
 </body>

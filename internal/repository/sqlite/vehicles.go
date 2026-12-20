@@ -138,6 +138,7 @@ func (r *SQLRepository) UpdateVehicle(ctx context.Context, vehicle domain.Vehicl
 		vehicle_type = $3, capacity = $4, fuel_type = $5, insurance_expiry = $6,
 		fitness_expiry = $7, permit_expiry = $8, status = $9, current_mileage = $10,
 		blocked = $11, blocked_reason = $12, rc_expiry = $13, odometer = $14,
+		puc_expiry = COALESCE($17, puc_expiry),
 		updated_at = CURRENT_TIMESTAMP WHERE id = $15 AND tenant_id = $16`,
 		vehicle.RegistrationNumber, vehicle.VehicleNumber, string(vehicle.VehicleType),
 		vehicle.Capacity, string(vehicle.FuelType), sql.NullTime{Time: vehicle.InsuranceExpiry, Valid: !vehicle.InsuranceExpiry.IsZero()},
@@ -146,19 +147,17 @@ func (r *SQLRepository) UpdateVehicle(ctx context.Context, vehicle domain.Vehicl
 		nullString(vehicle.BlockedReason),
 		sql.NullTime{Time: vehicle.RCExpiry, Valid: !vehicle.RCExpiry.IsZero()},
 		vehicle.Odometer, string(vehicle.ID), tenantIDFromCtx(ctx),
+		sql.NullString{String: func() string {
+			if vehicle.PUCExpiry == nil {
+				return ""
+			}
+			return vehicle.PUCExpiry.Format("2006-01-02")
+		}(), Valid: vehicle.PUCExpiry != nil},
 	)
 	if err != nil {
 		return domain.Vehicle{}, err
 	}
-	updated, err := r.GetVehicleByID(ctx, vehicle.ID)
-	if err != nil {
-		return domain.Vehicle{}, err
-	}
-	if vehicle.PUCExpiry != nil {
-		_, _ = r.exec(ctx, `UPDATE vehicles SET puc_expiry = $1 WHERE id = $2`, vehicle.PUCExpiry.Format("2006-01-02"), string(vehicle.ID))
-		updated.PUCExpiry = vehicle.PUCExpiry
-	}
-	return updated, nil
+	return r.GetVehicleByID(ctx, vehicle.ID)
 }
 
 func (r *SQLRepository) DeleteVehicle(ctx context.Context, id domain.VehicleID) error {

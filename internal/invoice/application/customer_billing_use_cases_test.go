@@ -463,14 +463,14 @@ func TestCustomerStatement_AgingLedgerAndTenantIsolation(t *testing.T) {
 	assert.InDelta(t, 10000.0, st.TotalPaid, 0.001)
 	assert.InDelta(t, 60000.0, st.OutstandingInvoices, 0.001)
 	assert.InDelta(t, 19500.0, st.TotalUnbilledAmount, 0.001)
-	assert.InDelta(t, 79500.0, st.NetBalanceDue, 0.001)
+	assert.InDelta(t, 79300.0, st.NetBalanceDue, 0.001) // +unbilled -credit notes +debit notes
 
 	assert.InDelta(t, 25000.0, st.Aging.CurrentOr15, 0.001)
 	assert.InDelta(t, 15000.0, st.Aging.Days16To30, 0.001)
-	assert.InDelta(t, 20000.0, st.Aging.Days31To60, 0.001)
+	assert.InDelta(t, 19800.0, st.Aging.Days31To60, 0.001) // invoice bucket net of CN 500 / DN 300
 	assert.InDelta(t, 0.0, st.Aging.Days60Plus, 0.001)
-	assert.InDelta(t, 35000.0, st.Aging.TotalOverdue, 0.001)
-	assert.InDelta(t, 60000.0, st.Aging.TotalOutstanding, 0.001)
+	assert.InDelta(t, 34800.0, st.Aging.TotalOverdue, 0.001)
+	assert.InDelta(t, 59800.0, st.Aging.TotalOutstanding, 0.001)
 
 	// Ledger: inv1, inv2, payment, credit note, debit note, final invoice.
 	require.Len(t, st.Transactions, 6)

@@ -130,7 +130,7 @@ func (h *BackhaulHandlers) WebCreateOffer(w http.ResponseWriter, r *http.Request
 
 	_, err := svc.CreateBackhaulOffer(r.Context(), tenantID, req)
 	if err != nil {
-		h.renderError(w, http.StatusBadRequest, "Failed to create backhaul offer", err.Error(), user)
+		h.renderError(w, http.StatusBadRequest, "Failed to create backhaul offer", "Please check the trip, booking and rate and try again.", user)
 		return
 	}
 

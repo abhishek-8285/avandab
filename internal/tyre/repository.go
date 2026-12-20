@@ -382,6 +382,10 @@ func (r *SQLRepository) GetVehicleLatestOdometer(ctx context.Context, tenantID, 
 }
 
 func (r *SQLRepository) GetFleetSummary(ctx context.Context, tenantID string) (*FleetTyreSummary, error) {
+	// CPKM basis matches Tyre.ComputeMetrics: net cost (purchase + retread −
+	// scrap recovery) over effective km (run km + the current mounted leg
+	// from the vehicle odometer). Dividing gross cost by run km only made the
+	// fleet average contradict every per-tyre CPKM.
 	query := `SELECT
 		COUNT(*),
 		COALESCE(SUM(CASE WHEN status = 'MOUNTED' THEN 1 ELSE 0 END), 0),
@@ -390,8 +394,21 @@ func (r *SQLRepository) GetFleetSummary(ctx context.Context, tenantID string) (*
 		COALESCE(SUM(CASE WHEN status = 'SCRAPPED' THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN status != 'SCRAPPED' AND current_tread_depth_mm <= min_tread_depth_mm + 1.5 AND current_tread_depth_mm > min_tread_depth_mm THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN status != 'SCRAPPED' AND current_tread_depth_mm <= min_tread_depth_mm THEN 1 ELSE 0 END), 0),
-		COALESCE(SUM(purchase_cost + total_retread_cost), 0.0),
-		COALESCE(SUM(total_km_run), 0.0)
+		COALESCE(SUM(purchase_cost + total_retread_cost - scrap_recovery_amount), 0.0),
+		COALESCE(SUM(
+			total_km_run + CASE
+				WHEN status = 'MOUNTED' AND mount_odometer_km IS NOT NULL THEN
+					CASE WHEN COALESCE(
+						(SELECT odometer FROM vehicle_latest_position WHERE vehicle_id = tyres.vehicle_id),
+						(SELECT current_mileage FROM vehicles WHERE id = tyres.vehicle_id),
+						0) > mount_odometer_km
+					THEN COALESCE(
+						(SELECT odometer FROM vehicle_latest_position WHERE vehicle_id = tyres.vehicle_id),
+						(SELECT current_mileage FROM vehicles WHERE id = tyres.vehicle_id),
+						0) - mount_odometer_km
+					ELSE 0 END
+				ELSE 0 END
+		), 0.0)
 	FROM tyres WHERE tenant_id = $1`
 
 	var s FleetTyreSummary

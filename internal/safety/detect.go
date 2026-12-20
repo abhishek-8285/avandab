@@ -45,6 +45,7 @@ type vehicleState struct {
 	speedStreak int
 	speeding    bool
 	idleStart   time.Time
+	idleEmitted bool
 	lastEventAt map[string]time.Time
 	driverID    string
 }
@@ -254,16 +255,23 @@ func evalIdling(policy SafetyPolicy, st *vehicleState, s snapshot, _ time.Durati
 	idle := s.ignition != nil && *s.ignition && s.speed < policy.IdleMaxSpeedKmh
 	if !idle {
 		st.idleStart = time.Time{}
+		st.idleEmitted = false
 		return nil
 	}
 	if st.idleStart.IsZero() {
 		st.idleStart = s.ts
 		return nil
 	}
-	minutes := s.ts.Sub(st.idleStart).Minutes()
-	if minutes < policy.IdleMinutes || st.onCooldown(EventIdling, s.ts, time.Duration(policy.IdleMinutes)*time.Minute) {
+	// One event per continuous idle episode: the cooldown previously equaled
+	// IdleMinutes, so a long idle re-alerted every IdleMinutes forever.
+	if st.idleEmitted {
 		return nil
 	}
+	minutes := s.ts.Sub(st.idleStart).Minutes()
+	if minutes < policy.IdleMinutes {
+		return nil
+	}
+	st.idleEmitted = true
 	weight := policy.Weights[EventIdling]
 	if weight <= 0 {
 		weight = 3.0

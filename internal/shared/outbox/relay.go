@@ -20,25 +20,27 @@ const (
 // Relay polls the outbox table and dispatches unpublished events to the
 // event bus, marking them published afterwards.
 type Relay struct {
-	db          *sql.DB
-	bus         events.EventBus
-	logger      *slog.Logger
-	interval    time.Duration
-	mu          sync.Mutex
-	attempts    map[string]int
-	nextAttempt map[string]time.Time
+	db           *sql.DB
+	bus          events.EventBus
+	logger       *slog.Logger
+	interval     time.Duration
+	mu           sync.Mutex
+	attempts     map[string]int
+	nextAttempt  map[string]time.Time
+	deadLettered map[string]bool
 }
 
 // NewRelay constructs an outbox relay. A nil bus leaves events pending
 // for retry instead of marking them published without dispatch.
 func NewRelay(db *sql.DB, bus events.EventBus, logger *slog.Logger) *Relay {
 	return &Relay{
-		db:          db,
-		bus:         bus,
-		logger:      logger,
-		interval:    DefaultPollInterval,
-		attempts:    make(map[string]int),
-		nextAttempt: make(map[string]time.Time),
+		db:           db,
+		bus:          bus,
+		logger:       logger,
+		interval:     DefaultPollInterval,
+		attempts:     make(map[string]int),
+		nextAttempt:  make(map[string]time.Time),
+		deadLettered: make(map[string]bool),
 	}
 }
 
@@ -134,6 +136,9 @@ func (r *Relay) publish(ctx context.Context, e pendingEvent) error {
 func (r *Relay) shouldSkip(id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.deadLettered[id] {
+		return true
+	}
 	if t, ok := r.nextAttempt[id]; ok && time.Now().Before(t) {
 		return true
 	}
@@ -146,6 +151,9 @@ func (r *Relay) markFailed(id, eventType string) {
 	r.attempts[id]++
 	if r.attempts[id] >= maxAttempts {
 		r.logger.Error("outbox relay: event dead-lettered after max attempts", "id", id, "event_type", eventType, "attempts", r.attempts[id])
+		// Keep it out of the selection loop: deleting the counters alone made
+		// the poison event retry forever.
+		r.deadLettered[id] = true
 		delete(r.attempts, id)
 		delete(r.nextAttempt, id)
 		return
@@ -158,4 +166,5 @@ func (r *Relay) markPublished(id string) {
 	defer r.mu.Unlock()
 	delete(r.attempts, id)
 	delete(r.nextAttempt, id)
+	delete(r.deadLettered, id)
 }

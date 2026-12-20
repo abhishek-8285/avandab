@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,8 +107,14 @@ func TestRecordPayment_SQLReplayLeavesInvoiceUnchanged(t *testing.T) {
 			require.True(t, cmd.PaymentDate.Equal(stored.PaymentDate), "payment date must round-trip through real write path")
 
 			replayID, err := uc.Execute(ctx, cmd)
-			require.NoError(t, err)
-			assert.Equal(t, firstID, replayID, "replay must return existing payment ID")
+			if tc.reference == nil || strings.TrimSpace(*tc.reference) == "" {
+				// No reference: a retry and a second installment look identical,
+				// so the replay is refused instead of silently succeeding.
+				require.ErrorIs(t, err, ErrAmbiguousDuplicatePayment)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, firstID, replayID, "replay must return existing payment ID")
+			}
 			replay := readRecordPaymentSQLState(t, db, cmd)
 			assert.Equal(t, 1, replay.payments, "replay must leave one payment row")
 			assert.Equal(t, first.paidAmount, replay.paidAmount, "replay must not change invoice paid_amount")

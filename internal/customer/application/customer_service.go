@@ -141,6 +141,10 @@ func (s *CustomerAppService) CreateBooking(ctx context.Context, tenantID, custom
 	}
 
 	// 4. Construct Booking and Customer Details
+	routeID, err := s.repo.ResolveOrCreateRoute(ctx, tenantID, quote.Origin, quote.Destination, quote.DistanceKm, quote.TotalPrice)
+	if err != nil {
+		return nil, fmt.Errorf("resolve lane route: %w", err)
+	}
 	bookingID := "bk_" + s.idGen.GenerateUUID()
 	bookingNumber := s.nextBookingNumber()
 
@@ -154,7 +158,7 @@ func (s *CustomerAppService) CreateBooking(ctx context.Context, tenantID, custom
 		"booking_number": bookingNumber,
 		"customer_id":    customerID,
 		"pickup_date":    pickupDate,
-		"route_id":       quote.Origin + " -> " + quote.Destination,
+		"route_id":       routeID,
 		"vehicle_type":   quote.VehicleType,
 		"passengers":     1,
 		"cargo_weight":   quote.WeightKg,
@@ -211,6 +215,16 @@ func (s *CustomerAppService) CancelBooking(ctx context.Context, tenantID, custom
 		return errors.New("tenant_id, customer_id, and booking_id are required")
 	}
 	return s.repo.CancelCustomerBooking(ctx, tenantID, customerID, bookingID, reason)
+}
+
+// ResolveCustomerID maps the authenticated portal user to the customer row
+// they belong to. Handlers must use it before creating quotes/bookings: the
+// session carries a user id, not a customers.id.
+func (s *CustomerAppService) ResolveCustomerID(ctx context.Context, tenantID, userID string) (string, error) {
+	if tenantID == "" || userID == "" {
+		return "", errors.New("tenant_id and user_id are required")
+	}
+	return s.repo.ResolveCustomerID(ctx, tenantID, userID)
 }
 
 func (s *CustomerAppService) GetBookingTracking(ctx context.Context, tenantID, customerID, bookingID string) (*domain.CustomerBookingTrackingProjection, error) {

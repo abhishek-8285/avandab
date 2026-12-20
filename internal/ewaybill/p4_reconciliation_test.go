@@ -174,6 +174,7 @@ func setupP4TestDB(t *testing.T) *sql.DB {
 		transporter_doc_no TEXT,
 		qr_code TEXT,
 		gen_mode TEXT,
+		provider_mode TEXT NOT NULL DEFAULT 'LIVE',
 		part_a_json TEXT,
 		vehicle_number TEXT,
 		extension_count INTEGER DEFAULT 0,

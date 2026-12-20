@@ -117,7 +117,21 @@ func (e *DwellEngine) Evaluate(current domain.EngineState, fix domain.Fix, zones
 			cur = entryZone
 		}
 		if cur == nil {
-			// Previous zone is no longer active
+			// Previous zone is no longer active: leave it explicitly so the
+			// state reset does not strand the entry (and its detention)
+			// without a leaving event.
+			if current.GeofenceID != nil {
+				kind := ""
+				if current.ZoneKind != nil {
+					kind = *current.ZoneKind
+				}
+				events = append(events, ZoneEvent{
+					EventType: domain.EventLeaving,
+					Zone:      domain.Geofence{ID: *current.GeofenceID, Kind: kind},
+					Lat:       fix.Latitude, Lng: fix.Longitude, At: now,
+					Details: "zone no longer active",
+				})
+			}
 			if entryZone != nil {
 				next.State = domain.StateEntering
 				t := now

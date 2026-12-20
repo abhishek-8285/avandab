@@ -51,10 +51,13 @@ func (r *SQLRepository) CreateDriver(ctx context.Context, driver domain.Driver) 
 		UpdatedAt:             created.UpdatedAt,
 	}
 	if driver.Aadhaar != nil || driver.PAN != nil || driver.BankDetails != nil {
-		_, _ = r.exec(ctx, `UPDATE drivers SET aadhaar = $1, pan = $2, bank_details = $3 WHERE id = $4`,
-			driver.Aadhaar, driver.PAN, driver.BankDetails, string(driver.ID))
+		if _, err := r.exec(ctx, `UPDATE drivers SET aadhaar = $1, pan = $2, bank_details = $3 WHERE id = $4 AND tenant_id = $5`,
+			driver.Aadhaar, driver.PAN, driver.BankDetails, string(driver.ID), tenantIDFromCtx(ctx)); err != nil {
+			return domain.Driver{}, err
+		}
 	}
 	dom := toDomainDriver(d)
+	// Only echo PII as saved after the UPDATE actually succeeded.
 	dom.Aadhaar = driver.Aadhaar
 	dom.PAN = driver.PAN
 	dom.BankDetails = driver.BankDetails
@@ -212,10 +215,13 @@ func (r *SQLRepository) UpdateDriver(ctx context.Context, driver domain.Driver) 
 		UpdatedAt:             updated.UpdatedAt,
 	}
 	if driver.Aadhaar != nil || driver.PAN != nil || driver.BankDetails != nil {
-		_, _ = r.exec(ctx, `UPDATE drivers SET aadhaar = $1, pan = $2, bank_details = $3 WHERE id = $4`,
-			driver.Aadhaar, driver.PAN, driver.BankDetails, string(driver.ID))
+		if _, err := r.exec(ctx, `UPDATE drivers SET aadhaar = $1, pan = $2, bank_details = $3 WHERE id = $4 AND tenant_id = $5`,
+			driver.Aadhaar, driver.PAN, driver.BankDetails, string(driver.ID), tenantIDFromCtx(ctx)); err != nil {
+			return domain.Driver{}, err
+		}
 	}
 	dom := toDomainDriver(d)
+	// Only echo PII as saved after the UPDATE actually succeeded.
 	dom.Aadhaar = driver.Aadhaar
 	dom.PAN = driver.PAN
 	dom.BankDetails = driver.BankDetails

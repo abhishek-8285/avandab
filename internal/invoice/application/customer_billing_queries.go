@@ -412,6 +412,57 @@ func (q *CustomerBillingQueries) CustomerStatement(ctx context.Context, tenantID
 		}
 	}
 
+	// Notes adjust the customer's balance: credits reduce it, debits increase
+	// it. The ledger already carries them; the header totals must too.
+	var totalCreditNotes, totalDebitNotes float64
+	for i := range notes {
+		n := &notes[i]
+		if n.noteType == "credit" {
+			totalCreditNotes += n.total
+		} else {
+			totalDebitNotes += n.total
+		}
+		// Mirror the note into the aging bucket of its invoice.
+		for j := range invoices {
+			if invoices[j].InvoiceNumber != n.invoiceNumber {
+				continue
+			}
+			if invoices[j].Balance <= 0 || invoices[j].PaymentStatus == "paid" {
+				break
+			}
+			adj := n.total
+			if n.noteType == "credit" {
+				adj = -n.total
+			}
+			switch d := invoices[j].DaysOverdue; {
+			case d <= 15:
+				aging.CurrentOr15 += adj
+			case d <= 30:
+				aging.Days16To30 += adj
+				aging.TotalOverdue += adj
+			case d <= 60:
+				aging.Days31To60 += adj
+				aging.TotalOverdue += adj
+			default:
+				aging.Days60Plus += adj
+				aging.TotalOverdue += adj
+			}
+			break
+		}
+	}
+	clampAging := func(v float64) float64 {
+		if v < 0 {
+			return 0
+		}
+		return round2(v)
+	}
+	aging.CurrentOr15 = clampAging(aging.CurrentOr15)
+	aging.Days16To30 = clampAging(aging.Days16To30)
+	aging.Days31To60 = clampAging(aging.Days31To60)
+	aging.Days60Plus = clampAging(aging.Days60Plus)
+	aging.TotalOverdue = clampAging(aging.TotalOverdue)
+	aging.TotalOutstanding = clampAging(totalOutstandingInvoices - totalCreditNotes + totalDebitNotes)
+
 	// 5. Build Unified Chronological Transaction Ledger (Khata)
 	type rawTx struct {
 		date        time.Time
@@ -502,7 +553,7 @@ func (q *CustomerBillingQueries) CustomerStatement(ctx context.Context, tenantID
 	totalInvoiced = round2(totalInvoiced)
 	totalPaid = round2(totalPaid)
 	totalUnbilled = round2(totalUnbilled)
-	netBalanceDue := round2(totalOutstandingInvoices + totalUnbilled)
+	netBalanceDue := round2(totalOutstandingInvoices + totalUnbilled - totalCreditNotes + totalDebitNotes)
 
 	// Clean phone and prefill WhatsApp sharing text
 	cleanPhone := CleanPhoneForWhatsApp(cust.Phone)

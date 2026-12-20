@@ -3,6 +3,7 @@ package aggregate
 import (
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"transport-app/internal/shared"
@@ -242,7 +243,12 @@ func (t *TripAggregate) VerifyStopOTP(stopID string, otp string, now time.Time) 
 		if !t.Stops[i].OTPRequired {
 			return nil
 		}
-		if t.Stops[i].OTPCode != "" && t.Stops[i].OTPCode != otp {
+		// Fail closed: a required OTP must both be supplied and match a
+		// configured code. An empty stored code is a data error, never a pass.
+		if otp == "" {
+			return errors.New("stop OTP required")
+		}
+		if t.Stops[i].OTPCode == "" || t.Stops[i].OTPCode != otp {
 			return errors.New("invalid stop OTP")
 		}
 		if t.Stops[i].OTPExpiresAt != nil && t.Stops[i].OTPExpiresAt.Before(now) {
@@ -448,18 +454,9 @@ func (t *TripAggregate) Deliver(now time.Time) error {
 	if t.Status != TripInTransit && t.Status != TripReachedPickup {
 		return errors.New("trip must be in transit or reached pickup before being delivered")
 	}
-	// For default 2-stop trips or legacy workflow where deliver is called directly,
-	// complete any pending drop stop.
-	for i, s := range t.Stops {
-		if s.StopType != StopTypeDrop || s.Status == StopStatusCompleted || len(t.Stops) > 2 {
-			continue
-		}
-		t.Stops[i].Status = StopStatusCompleted
-		t.Stops[i].ActualArrival = &now
-		t.Stops[i].ActualDeparture = &now
-		t.Stops[i].PODRequired = false
-		t.Stops[i].UpdatedAt = now
-	}
+	// Every stop (including a default drop stop) must be closed through the
+	// stop/POD flow. Force-completing it here cleared PODRequired and hid an
+	// undelivered consignment from the proof-of-delivery audit.
 	// Multi-stop check: if stops are defined, all stops must be completed before overall trip delivery
 	if len(t.Stops) > 0 && !t.AllStopsCompleted() {
 		return errors.New("cannot deliver trip: incomplete stops remain")
@@ -507,8 +504,17 @@ func (t *TripAggregate) RecordCloseReading(odometer float64, now time.Time) erro
 	if t.Status != TripCompleted {
 		return errors.New("close reading requires a completed trip")
 	}
+	if math.IsNaN(odometer) || math.IsInf(odometer, 0) {
+		return errors.New("close odometer reading must be a finite number")
+	}
 	if odometer <= 0 {
 		return errors.New("close odometer reading must be positive")
+	}
+	if t.CloseOdometer != nil {
+		return errors.New("close odometer reading already recorded")
+	}
+	if t.StartOdometer != nil && odometer < *t.StartOdometer {
+		return errors.New("close odometer reading cannot be below the start reading")
 	}
 	t.CloseOdometer = &odometer
 	t.UpdatedAt = now
@@ -517,6 +523,9 @@ func (t *TripAggregate) RecordCloseReading(odometer float64, now time.Time) erro
 
 // RecordStartReading records gate departure reading and facility (ZMOTM_MR SOP p.18).
 func (t *TripAggregate) RecordStartReading(odometer float64, facilityID string, now time.Time) error {
+	if math.IsNaN(odometer) || math.IsInf(odometer, 0) {
+		return errors.New("start odometer reading must be a finite number")
+	}
 	if odometer <= 0 {
 		return errors.New("start odometer reading must be positive")
 	}

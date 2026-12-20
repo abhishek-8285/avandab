@@ -1,6 +1,7 @@
 package aggregate
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -31,6 +32,25 @@ func TestTripAggregate_RecordCloseReading(t *testing.T) {
 	// Non-positive readings mean "not recorded".
 	assert.Error(t, agg.RecordCloseReading(0, now))
 	assert.Error(t, agg.RecordCloseReading(-5, now))
+
+	// A reading is recorded once; NaN/Inf and readings below the start
+	// reading are rejected instead of corrupting the odometer.
+	assert.Error(t, agg.RecordCloseReading(125500, now), "second close reading must be rejected")
+	assert.InDelta(t, 125400.0, *agg.CloseOdometer, 0.001)
+
+	agg2 := NewTripAggregate("tr-c2", shared.TenantID("1"), "TR-C2", nil, "route-1", now.Add(2*time.Hour), "", now)
+	assert.NoError(t, agg2.Schedule(now))
+	assert.NoError(t, agg2.AssignDriver("driver-1", now))
+	assert.NoError(t, agg2.Start(now))
+	assert.NoError(t, agg2.ReachPickup(now))
+	assert.NoError(t, agg2.StartTransit(now))
+	assert.NoError(t, agg2.Deliver(now))
+	assert.NoError(t, agg2.Complete(now))
+	assert.NoError(t, agg2.RecordStartReading(5000, "", now))
+	assert.Error(t, agg2.RecordCloseReading(4999, now), "close reading below start reading must be rejected")
+	assert.Error(t, agg2.RecordCloseReading(math.NaN(), now))
+	assert.Error(t, agg2.RecordCloseReading(math.Inf(1), now))
+	assert.Nil(t, agg2.CloseOdometer)
 }
 
 func TestNewTripAggregate(t *testing.T) {

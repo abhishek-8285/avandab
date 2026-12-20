@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/casbin/casbin/v2"
@@ -66,6 +68,9 @@ func (a *DBAdapter) LoadPolicy(m model.Model) error {
 			_ = m.AddPolicy("p", "p", []string{roleName, resource, action})
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("load role permissions: %w", err)
+	}
 
 	// 2. Load user roles
 	gRows, err := a.db.QueryContext(context.Background(), `
@@ -85,6 +90,9 @@ func (a *DBAdapter) LoadPolicy(m model.Model) error {
 			return err
 		}
 		_ = m.AddPolicy("g", "g", []string{userID, roleName})
+	}
+	if err := gRows.Err(); err != nil {
+		return fmt.Errorf("load user roles: %w", err)
 	}
 
 	return nil
@@ -141,8 +149,15 @@ func NewCasbinAuthorizationService(db *sql.DB) (*CasbinAuthorizationService, err
 }
 
 // Can checks if a user has permission to perform an action on a resource.
+// Callers depend on the bool-only signature, so an internal enforcement error
+// stays a deny (fail closed) but is logged loudly instead of being swallowed.
 func (s *CasbinAuthorizationService) Can(userID string, resource string, action string) bool {
-	allowed, _ := s.enforcer.Enforce(userID, resource, action)
+	allowed, err := s.enforcer.Enforce(userID, resource, action)
+	if err != nil {
+		slog.Error("casbin enforcement failed; denying",
+			"user", userID, "resource", resource, "action", action, "error", err)
+		return false
+	}
 	return allowed
 }
 

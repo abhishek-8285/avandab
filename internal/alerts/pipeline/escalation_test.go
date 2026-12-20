@@ -25,6 +25,7 @@ type mockProvider struct {
 	name     string
 	mu       sync.Mutex
 	messages []channels.Message
+	sendErr  error
 }
 
 func newMockProvider(name string) *mockProvider {
@@ -37,7 +38,14 @@ func (m *mockProvider) Send(ctx context.Context, msg channels.Message) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.messages = append(m.messages, msg)
-	return nil
+	return m.sendErr
+}
+
+// SetSendErr flips the provider between healthy and failing (race-safe).
+func (m *mockProvider) SetSendErr(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sendErr = err
 }
 
 func (m *mockProvider) Messages() []channels.Message {
@@ -477,4 +485,53 @@ func TestEscalation_TargetRoleResolvesTenantUsers(t *testing.T) {
 		[]string{msgs[0].Email, msgs[1].Email})
 	assert.NotContains(t, []string{msgs[0].Email, msgs[1].Email}, "other@t43.test",
 		"cross-tenant user must never receive the escalation")
+}
+
+// TestEscalation_SendFailureKeepsStepForRetry pins M55: a failed delivery
+// must not advance the escalation step; the next tick retries it.
+func TestEscalation_SendFailureKeepsStepForRetry(t *testing.T) {
+	db := newAlertsTestDB(t)
+	repo := sqliterepo.NewAlertRepository(db)
+	flaky := newMockProvider("in_app")
+	providers := map[string]channels.Provider{"in_app": flaky}
+	engine := NewEngine(repo, providers, nil)
+	escalator := NewEscalator(repo, providers, nil)
+
+	startTime := time.Date(2026, 8, 19, 14, 0, 0, 0, time.UTC)
+	clk := &mockClock{current: startTime}
+	engine.SetClock(clk)
+	escalator.SetClock(clk)
+
+	_, err := db.Exec(`
+		UPDATE alert_rules
+		SET escalation_schedule = '[{"after_seconds":60,"target_role":"dispatcher","channel":"in_app"}]'
+		WHERE id = 'rule_temp_breach'`)
+	require.NoError(t, err)
+
+	ctx := shared.ContextWithTenantID(context.Background(), "tenant-42")
+	ev := events.Event{Type: "AlertEvent", Payload: map[string]interface{}{
+		"source": "telemetry", "alert_type": "temp_breach", "severity": "critical",
+		"vehicle_id": "v-fail-1", "title": "Temp", "details": "hot",
+	}}
+	require.NoError(t, engine.ProcessEvent(ctx, ev))
+
+	flaky.SetSendErr(errors.New("smtp down"))
+	clk.Advance(65 * time.Second)
+	require.NoError(t, escalator.Tick(ctx))
+
+	alert, err := repo.FindOpenByDedupKey(ctx, "telemetry:temp_breach:v-fail-1")
+	require.NoError(t, err)
+	require.NotNil(t, alert)
+	assert.Equal(t, 0, alert.EscalationStep, "failed delivery must not advance the step")
+	require.NotNil(t, alert.NextEscalationAt, "step must stay scheduled for retry")
+	assert.Equal(t, startTime.Add(60*time.Second), *alert.NextEscalationAt)
+
+	// Provider recovers: the same step is delivered and only then advances.
+	flaky.SetSendErr(nil)
+	require.NoError(t, escalator.Tick(ctx))
+	alert, err = repo.FindOpenByDedupKey(ctx, "telemetry:temp_breach:v-fail-1")
+	require.NoError(t, err)
+	require.NotNil(t, alert)
+	assert.Equal(t, 1, alert.EscalationStep)
+	assert.Nil(t, alert.NextEscalationAt, "last step leaves no next escalation")
 }

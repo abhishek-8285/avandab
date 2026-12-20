@@ -182,8 +182,25 @@ func (s *service) checkQuotaTx(ctx context.Context, tx *sql.Tx, tenantID shared.
 		_, err = execCtx(ctx, `
 			INSERT INTO tenant_usage_meters (id, tenant_id, quota_key, period_start, period_end, used_quantity, reserved_quantity, max_quantity, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			ON CONFLICT (tenant_id, quota_key, period_start, period_end) DO NOTHING
 		`, meter.ID, string(tenantID), string(quotaKey), meter.PeriodStart.Format(time.RFC3339), meter.PeriodEnd.Format(time.RFC3339), 0, 0, maxQty, now.Format(time.RFC3339))
 		if err != nil {
+			return nil, err
+		}
+		// A concurrent first request may have inserted the row first; always
+		// read back the persisted meter instead of returning the losing copy.
+		err = queryRow(ctx, `
+			SELECT id, tenant_id, quota_key, period_start, period_end, used_quantity, reserved_quantity, max_quantity, updated_at
+			FROM tenant_usage_meters
+			WHERE tenant_id = $1 AND quota_key = $2 AND period_start <= $3 AND period_end >= $4
+		`, string(tenantID), string(quotaKey), now.Format(time.RFC3339), now.Format(time.RFC3339)).Scan(
+			&meter.ID, &meter.TenantID, &meter.QuotaKey, &stStr, &endStr, &meter.UsedQuantity, &meter.ReservedQuantity, &meter.MaxQuantity, &upStr,
+		)
+		if err == nil {
+			meter.PeriodStart, _ = parseTime(stStr)
+			meter.PeriodEnd, _ = parseTime(endStr)
+			meter.UpdatedAt, _ = parseTime(upStr)
+		} else if err != sql.ErrNoRows {
 			return nil, err
 		}
 	} else if err != nil {
@@ -385,13 +402,47 @@ func (s *service) CommitBooking(ctx context.Context, tx *sql.Tx, tenantID shared
 	return s.CommitQuota(ctx, tx, tenantID, domain.QuotaMaxTripsPerMonth, 1, reserveKey(bookingID, "commit"), "booking", bookingID)
 }
 
-// ReleaseBooking returns the hold when a booking is cancelled before use.
+// ReleaseBooking returns the hold when a booking is cancelled or deleted
+// before use. Idempotent per booking: a committed booking keeps its usage
+// (releasing it would steal another booking's hold), and a second release is
+// a no-op.
 func (s *service) ReleaseBooking(ctx context.Context, tx *sql.Tx, tenantID shared.TenantID, bookingID string) error {
 	if _, err := s.GetSubscription(ctx, tenantID); err != nil {
 		if errors.Is(err, domain.ErrSubscriptionNotFound) {
 			return nil
 		}
 		return err
+	}
+
+	var runner interface {
+		QueryRowContext(context.Context, string, ...any) *sql.Row
+		ExecContext(context.Context, string, ...any) (sql.Result, error)
+	} = s.db
+	if tx != nil {
+		runner = tx
+	}
+
+	// Already committed: the hold became usage, nothing to return.
+	var one int
+	if err := runner.QueryRowContext(ctx,
+		`SELECT 1 FROM tenant_usage_events WHERE tenant_id = $1 AND idempotency_key = $2`,
+		string(tenantID), reserveKey(bookingID, "commit")).Scan(&one); err == nil {
+		return nil
+	}
+
+	// Claim the release event first (unique per tenant+key): a retry sees the
+	// existing row and must not decrement the meter twice.
+	res, err := runner.ExecContext(ctx, `
+		INSERT INTO tenant_usage_events (id, tenant_id, quota_key, quantity, idempotency_key, source_entity_type, source_entity_id, timestamp)
+		VALUES ($1, $2, $3, 1, $4, 'booking', $5, $6)
+		ON CONFLICT DO NOTHING`,
+		uuid.NewString(), string(tenantID), string(domain.QuotaMaxTripsPerMonth),
+		reserveKey(bookingID, "release"), bookingID, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil // already released
 	}
 	return s.ReleaseQuota(ctx, tx, tenantID, domain.QuotaMaxTripsPerMonth, 1)
 }
@@ -473,18 +524,12 @@ func (s *service) ProcessSubscriptionWebhook(ctx context.Context, p WebhookEvent
 		p.EventTimestamp = time.Now().UTC()
 	}
 
-	// 1. Replay Idempotency Check
-	var existingID string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT id FROM subscription_webhook_events WHERE provider = $1 AND event_id = $2
-	`, p.Provider, p.EventID).Scan(&existingID)
-	if err == nil {
-		return nil // Already processed idempotently
-	}
-
-	// 2. Lookup Tenant Subscription
+	// 1. Lookup Tenant Subscription. Replay protection is an atomic claim
+	// (INSERT ... ON CONFLICT DO NOTHING) taken inside the write transaction
+	// below — a SELECT-then-INSERT check races two concurrent deliveries into
+	// a UNIQUE conflict and a 500 retry storm.
 	var tenantIDStr, currentStatus string
-	err = s.db.QueryRowContext(ctx, `
+	err := s.db.QueryRowContext(ctx, `
 		SELECT tenant_id, status FROM tenant_subscriptions WHERE provider_subscription_id = $1
 	`, p.ProviderSubscriptionID).Scan(&tenantIDStr, &currentStatus)
 	if err != nil {
@@ -507,6 +552,7 @@ func (s *service) ProcessSubscriptionWebhook(ctx context.Context, p WebhookEvent
 				_, _ = s.db.ExecContext(ctx, `
 					INSERT INTO subscription_webhook_events (id, tenant_id, provider, event_id, event_type, payload_json, provider_subscription_id, event_timestamp, processed_at, status)
 					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, 'IGNORED_OUT_OF_ORDER')
+					ON CONFLICT (provider, event_id) DO NOTHING
 				`, recID, tenantIDStr, p.Provider, p.EventID, p.EventType, p.PayloadJSON, p.ProviderSubscriptionID, p.EventTimestamp.Format(time.RFC3339))
 				return nil
 			}
@@ -552,6 +598,24 @@ func (s *service) ProcessSubscriptionWebhook(ctx context.Context, p WebhookEvent
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Claim the event atomically before applying any side effect. Exactly one
+	// concurrent delivery wins the insert; the losers see no returned id and
+	// return without touching the subscription (no UNIQUE error, no retry).
+	recID := uuid.NewString()
+	var claimedID string
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO subscription_webhook_events (id, tenant_id, provider, event_id, event_type, payload_json, provider_subscription_id, event_timestamp, processed_at, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, 'PROCESSED')
+		ON CONFLICT (provider, event_id) DO NOTHING
+		RETURNING id
+	`, recID, tenantIDStr, p.Provider, p.EventID, p.EventType, p.PayloadJSON, p.ProviderSubscriptionID, p.EventTimestamp.Format(time.RFC3339)).Scan(&claimedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // already claimed by a concurrent delivery
+	}
+	if err != nil {
+		return err
+	}
+
 	if !p.PeriodStart.IsZero() && !p.PeriodEnd.IsZero() {
 		if planID != "" {
 			_, err = tx.ExecContext(ctx, `
@@ -579,16 +643,6 @@ func (s *service) ProcessSubscriptionWebhook(ctx context.Context, p WebhookEvent
 			WHERE provider_subscription_id = $3
 		`, string(newStatus), now.Format(time.RFC3339), p.ProviderSubscriptionID)
 	}
-	if err != nil {
-		return err
-	}
-
-	// 6. Record Processed Webhook Event
-	recID := uuid.NewString()
-	_, err = tx.ExecContext(ctx, `
-		INSERT INTO subscription_webhook_events (id, tenant_id, provider, event_id, event_type, payload_json, provider_subscription_id, event_timestamp, processed_at, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, 'PROCESSED')
-	`, recID, tenantIDStr, p.Provider, p.EventID, p.EventType, p.PayloadJSON, p.ProviderSubscriptionID, p.EventTimestamp.Format(time.RFC3339))
 	if err != nil {
 		return err
 	}

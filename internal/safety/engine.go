@@ -60,7 +60,7 @@ func NewEngine(db *sql.DB, uow ports.UnitOfWork, cfg *fuel.ConfigReader, log *sl
 		idGen:    id.NewUUIDGenerator(),
 		log:      log,
 		tenantID: shared.DefaultTenant, //nolint:tenant-default // single-instance global loop reads bootstrap policy; override per-org via WithTenantID
-		loc:      time.Local,
+		loc:      indiaLocation(),
 		state:    make(map[string]*vehicleState),
 		now:      time.Now,
 	}
@@ -200,23 +200,42 @@ func (e *Engine) activeVehicles(ctx context.Context, policy SafetyPolicy) ([]str
 	if policy.GapTolerance <= 0 {
 		cutoff = e.now().Add(-24 * time.Hour)
 	}
-	rows, err := e.db.QueryContext(ctx,
-		`SELECT DISTINCT vehicle_id FROM telemetry_snapshots
-		 WHERE vehicle_id IS NOT NULL AND vehicle_id != '' AND timestamp > $1
-		 ORDER BY vehicle_id LIMIT $2`, timeStr(cutoff), defaultSnapshotsPerSweep)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
+	// Keyset-paginate the distinct vehicle ids: a single LIMIT page silently
+	// drops every vehicle after the first N (before per-org feature gating).
+	const pageSize = 500
 	var out []string
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
+	after := ""
+	for {
+		page, last, err := func() ([]string, string, error) {
+			rows, err := e.db.QueryContext(ctx,
+				`SELECT DISTINCT vehicle_id FROM telemetry_snapshots
+				 WHERE vehicle_id IS NOT NULL AND vehicle_id != '' AND timestamp > $1 AND vehicle_id > $2
+				 ORDER BY vehicle_id LIMIT $3`, timeStr(cutoff), after, pageSize)
+			if err != nil {
+				return nil, after, err
+			}
+			defer func() { _ = rows.Close() }()
+			var ids []string
+			last := after
+			for rows.Next() {
+				var v string
+				if err := rows.Scan(&v); err != nil {
+					return nil, after, err
+				}
+				ids = append(ids, v)
+				last = v
+			}
+			return ids, last, rows.Err()
+		}()
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, v)
+		out = append(out, page...)
+		if len(page) < pageSize {
+			return out, nil
+		}
+		after = last
 	}
-	return out, rows.Err()
 }
 
 func (e *Engine) processVehicle(ctx context.Context, vehicleID, tenant string, policy SafetyPolicy) (int, error) {
@@ -417,7 +436,8 @@ func alertTitle(eventType string) string {
 func (e *Engine) loadRecent(ctx context.Context, vehicleID string, n int) ([]snapshot, error) {
 	rows, err := e.db.QueryContext(ctx,
 		`SELECT s.id, COALESCE(s.trip_id,''), s.vehicle_id, COALESCE(t.driver_id,''),
-		        s.timestamp, COALESCE(s.speed,0), COALESCE(s.latitude, 0), COALESCE(s.longitude, 0), s.ignition
+		        s.timestamp, COALESCE(s.speed,0), COALESCE(s.latitude, 0), COALESCE(s.longitude, 0), s.ignition,
+		        COALESCE(s.accuracy, 0)
 		 FROM telemetry_snapshots s
 		 LEFT JOIN trips t ON s.trip_id = t.id
 		 WHERE s.vehicle_id = $1
@@ -440,7 +460,8 @@ func (e *Engine) loadRecent(ctx context.Context, vehicleID string, n int) ([]sna
 func (e *Engine) loadAfter(ctx context.Context, vehicleID string, after time.Time) ([]snapshot, error) {
 	rows, err := e.db.QueryContext(ctx,
 		`SELECT s.id, COALESCE(s.trip_id,''), s.vehicle_id, COALESCE(t.driver_id,''),
-		        s.timestamp, COALESCE(s.speed,0), COALESCE(s.latitude, 0), COALESCE(s.longitude, 0), s.ignition
+		        s.timestamp, COALESCE(s.speed,0), COALESCE(s.latitude, 0), COALESCE(s.longitude, 0), s.ignition,
+		        COALESCE(s.accuracy, 0)
 		 FROM telemetry_snapshots s
 		 LEFT JOIN trips t ON s.trip_id = t.id
 		 WHERE s.vehicle_id = $1 AND s.timestamp > $2
@@ -459,7 +480,7 @@ func scanSnapshots(rows *sql.Rows) ([]snapshot, error) {
 		var s snapshot
 		var ign sql.NullBool
 		if err := rows.Scan(&s.id, &s.tripID, &s.vehicleID, &s.driverID,
-			&s.ts, &s.speed, &s.lat, &s.lng, &ign); err != nil {
+			&s.ts, &s.speed, &s.lat, &s.lng, &ign, &s.accuracy); err != nil {
 			return nil, err
 		}
 		if ign.Valid {
@@ -515,4 +536,13 @@ func strOrNull(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// indiaLocation returns Asia/Kolkata. time.Local on the shipped image is UTC,
+// which shifted the night-driving window by 5h30m and misclassified trips.
+func indiaLocation() *time.Location {
+	if loc, err := time.LoadLocation("Asia/Kolkata"); err == nil {
+		return loc
+	}
+	return time.FixedZone("IST", 5*60*60+30*60)
 }

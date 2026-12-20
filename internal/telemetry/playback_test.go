@@ -89,6 +89,8 @@ func TestPlaybackHandler_PaginationTruncated(t *testing.T) {
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
 	require.Len(t, resp.Points, 2)
 	assert.True(t, resp.Truncated)
+	assert.Equal(t, 5, resp.Summary.TotalPoints, "summary covers the whole trip, not one page")
+	assert.Equal(t, 5, resp.Summary.ReturnedPoints)
 	require.NotNil(t, resp.NextFrom)
 	// Follow pagination (RFC3339Nano preserves ms for exclusive cursor)
 	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/trips/t1/playback?limit=2&after="+resp.NextFrom.Format(time.RFC3339Nano), nil)

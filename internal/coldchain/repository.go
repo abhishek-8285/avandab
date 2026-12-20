@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -13,7 +14,7 @@ type Repository interface {
 	UpsertTelemetry(ctx context.Context, telem *ReeferTelemetry) error
 	GetLatestTelemetry(ctx context.Context, tenantID, vehicleID string) (*ReeferTelemetry, error)
 	ListReeferVehicles(ctx context.Context, tenantID string) ([]ColdChainVehicleStatus, error)
-	GetActiveExcursion(ctx context.Context, tenantID, vehicleID string, zoneNumber int) (*TemperatureExcursion, error)
+	GetActiveExcursion(ctx context.Context, tenantID, vehicleID string, zoneNumber int, excursionType string) (*TemperatureExcursion, error)
 	CreateExcursion(ctx context.Context, exc *TemperatureExcursion) error
 	UpdateExcursion(ctx context.Context, exc *TemperatureExcursion) error
 	ListExcursions(ctx context.Context, tenantID, vehicleID, status string, limit, offset int) ([]TemperatureExcursion, int, error)
@@ -60,7 +61,8 @@ func (r *SQLRepository) UpsertProfile(ctx context.Context, p *ReeferProfile) err
 		humidity_monitoring = EXCLUDED.humidity_monitoring,
 		target_humidity_rh = EXCLUDED.target_humidity_rh,
 		defrost_mode = EXCLUDED.defrost_mode,
-		updated_at = EXCLUDED.updated_at`
+		updated_at = EXCLUDED.updated_at
+	WHERE vehicle_reefer_profiles.tenant_id = EXCLUDED.tenant_id`
 
 	humidityInt := 0
 	if p.HumidityMonitoring {
@@ -132,7 +134,8 @@ func (r *SQLRepository) UpsertTelemetry(ctx context.Context, t *ReeferTelemetry)
 		reefer_fuel_level_pct = EXCLUDED.reefer_fuel_level_pct,
 		reefer_battery_v = EXCLUDED.reefer_battery_v,
 		has_active_excursion = EXCLUDED.has_active_excursion,
-		last_sync_at = EXCLUDED.last_sync_at`
+		last_sync_at = EXCLUDED.last_sync_at
+	WHERE vehicle_reefer_telemetry_latest.tenant_id = EXCLUDED.tenant_id`
 
 	excursionInt := 0
 	if t.HasActiveExcursion {
@@ -301,17 +304,19 @@ func (r *SQLRepository) ListReeferVehicles(ctx context.Context, tenantID string)
 	return results, rows.Err()
 }
 
-func (r *SQLRepository) GetActiveExcursion(ctx context.Context, tenantID, vehicleID string, zoneNumber int) (*TemperatureExcursion, error) {
+func (r *SQLRepository) GetActiveExcursion(ctx context.Context, tenantID, vehicleID string, zoneNumber int, excursionType string) (*TemperatureExcursion, error) {
 	query := `SELECT
 		id, tenant_id, vehicle_id, trip_id, zone_number, excursion_type,
 		severity, start_time, end_time, duration_seconds, peak_temp_c,
 		threshold_temp_c, setpoint_c, status, resolution_note, resolved_by,
 		created_at, updated_at
 	FROM reefer_temperature_excursions
-	WHERE tenant_id = $1 AND vehicle_id = $2 AND zone_number = $3 AND status IN ('OPEN', 'ACKNOWLEDGED')
+	WHERE tenant_id = $1 AND vehicle_id = $2 AND zone_number = $3
+	  AND ($4 = '' OR excursion_type = $4)
+	  AND status IN ('OPEN', 'ACKNOWLEDGED')
 	ORDER BY start_time DESC LIMIT 1`
 
-	row := r.db.QueryRowContext(ctx, query, tenantID, vehicleID, zoneNumber)
+	row := r.db.QueryRowContext(ctx, query, tenantID, vehicleID, zoneNumber, excursionType)
 	var e TemperatureExcursion
 	err := row.Scan(
 		&e.ID, &e.TenantID, &e.VehicleID, &e.TripID, &e.ZoneNumber, &e.ExcursionType,
@@ -358,14 +363,15 @@ func (r *SQLRepository) UpdateExcursion(ctx context.Context, e *TemperatureExcur
 		end_time = $1,
 		duration_seconds = $2,
 		peak_temp_c = $3,
-		status = $4,
-		resolution_note = $5,
-		resolved_by = $6,
-		updated_at = $7
-	WHERE tenant_id = $8 AND id = $9`
+		severity = $4,
+		status = $5,
+		resolution_note = $6,
+		resolved_by = $7,
+		updated_at = $8
+	WHERE tenant_id = $9 AND id = $10`
 
 	_, err := r.db.ExecContext(ctx, query,
-		e.EndTime, e.DurationSeconds, e.PeakTempC, e.Status,
+		e.EndTime, e.DurationSeconds, e.PeakTempC, e.Severity, e.Status,
 		e.ResolutionNote, e.ResolvedBy, e.UpdatedAt,
 		e.TenantID, e.ID,
 	)
@@ -590,11 +596,14 @@ func (r *SQLRepository) GetFleetMetrics(ctx context.Context, tenantID string) (*
 
 	var totalTrips, compliantTrips int
 	err = r.db.QueryRowContext(ctx, queryCompliance, tenantID).Scan(&totalTrips, &compliantTrips)
-	if err == nil && totalTrips > 0 {
-		metrics.FleetComplianceRatePct = float64(compliantTrips) / float64(totalTrips) * 100.0
-	} else {
-		metrics.FleetComplianceRatePct = 100.0 // Default 100% when no trips closed
+	if err != nil {
+		// Never fabricate a perfect compliance score on a failed read.
+		return nil, fmt.Errorf("read reefer compliance summary: %w", err)
 	}
+	if totalTrips > 0 {
+		metrics.FleetComplianceRatePct = float64(compliantTrips) / float64(totalTrips) * 100.0
+	}
+	// No closed trips yet: leave the rate at 0 (no data) instead of 100%.
 
 	return metrics, nil
 }

@@ -499,7 +499,7 @@ func (h *ShareHandlers) VerifyPIN(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "share_pin_" + tokenHash,
 			Value:    cookieVal,
-			Path:     "/share/" + token,
+			Path:     "/",
 			HttpOnly: true,
 			Secure:   true,
 			SameSite: http.SameSiteLaxMode,

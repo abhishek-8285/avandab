@@ -49,9 +49,14 @@ func (h *CustomerHandler) getTenantAndCustomer(r *http.Request) (string, string,
 }
 
 func (h *CustomerHandler) CreateQuote(w http.ResponseWriter, r *http.Request) {
-	tenantID, customerID, ok := h.getTenantAndCustomer(r)
+	tenantID, userID, ok := h.getTenantAndCustomer(r)
 	if !ok {
 		httpx.JSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	customerID, err := h.svc.ResolveCustomerID(r.Context(), tenantID, userID)
+	if err != nil {
+		httpx.JSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
 
@@ -71,9 +76,14 @@ func (h *CustomerHandler) CreateQuote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CustomerHandler) CreateBooking(w http.ResponseWriter, r *http.Request) {
-	tenantID, customerID, ok := h.getTenantAndCustomer(r)
+	tenantID, userID, ok := h.getTenantAndCustomer(r)
 	if !ok {
 		httpx.JSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	customerID, err := h.svc.ResolveCustomerID(r.Context(), tenantID, userID)
+	if err != nil {
+		httpx.JSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
 

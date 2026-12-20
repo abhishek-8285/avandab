@@ -75,3 +75,26 @@ func TestAIS140_MissingChecksumTolerated(t *testing.T) {
 		t.Errorf("expected speed 55.0, got %f", frame.Speed)
 	}
 }
+
+// TestAIS140_NoFixIsMarkedInvalid pins M64: a frame without a usable
+// position fix used to be marked valid and advanced the trail to (0,0).
+func TestAIS140_NoFixIsMarkedInvalid(t *testing.T) {
+	raw := "$PVT,864209048123456,31082026,083000,0000.0000,N,0000.0000,E,0.0,0.0,0,0,0"
+	frame, err := DecodeAIS140Packet(raw)
+	if err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if frame.Valid == nil || *frame.Valid {
+		t.Fatalf("zero-coordinate frame must be an invalid fix, got %v", frame.Valid)
+	}
+
+	// Implausible latitude (95 degrees) is equally not a fix.
+	raw = "$PVT,864209048123456,31082026,083000,9500.0000,N,07252.6620,E,0.0,0.0,0,0,0"
+	frame, err = DecodeAIS140Packet(raw)
+	if err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if frame.Valid == nil || *frame.Valid {
+		t.Fatalf("out-of-range latitude must be an invalid fix, got %v", frame.Valid)
+	}
+}

@@ -152,6 +152,22 @@ func TestPortalTracking_DeniesOtherCustomerTrip(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rr.Code, "other customer's trip must not render")
 }
 
+func TestPortalTracking_DeniesBookinglessTripWithoutCustomerLink(t *testing.T) {
+	db := newCustomersSelectedDB(t)
+	app := newCustomersSelectedApp(t, db, nil)
+	seedPortalTrackingLane(t, app)
+	// A trip without a booking has no customer_users path to the requester;
+	// it must not become readable through a tautological predicate.
+	_, err := app.DB.Exec(`INSERT INTO trips (id, trip_number, route_id, departure_time, status, tenant_id)
+		VALUES ('t-null', 'TRP-NULL', 'rt-1', '2026-09-15', 'in_transit', '1')`)
+	require.NoError(t, err)
+	h := NewCustomerPortalHandlers(app)
+
+	rr := httptest.NewRecorder()
+	h.Tracking(rr, portalTrackingReq("t-null", "u-portal"))
+	assert.Equal(t, http.StatusNotFound, rr.Code, "booking-less trip must not be readable without an explicit customer link")
+}
+
 func TestPortalTracking_RendersOwnedTripWithStops(t *testing.T) {
 	db := newCustomersSelectedDB(t)
 	app := newCustomersSelectedApp(t, db, nil)

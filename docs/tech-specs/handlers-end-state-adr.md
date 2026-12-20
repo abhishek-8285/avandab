@@ -1038,3 +1038,14 @@ admin/console/cron/test consumers, then delete the fields and service types.
 - `docs/09-CODEBASE-AND-FEATURE-ASSESSMENT.md` §3.1, §5 (architecture 6/10)
 - `docs/ROADMAP.md` Phase A8
 - `internal/architecture/ratchet_test.go` (enforcement)
+
+## Amendment 2026-12-19: bookings.go cap raised for form-safety fixes
+
+`internal/handlers/bookings.go` grew from 439 to 504 lines (cap 458 → 504) while
+fixing audit M39/M42/M43: price input is validated before it reaches
+`FloatToMoney`, the create form carries a per-render idempotency key (and keeps
+it across validation re-renders), and a failed create re-renders with the
+customer/route dropdown data instead of an unusable form. This is a
+correctness/security fix, not a new domain port; the cap is raised to the exact
+new size, and the file must shrink before it can grow again. The ratchet still
+enforces zero raw SQL in `handlers/` and the per-file SQL caps unchanged.

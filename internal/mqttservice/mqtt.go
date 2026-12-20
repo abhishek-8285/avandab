@@ -39,15 +39,25 @@ type MQTTBroker struct {
 // (docs/13 §5.2: allow_anonymous false + acl_file) refuses anonymous clients,
 // so an empty username only works against a dev broker.
 func NewMQTTBroker(brokerURL, username, password string, handler TelemetryHandler) *MQTTBroker {
-	client := mqtt.NewClient(brokerOptions(brokerURL, username, password, BackendClientID()))
-	if token := client.Connect(); token.Wait() && token.Error() != nil {
+	b := &MQTTBroker{handler: handler}
+	opts := brokerOptions(brokerURL, username, password, BackendClientID())
+	// (Re)subscribe on every connect: subscriptions are not restored across
+	// reconnects, so without this the backend went deaf after a broker blip.
+	opts.SetOnConnectHandler(func(c mqtt.Client) {
+		log.Printf("[MQTT] Connected to broker at %s", brokerURL)
+		b.client = c
+		b.subscribeTelemetry()
+	})
+	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
+		log.Printf("[MQTT WARNING] Connection lost: %v (reconnecting)", err)
+	})
+	opts.SetAutoReconnect(true)
+	b.client = mqtt.NewClient(opts)
+	if token := b.client.Connect(); token.Wait() && token.Error() != nil {
 		log.Printf("[MQTT WARNING] Could not connect to MQTT Broker (%s): %v (running fallback mode)", brokerURL, token.Error())
 	} else {
 		log.Printf("[MQTT] Connected to broker at %s", brokerURL)
 	}
-
-	b := &MQTTBroker{client: client, handler: handler}
-	b.subscribeTelemetry()
 	return b
 }
 
@@ -108,13 +118,20 @@ func subscriptions(h TelemetryHandler) []subscription {
 }
 
 // subscribeTelemetry subscribes the GPS topics and routes them to the
-// ingestion pipeline (log-only when no handler is wired).
+// ingestion pipeline (log-only when no handler is wired). The SUBACK token is
+// checked in a goroutine: waiting inside OnConnect would deadlock Paho's
+// single message loop.
 func (b *MQTTBroker) subscribeTelemetry() {
-	if !b.client.IsConnected() {
+	if b.client == nil || !b.client.IsConnected() {
 		return
 	}
 	for _, sub := range subscriptions(b.handler) {
-		b.client.Subscribe(sub.topic, 1, sub.handler)
+		tok := b.client.Subscribe(sub.topic, 1, sub.handler)
+		go func(topic string, tok mqtt.Token) {
+			if tok.Wait() && tok.Error() != nil {
+				log.Printf("[MQTT WARNING] Subscribe to %s failed: %v", topic, tok.Error())
+			}
+		}(sub.topic, tok)
 	}
 }
 
