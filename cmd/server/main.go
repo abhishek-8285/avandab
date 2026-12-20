@@ -1250,6 +1250,8 @@ func run() error {
 		app.Maintenance.RegisterAPIRoutes(r)
 		// Maintenance plans (IP41 SOP parity) JSON API — tenant-scoped, maintenance RBAC.
 		app.Maintenance.RegisterPlanAPIRoutes(r)
+		// Paperless inspections JSON API (00219) — tenant-scoped, vehicles/maintenance RBAC.
+		app.Inspections.RegisterAPIRoutes(r)
 		// Fuel issues (TMS_SOP p.9 parity) JSON API — tenant-scoped, fuel RBAC.
 		app.FuelAudit.RegisterFuelIssueAPIRoutes(r)
 		// ZMOTM_MR fleet & operational reports JSON API — tenant-scoped, reports RBAC.
@@ -1837,6 +1839,7 @@ func run() error {
 				r.Use(middleware.ContentSecurityPolicy(cfg.LiveMap.CSPEnabled))
 				r.Route("/tracking", app.Tracking.Routes)
 				r.Route("/maintenance", app.Maintenance.Routes)
+				r.Route("/inspections", app.Inspections.Routes)
 			})
 
 			// Operational alerts (Spec 05 §3)

@@ -1,0 +1,228 @@
+{{template "page_header.html" (dict "Title" "Inspection" "Subtitle" .VehicleLabel)}}
+
+{{$insp := .Inspection}}
+
+<div class="max-w-5xl mx-auto space-y-5">
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+            <h2 class="text-lg font-bold text-on-surface">{{.VehicleLabel}}</h2>
+            <p class="text-xs text-text-muted mt-1">
+                {{if .Template}}{{.Template.Name}} v{{.Template.Version}} · {{.Template.AssetClass}} · {{.Template.InspectionType}}{{end}}
+                · started {{$insp.StartedAt.Format "02-01-2006 15:04"}}
+            </p>
+            {{if $insp.ReviewNotes}}<p class="text-xs text-secondary mt-1">Review notes: {{$insp.ReviewNotes}}</p>{{end}}
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-bold border
+                {{if eq $insp.Status "draft"}}bg-surface-container-low border-border-subtle text-secondary
+                {{else if eq $insp.Status "submitted"}}bg-amber-soft border-amber-line text-amber-mid
+                {{else if eq $insp.Status "approved"}}bg-green-soft border-green-line text-green-mid
+                {{else}}bg-red-soft border-red-line text-red-mid{{end}}">{{$insp.Status}}</span>
+            {{if $insp.Result}}<span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-bold border
+                {{if eq $insp.ResultValue "pass"}}bg-green-soft border-green-line text-green-mid
+                {{else if eq $insp.ResultValue "fail"}}bg-red-soft border-red-line text-red-mid
+                {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">result: {{$insp.Result}}</span>{{end}}
+        </div>
+    </div>
+
+    {{if eq $insp.Status "draft"}}
+    <form method="POST" action="/inspections/{{$insp.ID}}/submit" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-on-surface">Checklist</h3>
+            <span class="text-xs text-text-muted">{{len .Items}} items · <span class="text-status-alert">*</span> mandatory</span>
+        </div>
+        <div class="divide-y divide-border-subtle">
+            {{range .Items}}
+            <div class="p-4 sm:p-5">
+                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-[11px] text-text-muted tabular-nums">#{{.Seq}}</span>
+                            <span class="text-sm font-semibold text-on-surface">{{.Label}}</span>
+                            {{if .Mandatory}}<span class="text-status-alert text-xs font-bold">*</span>{{end}}
+                            {{if .PhotoRequired}}<span class="inline-flex px-1.5 py-0.5 text-[10px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-bold">photo required</span>{{end}}
+                            {{if .WorkOrderID}}<a href="/maintenance/work-orders/{{.WorkOrderID}}" class="text-[11px] text-primary font-semibold hover:underline">job card</a>{{end}}
+                        </div>
+                        {{if .HelpText}}<p class="text-xs text-text-muted mt-1">{{.HelpText}}</p>{{end}}
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2 sm:w-[22rem] shrink-0">
+                        {{if eq .ItemType "pass_fail"}}
+                        <select aria-label="Result for {{.Label}}" name="passed_{{.ID}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-2 py-2 text-sm">
+                            <option value="">Not checked</option>
+                            <option value="pass" {{if eq .PassedValue "pass"}}selected{{end}}>Pass</option>
+                            <option value="fail" {{if eq .PassedValue "fail"}}selected{{end}}>Fail</option>
+                            <option value="na" {{if eq .PassedValue "na"}}selected{{end}}>N/A</option>
+                        </select>
+                        {{else if eq .ItemType "yes_no"}}
+                        <select aria-label="Result for {{.Label}}" name="passed_{{.ID}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-2 py-2 text-sm">
+                            <option value="">Not checked</option>
+                            <option value="yes" {{if eq .YesNoValue "yes"}}selected{{end}}>Yes</option>
+                            <option value="no" {{if eq .YesNoValue "no"}}selected{{end}}>No</option>
+                            <option value="na" {{if eq .YesNoValue "na"}}selected{{end}}>N/A</option>
+                        </select>
+                        {{else}}
+                        <input aria-label="Answer for {{.Label}}" name="answer_{{.ID}}" value="{{.Answer}}" placeholder="{{if eq .ItemType "photo"}}Photo reference{{else}}Reading / observation{{end}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-2 py-2 text-sm">
+                        {{end}}
+                        <input aria-label="Notes for {{.Label}}" name="notes_{{.ID}}" value="{{.Notes}}" placeholder="Notes" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-2 py-2 text-sm">
+                    </div>
+                </div>
+                {{if .Photos}}
+                <div class="flex flex-wrap gap-2 mt-2">
+                    {{range .Photos}}<a href="{{.FileURL}}" target="_blank" rel="noopener" class="text-[11px] text-primary font-semibold hover:underline">photo</a>{{end}}
+                </div>
+                {{end}}
+            </div>
+            {{end}}
+        </div>
+
+        <div class="px-5 py-4 border-t border-border-subtle space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="odometer_km" class="block text-eyebrow text-text-muted mb-1.5">Odometer (km)</label>
+                    <input id="odometer_km" name="odometer_km" type="number" step="0.1" min="0" value="{{if $insp.OdometerKM}}{{$insp.OdometerKM}}{{end}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm tabular-nums">
+                </div>
+                <div>
+                    <label for="engine_hours" class="block text-eyebrow text-text-muted mb-1.5">Engine hours</label>
+                    <input id="engine_hours" name="engine_hours" type="number" step="0.1" min="0" value="{{if $insp.EngineHours}}{{$insp.EngineHours}}{{end}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm tabular-nums">
+                </div>
+            </div>
+        </div>
+
+        <div class="px-5 py-4 border-t border-border-subtle">
+            <h3 class="text-sm font-bold text-on-surface mb-3">Signatures <span class="text-status-alert">*</span></h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {{if $insp.DriverID}}
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-eyebrow text-text-muted">Driver</span>
+                        <button type="button" onclick="window.clearInspectionSignature['sig-driver']()" class="text-[11px] text-secondary hover:text-on-surface">Clear</button>
+                    </div>
+                    <canvas id="sig-driver" width="500" height="140" class="w-full h-28 rounded-lg border border-border-subtle bg-white touch-none"></canvas>
+                    <input type="hidden" name="driver_signature_data" id="data-driver">
+                </div>
+                {{end}}
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-eyebrow text-text-muted">Inspector</span>
+                        <button type="button" onclick="window.clearInspectionSignature['sig-inspector']()" class="text-[11px] text-secondary hover:text-on-surface">Clear</button>
+                    </div>
+                    <canvas id="sig-inspector" width="500" height="140" class="w-full h-28 rounded-lg border border-border-subtle bg-white touch-none"></canvas>
+                    <input type="hidden" name="inspector_signature_data" id="data-inspector">
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mt-4">
+                <button type="submit" formaction="/inspections/{{$insp.ID}}/submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Submit inspection</button>
+                <button type="submit" formaction="/inspections/{{$insp.ID}}/draft" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-low transition">Save draft</button>
+            </div>
+        </div>
+    </form>
+    {{else}}
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Checklist snapshot</h3></div>
+        <div class="divide-y divide-border-subtle">
+            {{range .Items}}
+            <div class="px-5 py-3 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <span class="text-[11px] text-text-muted tabular-nums">#{{.Seq}}</span>
+                    <span class="text-sm font-semibold text-on-surface">{{.Label}}</span>
+                    {{if .Notes}}<p class="text-xs text-text-muted">{{.Notes}}</p>{{end}}
+                    {{if .WorkOrderID}}<a href="/maintenance/work-orders/{{.WorkOrderID}}" class="text-[11px] text-primary font-semibold hover:underline">job card</a>{{end}}
+                </div>
+                <span class="text-xs font-bold
+                    {{if .Failed}}text-red-mid{{else if eq .PassedValue "pass"}}text-green-mid{{else}}text-secondary{{end}}">
+                    {{if .PassedValue}}{{.PassedValue}}{{else if .YesNoValue}}{{.YesNoValue}}{{else if .Answer}}{{.Answer}}{{else}}—{{end}}
+                </span>
+            </div>
+            {{end}}
+        </div>
+    </div>
+    {{end}}
+
+    {{if $insp.Media}}
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Evidence</h3></div>
+        <div class="p-4 flex flex-wrap gap-2">
+            {{range $insp.Media}}
+            <a href="{{.FileURL}}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-low border border-border-subtle text-xs font-semibold text-primary hover:bg-surface-container transition">
+                <span>{{.MediaType}}</span>
+            </a>
+            {{end}}
+        </div>
+    </div>
+    {{end}}
+
+    {{if and (eq $insp.Status "draft") .CanCapture}}
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Attach photo evidence</h3></div>
+        <div class="p-4 space-y-3">
+            {{range .Items}}
+            <form method="POST" action="/inspections/{{$insp.ID}}/media" enctype="multipart/form-data" class="flex flex-col sm:flex-row sm:items-center gap-2">
+                <input type="hidden" name="item_id" value="{{.ID}}">
+                <input type="hidden" name="media_type" value="photo">
+                <span class="text-xs font-semibold text-secondary sm:w-56 truncate">{{.Label}}{{if .PhotoRequired}} <span class="text-status-alert">*</span>{{end}}</span>
+                <input type="file" name="photo" accept="image/*,application/pdf" aria-label="Photo for {{.Label}}" class="flex-1 text-xs">
+                <button type="submit" class="px-3 py-1.5 rounded-full bg-surface-container-low border border-border-subtle text-xs font-semibold hover:bg-surface-container transition">Upload</button>
+            </form>
+            {{end}}
+        </div>
+    </div>
+    {{end}}
+
+    {{if and (eq $insp.Status "submitted") .CanReview}}
+    <form method="POST" action="/inspections/{{$insp.ID}}/review" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Review decision</h3></div>
+        <div class="p-5 space-y-3">
+            <textarea name="review_notes" rows="3" placeholder="Review notes" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm"></textarea>
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" name="decision" value="approve" class="px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Approve</button>
+                <button type="submit" name="decision" value="reject" class="px-4 py-2 rounded-full bg-red-soft border border-red-line text-red-mid text-sm font-semibold hover:bg-red-500/10 transition">Reject</button>
+            </div>
+        </div>
+    </form>
+    {{end}}
+</div>
+
+{{if eq $insp.Status "draft"}}
+<script>
+(function () {
+    window.clearInspectionSignature = window.clearInspectionSignature || {};
+    function pad(canvasId, dataId) {
+        var c = document.getElementById(canvasId);
+        var hidden = document.getElementById(dataId);
+        if (!c || !hidden) return;
+        var ctx = c.getContext('2d');
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#111';
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        var drawing = false;
+        function pos(e) {
+            var rect = c.getBoundingClientRect();
+            var src = e.touches ? e.touches[0] : e;
+            return {
+                x: (src.clientX - rect.left) * (c.width / rect.width),
+                y: (src.clientY - rect.top) * (c.height / rect.height)
+            };
+        }
+        function start(e) { drawing = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); }
+        function move(e) { if (!drawing) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); e.preventDefault(); }
+        function end() { drawing = false; }
+        c.addEventListener('mousedown', start);
+        c.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', end);
+        c.addEventListener('touchstart', start, { passive: false });
+        c.addEventListener('touchmove', move, { passive: false });
+        c.addEventListener('touchend', end);
+        window.clearInspectionSignature[canvasId] = function () {
+            ctx.clearRect(0, 0, c.width, c.height);
+            hidden.value = '';
+        };
+        hidden.form.addEventListener('submit', function () {
+            if (hidden.value === '') hidden.value = c.toDataURL('image/png');
+        });
+    }
+    pad('sig-driver', 'data-driver');
+    pad('sig-inspector', 'data-inspector');
+})();
+</script>
+{{end}}
