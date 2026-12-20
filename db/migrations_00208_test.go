@@ -59,7 +59,7 @@ func TestMigration00208ReconciliationAgent(t *testing.T) {
 		 VALUES ('item-x', 'missing-tenant', 'manual', 'x', 1, datetime('now'))`)
 	require.Error(t, err, "tenant FK trigger must reject an unknown tenant")
 
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 207)
 	require.NoError(t, err)
 
 	var tables int

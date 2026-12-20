@@ -73,7 +73,7 @@ func TestMigration00211AIMasterImport(t *testing.T) {
 		`INSERT INTO import_jobs (id, tenant_id, entity_type) VALUES ('job-x', 'missing-tenant', 'customer')`)
 	require.Error(t, err, "tenant FK trigger must reject an unknown tenant")
 
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 210)
 	require.NoError(t, err)
 
 	var tables int

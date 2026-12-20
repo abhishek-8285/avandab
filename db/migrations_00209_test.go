@@ -72,7 +72,7 @@ func TestMigration00209SettlementBatches(t *testing.T) {
 		`INSERT INTO settlement_batches (id, tenant_id, batch_number) VALUES ('batch-x', 'missing-tenant', 'B-X')`)
 	require.Error(t, err, "tenant FK trigger must reject an unknown tenant")
 
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 208)
 	require.NoError(t, err)
 
 	var n int

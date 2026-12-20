@@ -76,7 +76,7 @@ func TestMigration00207CollectionsAgent(t *testing.T) {
 		`INSERT INTO collection_runs (id, tenant_id) VALUES ('run-x', 'missing-tenant')`)
 	require.Error(t, err, "tenant FK trigger must reject an unknown tenant")
 
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 206)
 	require.NoError(t, err)
 
 	var tables int

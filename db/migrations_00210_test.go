@@ -65,7 +65,7 @@ func TestMigration00210SAPIntegrationSync(t *testing.T) {
 		 VALUES ('map-x', 'invoice', 'inv-x', 'sap', 'SAP-X', 'missing-tenant')`)
 	require.Error(t, err, "tenant FK trigger must reject an unknown tenant")
 
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 209)
 	require.NoError(t, err)
 
 	var n int
