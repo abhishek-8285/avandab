@@ -18,7 +18,7 @@
         </form>
         <a href="/accounting/trial-balance" class="text-sm font-semibold text-primary text-decoration-none">Trial balance</a>
         <a href="/accounting/accounts" class="text-sm font-semibold text-primary text-decoration-none">Chart of accounts</a>
-        <span class="ml-auto inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-bold
+        <span class="ml-auto inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold
             {{if .Sheet.Balanced}}bg-emerald-soft border-emerald-line text-emerald-strong{{else}}bg-amber-soft border-amber-line text-amber-strong{{end}}">
             {{if .Sheet.Balanced}}Balanced{{else}}Out by {{template "acc_money" .Sheet.DifferenceMinor}}{{end}}
         </span>
@@ -27,17 +27,17 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
             {{template "acc_bs_section" .Sheet.Assets}}
-            <div class="mt-4 pt-3 border-t border-border-subtle flex justify-between text-sm font-bold">
+            <div class="mt-4 pt-3 border-t border-border-subtle flex justify-between text-sm font-semibold">
                 <span>Total assets</span><span class="tabular-nums">{{template "acc_money" .Sheet.TotalAssetsMinor}}</span>
             </div>
         </div>
         <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
             {{template "acc_bs_section" .Sheet.Liabilities}}
-            <div class="mt-4 pt-3 border-t border-border-subtle flex justify-between text-sm font-bold">
+            <div class="mt-4 pt-3 border-t border-border-subtle flex justify-between text-sm font-semibold">
                 <span>Total liabilities</span><span class="tabular-nums">{{template "acc_money" .Sheet.TotalLiabilitiesMinor}}</span>
             </div>
             <div class="mt-3">{{template "acc_bs_section" .Sheet.Equity}}</div>
-            <div class="mt-3 pt-3 border-t border-border-subtle flex justify-between text-sm font-bold">
+            <div class="mt-3 pt-3 border-t border-border-subtle flex justify-between text-sm font-semibold">
                 <span>Total equity</span><span class="tabular-nums">{{template "acc_money" .Sheet.TotalEquityMinor}}</span>
             </div>
         </div>
@@ -46,7 +46,7 @@
 {{end}}
 
 {{define "acc_bs_section"}}
-<h2 class="text-xs font-bold uppercase tracking-wide text-text-muted mb-2">{{.Name}}</h2>
+<h2 class="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">{{.Name}}</h2>
 {{if .Lines}}
 <table class="w-full text-sm">
     <tbody>

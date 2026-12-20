@@ -9,7 +9,7 @@
     <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
             <div class="text-xs uppercase tracking-wide text-text-muted">{{.Ledger.Account.AccountType}} · {{.Ledger.Account.NormalBalance}} balance</div>
-            <h2 class="text-lg font-bold">{{.Ledger.Account.Code}} {{.Ledger.Account.Name}}</h2>
+            <h2 class="text-lg font-semibold">{{.Ledger.Account.Code}} {{.Ledger.Account.Name}}</h2>
         </div>
         <form method="GET" action="/accounting/accounts/{{.Ledger.Account.ID}}/ledger" class="flex items-center gap-2">
             <input type="date" name="from" value="{{.From}}" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5 text-sm">
@@ -50,7 +50,7 @@
                     <tr><td colspan="6" class="px-3 py-6 text-center text-text-muted">No posted lines.</td></tr>
                     {{end}}
                 </tbody>
-                <tfoot class="bg-surface-container-low font-bold">
+                <tfoot class="bg-surface-container-low font-semibold">
                     <tr>
                         <td class="px-3 py-2.5" colspan="3">Closing</td>
                         <td class="px-3 py-2.5" colspan="2"></td>

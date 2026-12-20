@@ -5,7 +5,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <p class="text-xs uppercase text-text-muted">{{.Item.Source}}</p>
-                <h2 class="text-lg font-bold font-mono">{{.Item.SourceRef}}</h2>
+                <h2 class="text-lg font-semibold font-mono">{{.Item.SourceRef}}</h2>
                 <p class="text-sm text-text-muted">{{datetime .Item.OccurredAt}} · {{.Item.Direction}} · {{.Item.Currency}} {{.Item.AmountMajor}}</p>
             </div>
             <span class="badge {{statusBadge .Item.Status}}">{{.Item.Status}}</span>
@@ -18,7 +18,7 @@
 
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
         <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between">
-            <h3 class="text-sm font-bold">Proposals</h3>
+            <h3 class="text-sm font-semibold">Proposals</h3>
             <span class="text-xs text-text-muted">{{len .Proposals}}</span>
         </div>
         <div class="divide-y divide-border-subtle">
@@ -30,7 +30,7 @@
                         <span class="text-sm font-semibold">{{.TargetTable}} / <span class="font-mono text-xs">{{.TargetID}}</span></span>
                         <span class="text-xs text-text-muted">{{.MatchType}}</span>
                     </div>
-                    <span class="text-sm font-bold tabular-nums">{{printf "%.0f" (mul .Confidence 100)}}% match</span>
+                    <span class="text-sm font-semibold tabular-nums">{{printf "%.0f" (mul .Confidence 100)}}% match</span>
                 </div>
                 <p class="text-sm text-text-muted">{{.Rationale}}</p>
                 {{if .DecidedBy}}<p class="text-xs text-text-muted">Decided by {{.DecidedBy}}{{with .DecidedAtString}} at {{.}}{{end}}</p>{{end}}
@@ -54,7 +54,7 @@
     </div>
 
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-        <h3 class="text-sm font-bold mb-1">Manual match</h3>
+        <h3 class="text-sm font-semibold mb-1">Manual match</h3>
         <p class="text-xs text-text-muted mb-3">Posts the statement amount against the invoice through the payment recording service.</p>
         <form method="post" action="/reconciliation/{{.Item.ID}}/match" class="flex flex-wrap items-end gap-2">
             <label class="text-sm">

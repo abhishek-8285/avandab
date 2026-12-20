@@ -2,7 +2,7 @@
     <div class="flex items-center justify-between gap-4">
         <div class="min-w-0">
             <a href="/collections" class="text-sm font-medium text-secondary hover:text-on-surface">← Back to collections</a>
-            <h1 class="text-[22px] sm:text-2xl font-bold tracking-tight text-on-surface font-display mt-1">Case {{.Detail.Case.InvoiceNumber}}</h1>
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display mt-1">Case {{.Detail.Case.InvoiceNumber}}</h1>
             <p class="text-sm text-secondary mt-1">{{.Detail.Case.CustomerName}} · opened {{datetime .Detail.Case.OpenedAt}}</p>
         </div>
         <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wide {{if eq .Detail.Case.Status "escalated"}}badge-alert{{else if eq .Detail.Case.Status "promised"}}badge-info{{else if eq .Detail.Case.Status "contacting"}}badge-warning{{else if eq .Detail.Case.Status "resolved"}}badge-success{{else if eq .Detail.Case.Status "written_off"}}badge-alert{{else}}badge-neutral{{end}}">{{.Detail.Case.Status}}</span>

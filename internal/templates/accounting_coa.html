@@ -14,7 +14,7 @@
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <div class="xl:col-span-1 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
-            <h2 class="text-sm font-bold mb-3">Add account</h2>
+            <h2 class="text-sm font-semibold mb-3">Add account</h2>
             <form method="POST" action="/accounting/accounts" class="grid grid-cols-2 gap-3 text-sm">
                 <input name="code" placeholder="Code e.g. 5400" required class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
                 <input name="name" placeholder="Name" required class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
@@ -42,7 +42,7 @@
         </div>
 
         <div class="xl:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
-            <h2 class="text-sm font-bold mb-3">Hierarchy</h2>
+            <h2 class="text-sm font-semibold mb-3">Hierarchy</h2>
             <ul class="text-sm space-y-1">
                 {{range .Tree}}{{template "acc_node" .}}{{end}}
             </ul>
@@ -50,7 +50,7 @@
     </div>
 
     <div class="mt-5 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
-        <h2 class="text-sm font-bold mb-3">Post manual voucher</h2>
+        <h2 class="text-sm font-semibold mb-3">Post manual voucher</h2>
         <form method="POST" action="/accounting/vouchers" class="space-y-3 text-sm">
             <div class="flex flex-wrap gap-2">
                 <input type="date" name="entry_date" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
@@ -91,7 +91,7 @@
     </div>
 
     <div class="mt-5 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
-        <div class="px-5 py-3 border-b border-border-subtle"><h2 class="text-sm font-bold">Recent vouchers</h2></div>
+        <div class="px-5 py-3 border-b border-border-subtle"><h2 class="text-sm font-semibold">Recent vouchers</h2></div>
         <div class="overflow-x-auto">
             <table class="rtable min-w-full divide-y divide-border-subtle text-sm">
                 <thead class="bg-surface-container-low">

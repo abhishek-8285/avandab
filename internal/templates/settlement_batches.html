@@ -29,10 +29,10 @@
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
         <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
             <div>
-                <h2 class="text-sm font-bold text-on-surface">Batches</h2>
+                <h2 class="text-sm font-semibold text-on-surface">Batches</h2>
                 <p class="text-xs text-text-muted">Newest first · status filter: {{if .StatusFilter}}{{.StatusFilter}}{{else}}all{{end}}</p>
             </div>
-            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{len .Batches}} in view</span>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold tabular-nums border border-border-subtle">{{len .Batches}} in view</span>
         </div>
         {{if .Batches}}
         <div class="overflow-x-auto">
@@ -56,9 +56,9 @@
                         <td class="px-3 py-2 text-sm text-on-surface">{{.PayeeID}}</td>
                         <td class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.PeriodFrom.Format "02 Jan 2006"}} → {{.PeriodTo.Format "02 Jan 2006"}}</td>
                         <td class="px-3 py-2 text-sm text-right tabular-nums" data-numeric>{{.LineCount}}</td>
-                        <td class="px-3 py-2 text-sm text-right tabular-nums font-bold {{if lt .TotalMinor 0}}text-status-alert{{else}}text-on-surface{{end}}" data-numeric>₹{{printf "%.2f" .TotalRupees}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums font-semibold {{if lt .TotalMinor 0}}text-status-alert{{else}}text-on-surface{{end}}" data-numeric>₹{{printf "%.2f" .TotalRupees}}</td>
                         <td class="px-3 py-2 text-center">
-                            <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide {{if eq $st "paid"}}bg-status-success/10 border border-status-success/15 text-status-success{{else if eq $st "pending_approval"}}bg-status-warning/10 border border-status-warning/15 text-status-warning{{else if eq $st "rejected"}}bg-status-alert/10 border border-status-alert/15 text-status-alert{{else if eq $st "failed"}}bg-status-alert/10 border border-status-alert/15 text-status-alert{{else}}bg-status-info/10 border border-status-info/15 text-status-info{{end}}">{{.Status}}</span>
+                            <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq $st "paid"}}bg-status-success/10 border border-status-success/15 text-status-success{{else if eq $st "pending_approval"}}bg-status-warning/10 border border-status-warning/15 text-status-warning{{else if eq $st "rejected"}}bg-status-alert/10 border border-status-alert/15 text-status-alert{{else if eq $st "failed"}}bg-status-alert/10 border border-status-alert/15 text-status-alert{{else}}bg-status-info/10 border border-status-info/15 text-status-info{{end}}">{{.Status}}</span>
                         </td>
                         <td class="px-3 py-2 text-center">
                             <a href="/settlement-batches/{{.ID}}" class="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 px-2.5 py-1 rounded-full hover:bg-primary/10 transition-colors">View</a>
