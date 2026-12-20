@@ -1750,6 +1750,9 @@ func run() error {
 			// Payments
 			r.Route("/payments", app.Payments.Routes)
 
+			// Settlement/bank reconciliation queue
+			r.Route("/reconciliation", app.Reconciliation.Routes)
+
 			// Reports
 			r.Route("/reports", app.Reports.Routes)
 

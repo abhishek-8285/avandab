@@ -106,6 +106,8 @@ type App struct {
 	Trips      *TripHandlers
 	Invoices   *InvoiceHandlers
 	Payments   *PaymentHandlers
+	// Reconciliation matches settlement/bank rows to invoices and payments.
+	Reconciliation *ReconciliationHandlers
 	Reports    *ReportHandlers
 	SettingsH  *SettingsHandlers
 	AuditLogs  *AuditLogHandlers
@@ -243,6 +245,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Trips = &TripHandlers{App: app}
 	app.Invoices = &InvoiceHandlers{App: app}
 	app.Payments = &PaymentHandlers{App: app}
+	app.Reconciliation = &ReconciliationHandlers{App: app}
 	app.Reports = &ReportHandlers{App: app}
 	app.SettingsH = &SettingsHandlers{App: app}
 	app.AuditLogs = &AuditLogHandlers{App: app}
