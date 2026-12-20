@@ -167,6 +167,46 @@ CREATE TABLE breach_incidents (
     created_at              DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at              DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE coaching_module_localizations (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    module_id    TEXT NOT NULL REFERENCES coaching_modules(id) ON DELETE CASCADE,
+    locale       TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    description  TEXT NOT NULL DEFAULT '',
+    content_json TEXT NOT NULL DEFAULT '[]',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (module_id, locale)
+);
+CREATE TABLE coaching_module_risk_events (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    module_id    TEXT NOT NULL REFERENCES coaching_modules(id) ON DELETE CASCADE,
+    event_source TEXT NOT NULL CHECK (event_source IN ('VIDEO','BEHAVIOUR')),
+    event_type   TEXT NOT NULL,
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (module_id, event_source, event_type)
+);
+CREATE TABLE coaching_modules (
+    id                        TEXT PRIMARY KEY,
+    tenant_id                 TEXT NOT NULL,
+    code                      TEXT NOT NULL,
+    title                     TEXT NOT NULL,
+    description               TEXT NOT NULL DEFAULT '',
+    category                  TEXT NOT NULL DEFAULT 'SAFETY' CHECK (category IN ('SAFETY','COMPLIANCE','FUEL','CUSTOMER','OTHER')),
+    source                    TEXT NOT NULL DEFAULT 'LIBRARY' CHECK (source IN ('LIBRARY','CUSTOM')),
+    default_locale            TEXT NOT NULL DEFAULT 'en',
+    duration_seconds          INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
+    content_json              TEXT NOT NULL DEFAULT '[]',
+    quiz_pass_percent         INTEGER NOT NULL DEFAULT 80 CHECK (quiz_pass_percent BETWEEN 0 AND 100),
+    acknowledgement_required  INTEGER NOT NULL DEFAULT 0 CHECK (acknowledgement_required IN (0,1)),
+    status                    TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','PUBLISHED','ARCHIVED')),
+    created_by                TEXT NOT NULL DEFAULT '',
+    created_at                DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at                DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, code)
+);
 CREATE TABLE comm_outbox (
     id              TEXT PRIMARY KEY,
     tenant_id       TEXT NOT NULL,
@@ -765,7 +805,7 @@ CREATE TABLE "drivers" (
     notes               TEXT,
     created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at          DATETIME NOT NULL DEFAULT (datetime('now'))
-, tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, blocked INTEGER NOT NULL DEFAULT 0, blocked_reason TEXT, aadhaar TEXT, pan TEXT, bank_details TEXT, score REAL, tier TEXT, deactivated_at DATETIME, kyc_purged_at DATETIME);
+, tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, blocked INTEGER NOT NULL DEFAULT 0, blocked_reason TEXT, aadhaar TEXT, pan TEXT, bank_details TEXT, score REAL, tier TEXT, deactivated_at DATETIME, kyc_purged_at DATETIME, preferred_language TEXT NOT NULL DEFAULT 'en');
 CREATE TABLE dtc_events (
     id          TEXT PRIMARY KEY,
     vehicle_id  TEXT NOT NULL,
@@ -2931,6 +2971,12 @@ CREATE INDEX idx_bookings_tenant_status_pickup
 CREATE INDEX idx_breach_incidents_detected_at ON breach_incidents(detected_at);
 CREATE INDEX idx_breach_incidents_tenant_status
     ON breach_incidents(tenant_id, status);
+CREATE INDEX idx_coaching_localizations_tenant_locale
+    ON coaching_module_localizations (tenant_id, locale);
+CREATE INDEX idx_coaching_modules_tenant_status
+    ON coaching_modules (tenant_id, status, category);
+CREATE INDEX idx_coaching_risk_events_lookup
+    ON coaching_module_risk_events (tenant_id, event_source, event_type);
 CREATE INDEX idx_comm_outbox_poll ON comm_outbox(status, next_attempt_at);
 CREATE INDEX idx_comm_outbox_tenant ON comm_outbox(tenant_id, created_at);
 CREATE INDEX idx_compliance_checks_entity 
@@ -3485,6 +3531,48 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for breach_incidents.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_localizations_tenant_fk_insert
+BEFORE INSERT ON coaching_module_localizations
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_localizations.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_localizations_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_module_localizations
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_localizations.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_risk_events_tenant_fk_insert
+BEFORE INSERT ON coaching_module_risk_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_risk_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_risk_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_module_risk_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_risk_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_modules_tenant_fk_insert
+BEFORE INSERT ON coaching_modules
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_modules.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_modules_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_modules
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_modules.tenant_id') END;
 END;
 CREATE TRIGGER trg_company_config_tenant_fk_insert
 BEFORE INSERT ON company_config

@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00196_low_fuel_alerts.sql`; next free slot is `00197`.
+`00197_coaching_modules.sql`; next free slot is `00198`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
@@ -192,7 +192,8 @@ which always allocate head-ward from the maximum above.
 | 00194 | work_order_open_dedupe — partial unique index enforcing one open job card per (tenant, vehicle, schedule); the worker treats a conflict as "someone else won" | Audit M95 |
 | 00195 | planned_stops.run_id tenant guard — PG trigger mirroring the SQLite guard from 00160 (referenced planner run must belong to the stop's tenant); SQLite side is a no-op | Multi-tenancy |
 | 00196 | low_fuel_alerts — latched per-vehicle hysteresis state + immutable transition ledger; extends alert_rules/rule_overrides with rearm/debounce/tenant scope; seeds rule_low_fuel | FleetX gap: low-fuel threshold alerts |
-| 00196+ | future specs | reserved |
+| 00197 | coaching_modules — tenant-owned coaching modules, localized variants, risk-event mapping; drivers.preferred_language | FleetX gap: coaching module library |
+| 00197+ | future specs | reserved |
 
 ## Implementation rule
 Pick the number from this table for your feature and update the spec's §3 to
