@@ -1,0 +1,67 @@
+{{define "vendor_portal_dashboard.html"}}
+{{template "page_header.html" (dict "Title" .Dashboard.Vendor.Name "Subtitle" "Carrier collaboration portal")}}
+{{template "customer_brand.html" .}}
+
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <div class="text-xs text-text-muted uppercase">Bids</div>
+        <div class="text-2xl font-black tabular-nums">{{.Dashboard.BidCount}}</div>
+        <div class="text-xs text-text-muted">{{.Dashboard.OpenBidCount}} open · {{.Dashboard.WonBidCount}} won</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <div class="text-xs text-text-muted uppercase">Trips</div>
+        <div class="text-2xl font-black tabular-nums">{{.Dashboard.TripCount}}</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <div class="text-xs text-text-muted uppercase">Payments received</div>
+        <div class="text-2xl font-black tabular-nums">{{priceFormat .Dashboard.PaymentTotal}}</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <div class="text-xs text-text-muted uppercase">Documents needing attention</div>
+        <div class="text-2xl font-black tabular-nums">{{.Dashboard.ExpiringDocs}}</div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-2">Your access</h2>
+        <p class="text-sm">Portal role <span class="badge badge-neutral">{{.Membership.PortalRole}}</span></p>
+        <p class="text-xs text-text-muted mt-2">Portal roles are independent of internal Avandab permissions.</p>
+    </div>
+    <div class="lg:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-2">Shortcuts</h2>
+        <div class="flex flex-wrap gap-2 text-sm">
+            <a href="/vendor-portal/bids" class="px-3 py-2 rounded-full border border-border-subtle text-decoration-none">My bids</a>
+            <a href="/vendor-portal/documents" class="px-3 py-2 rounded-full border border-border-subtle text-decoration-none">Documents</a>
+            <a href="/vendor-portal/profile" class="px-3 py-2 rounded-full border border-border-subtle text-decoration-none">Profile</a>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-2">My trips</h2>
+        <table class="w-full text-sm">
+            <tbody>
+                {{range .Dashboard.Trips}}
+                <tr class="border-t border-border-subtle"><td class="py-2">{{.TripNumber}}</td><td><span class="badge {{statusBadge .Status}}">{{.Status}}</span></td><td class="text-xs tabular-nums">{{datetime .DepartureTime}}</td></tr>
+                {{else}}
+                <tr><td class="py-4 text-text-muted">No trips awarded yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-2">My payments</h2>
+        <table class="w-full text-sm">
+            <tbody>
+                {{range .Dashboard.Payments}}
+                <tr class="border-t border-border-subtle"><td class="py-2">{{.Method}}</td><td class="tabular-nums">{{priceFormat .Amount}}</td><td class="text-xs tabular-nums">{{datetime .PaymentDate}}</td></tr>
+                {{else}}
+                <tr><td class="py-4 text-text-muted">No payments recorded.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+{{end}}

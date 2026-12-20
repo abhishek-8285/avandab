@@ -97,6 +97,8 @@ import (
 	vehicleApp "transport-app/internal/vehicle/application"
 	vehicleAPIHandlers "transport-app/internal/vehicle/presentation/api/handlers"
 
+	"transport-app/internal/vendorportal"
+
 	driverApp "transport-app/internal/driver/application"
 	driverAPIHandlers "transport-app/internal/driver/presentation/api/handlers"
 
@@ -1635,6 +1637,10 @@ func run() error {
 		r.With(middleware.RateLimitDistributed(appCache, 10)).Post("/forgot-password", app.Auth.SubmitForgotPassword)
 		r.Get("/reset-password", app.Auth.ResetPasswordPage)
 		r.With(middleware.RateLimitDistributed(appCache, 10)).Post("/reset-password", app.Auth.SubmitResetPassword)
+		// Vendor invite redemption: the single-use token is the credential,
+		// so this sits with the other public auth flows, not behind RBAC.
+		r.Get("/vendor-invite", app.VendorPortal.InviteAcceptPage)
+		r.With(middleware.RateLimitDistributed(appCache, 10)).Post("/vendor-invite", app.VendorPortal.AcceptInvite)
 		r.With(middleware.RateLimitDistributed(appCache, 10)).Get("/verify-email", app.Auth.VerifyEmailPage)
 		r.Post("/logout", app.Auth.Logout)
 
@@ -1756,6 +1762,10 @@ func run() error {
 
 			// Customers
 			r.Route("/customers", app.Customers.Routes) // Routes
+			// Vendor / carrier collaboration portal (internal admin surface;
+			// external vendor-user routes are mounted separately below).
+			r.Route("/vendors", app.VendorPortal.Routes)
+			r.Route("/vendor-portal", app.VendorPortal.PortalRoutes)
 			r.Route("/routes", app.Routes.Routes)
 
 			// Dispatch planner (multi-route dispatch — Spec D2 §4)
@@ -2158,6 +2168,30 @@ func run() error {
 			}
 		})
 	}
+
+	// Vendor document expiry sweep: PENDING/VERIFIED vendor documents whose
+	// expiry date passed become EXPIRED, tenant by tenant, once a day.
+	runLeadered("vendor_document_expiry", func(ctx context.Context) {
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		sweep := func() {
+			n, err := vendorportal.New(database).SweepExpiredDocumentsAllTenants(ctx, time.Now())
+			if err != nil && !errors.Is(err, context.Canceled) {
+				logger.Error("vendor document expiry sweep failed", "error", err)
+			} else if n > 0 {
+				logger.Info("vendor documents marked expired", "count", n)
+			}
+		}
+		sweep()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				sweep()
+			}
+		}
+	})
 
 	// Nightly PNL daily snapshot (Spec 16 §2): runs every 24 h, first fires
 	// ~1 minute after startup then on a 24 h ticker. Snapshots yesterday for

@@ -102,7 +102,10 @@ type App struct {
 	Drivers   *DriverHandlers
 	Vehicles  *VehicleHandlers
 	Customers *CustomerHandlers
-	Routes    *RouteHandlers
+	// VendorPortal serves the vendor/carrier collaboration portal (internal
+	// admin + external vendor-user surfaces).
+	VendorPortal *VendorPortalHandlers
+	Routes       *RouteHandlers
 	Bookings  *BookingHandlers
 	Trips     *TripHandlers
 	Invoices  *InvoiceHandlers
@@ -251,6 +254,11 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Drivers = &DriverHandlers{App: app}
 	app.Vehicles = &VehicleHandlers{App: app}
 	app.Customers = &CustomerHandlers{App: app}
+	// Vendor portal: internal admin routes + vendor-user portal. Invite links
+	// live in auth_one_time_tokens under their own purpose, so a vendor invite
+	// can never redeem as a password reset.
+	vendorInvites := auth.NewResetTokenStore(72 * time.Hour).WithPersistence(db, "vendor_invite")
+	app.VendorPortal = NewVendorPortalHandlers(app, vendorInvites)
 	app.Routes = &RouteHandlers{App: app}
 	app.Bookings = &BookingHandlers{App: app}
 	app.Trips = &TripHandlers{App: app}
