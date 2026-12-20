@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_engine_runtime_tenant_machine_time
 CREATE INDEX IF NOT EXISTS idx_engine_runtime_driver_time
     ON engine_runtime_sessions(driver_id, engine_on_at DESC) WHERE driver_id IS NOT NULL;
 
-ALTER TABLE vehicles ADD COLUMN engine_hours DOUBLE PRECISION NOT NULL DEFAULT 0;
+ALTER TABLE vehicle_ops_profiles ADD COLUMN engine_hours DOUBLE PRECISION NOT NULL DEFAULT 0;
 
 ALTER TABLE maintenance_plans ADD COLUMN cycle_interval_hours DOUBLE PRECISION;
 ALTER TABLE maintenance_plans ADD COLUMN last_scheduled_hours DOUBLE PRECISION;
@@ -71,6 +71,6 @@ ALTER TABLE maintenance_schedules DROP COLUMN interval_hours;
 ALTER TABLE maintenance_plans DROP COLUMN next_due_hours;
 ALTER TABLE maintenance_plans DROP COLUMN last_scheduled_hours;
 ALTER TABLE maintenance_plans DROP COLUMN cycle_interval_hours;
-ALTER TABLE vehicles DROP COLUMN engine_hours;
+ALTER TABLE vehicle_ops_profiles DROP COLUMN engine_hours;
 DROP TABLE IF EXISTS engine_runtime_sessions;
 DROP TABLE IF EXISTS equipment_site_assignments;

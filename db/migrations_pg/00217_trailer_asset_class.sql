@@ -1,8 +1,9 @@
 -- +goose Up
 -- PG port of 00217_trailer_asset_class.sql
 -- Trailer asset class: coupling history + vehicle asset classification.
--- vehicles.asset_class has no CHECK on purpose (no wide-table rebuild); the
--- allowed values are: prime_mover | trailer | equipment | bus | car | other.
+-- Asset classification lives in vehicle_ops_profiles instead of vehicles (the
+-- wide vehicles table is at its column ceiling). asset_class is app-enforced:
+-- prime_mover | trailer | machinery.
 
 CREATE TABLE IF NOT EXISTS trailer_couplings (
     id                       TEXT PRIMARY KEY,
@@ -31,10 +32,17 @@ CREATE INDEX IF NOT EXISTS idx_trailer_couplings_tenant_status
 CREATE INDEX IF NOT EXISTS idx_trailer_couplings_trailer_time
     ON trailer_couplings(trailer_id, coupled_at DESC);
 
-ALTER TABLE vehicles ADD COLUMN asset_class TEXT NOT NULL DEFAULT 'prime_mover';
-ALTER TABLE vehicles ADD COLUMN asset_subtype TEXT;
-CREATE INDEX IF NOT EXISTS idx_vehicles_tenant_asset_class
-    ON vehicles(tenant_id, asset_class);
+CREATE TABLE IF NOT EXISTS vehicle_ops_profiles (
+    vehicle_id    TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id     TEXT NOT NULL REFERENCES tenants(id),
+    asset_class   TEXT NOT NULL DEFAULT 'prime_mover',
+    asset_subtype TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_ops_profiles_tenant_class
+    ON vehicle_ops_profiles(tenant_id, asset_class);
 
 ALTER TABLE trips ADD COLUMN trailer_id TEXT REFERENCES vehicles(id);
 CREATE INDEX IF NOT EXISTS idx_trips_trailer
@@ -43,7 +51,5 @@ CREATE INDEX IF NOT EXISTS idx_trips_trailer
 -- +goose Down
 DROP INDEX IF EXISTS idx_trips_trailer;
 ALTER TABLE trips DROP COLUMN trailer_id;
-DROP INDEX IF EXISTS idx_vehicles_tenant_asset_class;
-ALTER TABLE vehicles DROP COLUMN asset_subtype;
-ALTER TABLE vehicles DROP COLUMN asset_class;
+DROP TABLE IF EXISTS vehicle_ops_profiles;
 DROP TABLE IF EXISTS trailer_couplings;
