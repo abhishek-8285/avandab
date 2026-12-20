@@ -1756,6 +1756,8 @@ func run() error {
 
 			// Customers
 			r.Route("/customers", app.Customers.Routes) // Routes
+			// Reusable address directory (customer/depot pickup-drop contacts).
+			r.Route("/address-book", app.AddressBook.Routes)
 			r.Route("/routes", app.Routes.Routes)
 
 			// Dispatch planner (multi-route dispatch — Spec D2 §4)
