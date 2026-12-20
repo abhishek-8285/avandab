@@ -151,6 +151,8 @@ type App struct {
 	FASTag *FASTagHandlers
 	// Accounting sync & reconcile handler (Spec 08 §2.2).
 	Accounting *AccountingHandlers
+	// SAP sync status, trigger and message log handler.
+	SAP *SAPHandlers
 	// Settlements handler (Spec 08 §2.1).
 	Settlements *SettlementHandlers
 	// Document vault handler (Spec 08 §2.3).

@@ -53,6 +53,7 @@ import (
 	intEWB "transport-app/internal/integration/ewaybill"
 	intFastag "transport-app/internal/integration/fastag"
 	intOCR "transport-app/internal/integration/ocr"
+	intSAP "transport-app/internal/integration/sap"
 	"transport-app/internal/logging"
 	"transport-app/internal/maintenance"
 	"transport-app/internal/mcp"
@@ -690,6 +691,8 @@ func run() error {
 	app.Accounting = handlers.NewAccountingHandlers(app, accountingConsumer, authSvc)
 	// Real-time balance sheet: statements, chart of accounts, vouchers, close.
 	booksHandlers := handlers.NewBooksHandlers(app)
+	sapService := intSAP.NewService(database, intSAP.NewSAPAdapter(integCfg.SAP))
+	app.SAP = handlers.NewSAPHandlers(app, sapService, authSvc)
 	app.Settlements = handlers.NewSettlementHandlers(app, services.Settlements, authSvc)
 	app.Documents = handlers.NewDocumentHandlers(app, services.Documents, authSvc)
 	app.FilesAPI = handlers.NewFilesAPIHandlers(app, services.Files, authSvc)
@@ -1843,6 +1846,9 @@ func run() error {
 			}
 			if app.Accounting != nil {
 				r.With(featureGate("accounting_sync")).Group(app.Accounting.Mount)
+			}
+			if app.SAP != nil {
+				r.With(featureGate("accounting_sync")).Group(app.SAP.Mount)
 			}
 			if app.Settlements != nil {
 				app.Settlements.Mount(r)

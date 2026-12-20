@@ -33,10 +33,12 @@ import (
 	"transport-app/internal/freightaudit"
 	"transport-app/internal/fuel"
 	geofencedomain "transport-app/internal/geofence/domain"
+	"transport-app/internal/integration/sap"
 	"transport-app/internal/inventory"
 	invoiceapp "transport-app/internal/invoice/application"
 	maintenancedomain "transport-app/internal/maintenance/domain"
 	opserrors "transport-app/internal/operations/errors"
+	"transport-app/internal/reconciliation"
 	"transport-app/internal/reportbuilder"
 	"transport-app/internal/repository"
 	"transport-app/internal/rfq"
@@ -1683,6 +1685,56 @@ func TestAllTemplatesRender(t *testing.T) {
 					},
 				},
 			},
+		}},
+		{"integration_sync", "integration_sync.html", map[string]interface{}{
+			"Title":             "SAP Integration Sync",
+			"User":              user,
+			"AdapterConfigured": true,
+			"RequestError":      "",
+			"States": []sap.State{{
+				ID: "st-1", TenantID: "tenant-1", Adapter: sap.AdapterName,
+				Entity: sap.EntityInvoice, Direction: sap.DirectionOut,
+				Status: sap.StatusError, ErrorCount: 2, LastError: "sap_unavailable: boom",
+			}},
+			"Messages": []sap.Message{{
+				ID: "msg-1", TenantID: "tenant-1", IdempotencyKey: "invoice:inv-1",
+				Direction: sap.DirectionOut, EntityType: sap.EntityInvoice, EntityID: "inv-1",
+				Adapter: sap.AdapterName, PayloadJSON: `{"amount":100}`, Status: "failed",
+				Attempts: 2, LastError: "sap_unavailable: boom", ErrorCode: "sap_unavailable",
+				CreatedAt: now,
+			}},
+		}},
+		{"integration_sync_message", "integration_sync_message.html", map[string]interface{}{
+			"Title": "SAP Sync Message",
+			"User":  user,
+			"Message": sap.Message{
+				ID: "msg-1", TenantID: "tenant-1", IdempotencyKey: "invoice:inv-1",
+				Direction: sap.DirectionOut, EntityType: sap.EntityInvoice, EntityID: "inv-1",
+				Adapter: sap.AdapterName, PayloadJSON: `{"amount":100}`, Status: "failed",
+				Attempts: 2, LastError: "sap_unavailable: boom", ErrorCode: "sap_unavailable",
+				CreatedAt: now,
+			},
+		}},
+		{"reconciliation_queue", "reconciliation_queue.html", map[string]interface{}{
+			"Title": "Reconciliation", "User": user, "Total": 1, "Status": "open", "Page": 1,
+			"Items": []reconciliation.Item{{
+				ID: "item-1", TenantID: "tenant-1", Source: "bank_statement", SourceRef: "UTR-1",
+				Direction: "credit", AmountMinor: 118000, Currency: "INR", OccurredAt: now,
+				Status: "open", RawJSON: `{"utr":"UTR-1"}`, CreatedAt: now, UpdatedAt: now,
+			}},
+		}},
+		{"reconciliation_item", "reconciliation_item.html", map[string]interface{}{
+			"Title": "Reconciliation Item", "User": user,
+			"Item": reconciliation.Item{
+				ID: "item-1", TenantID: "tenant-1", Source: "bank_statement", SourceRef: "UTR-1",
+				Direction: "credit", AmountMinor: 118000, Currency: "INR", OccurredAt: now,
+				Status: "proposed", RawJSON: `{"utr":"UTR-1"}`, CreatedAt: now, UpdatedAt: now,
+			},
+			"Proposals": []reconciliation.Proposal{{
+				ID: "prop-1", TenantID: "tenant-1", ItemID: "item-1", Confidence: 0.92,
+				MatchType: "amount_ref", Status: "proposed", TargetTable: "invoices", TargetID: "inv-1",
+				ScoreDetails: `{"reason":"amount matches"}`, CreatedAt: now,
+			}},
 		}},
 	}
 
