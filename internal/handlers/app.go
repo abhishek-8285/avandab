@@ -22,6 +22,7 @@ import (
 	alertsqlite "transport-app/internal/alerts/repository/sqlite"
 	"transport-app/internal/auth"
 	"transport-app/internal/cache"
+	"transport-app/internal/collection"
 	"transport-app/internal/config"
 	"transport-app/internal/domain"
 	"transport-app/internal/experiments"
@@ -94,25 +95,26 @@ type App struct {
 	PODSigner *podsign.Signer
 
 	// Handler groups
-	Auth       *AuthHandlers
-	OTP        *OTPHandlers
-	Dashboard  *DashboardHandlers
-	Users      *UserHandlers
-	Drivers    *DriverHandlers
-	Vehicles   *VehicleHandlers
-	Customers  *CustomerHandlers
-	Routes     *RouteHandlers
-	Bookings   *BookingHandlers
-	Trips      *TripHandlers
-	Invoices   *InvoiceHandlers
-	Payments   *PaymentHandlers
-	Reports    *ReportHandlers
-	SettingsH  *SettingsHandlers
-	AuditLogs  *AuditLogHandlers
-	Contact    *ContactHandlers
-	Kharcha    *KharchaHandlers
-	Assistant  *AssistantHandlers
-	AgentAdmin *AgentAdminHandlers
+	Auth        *AuthHandlers
+	OTP         *OTPHandlers
+	Dashboard   *DashboardHandlers
+	Users       *UserHandlers
+	Drivers     *DriverHandlers
+	Vehicles    *VehicleHandlers
+	Customers   *CustomerHandlers
+	Routes      *RouteHandlers
+	Bookings    *BookingHandlers
+	Trips       *TripHandlers
+	Invoices    *InvoiceHandlers
+	Payments    *PaymentHandlers
+	Reports     *ReportHandlers
+	SettingsH   *SettingsHandlers
+	AuditLogs   *AuditLogHandlers
+	Contact     *ContactHandlers
+	Kharcha     *KharchaHandlers
+	Collections *CollectionHandlers
+	Assistant   *AssistantHandlers
+	AgentAdmin  *AgentAdminHandlers
 	// OpsErrors powers the /ops/errors triage page + /api/v1/errors API (Spec 16 §4, §5.5).
 	OpsErrors *OpsErrorsHandler
 	// TelemetryDevices powers the device registry / provisioning / quarantine UI.
@@ -248,6 +250,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.AuditLogs = &AuditLogHandlers{App: app}
 	app.Contact = &ContactHandlers{App: app}
 	app.Kharcha = &KharchaHandlers{App: app}
+	app.Collections = NewCollectionHandlers(app, collection.NewService(db))
 	app.Assistant = &AssistantHandlers{App: app}
 	// Device registry / provisioning / quarantine admin UI.
 	app.TelemetryDevices = NewTelemetryDeviceHandlers(app, db, cfg.Telemetry.DeviceSecretPepper)

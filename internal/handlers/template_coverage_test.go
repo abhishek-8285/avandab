@@ -17,6 +17,7 @@ import (
 	"transport-app/internal/auth"
 	bookingapp "transport-app/internal/booking/application"
 	"transport-app/internal/coldchain"
+	"transport-app/internal/collection"
 	ctdomain "transport-app/internal/controltower/domain"
 	"transport-app/internal/domain"
 	domaindaudit "transport-app/internal/domain/audit"
@@ -296,6 +297,38 @@ func TestAllTemplatesRender(t *testing.T) {
 		}},
 		{"kharcha_ledger_rows", "kharcha_ledger_rows.html", map[string]interface{}{
 			"LedgerEntries": []service.KharchaExpense{sampleExpense},
+		}},
+
+		// ---- Collections ----
+		{"collection_desk", "collection_desk.html", map[string]interface{}{
+			"Cases": []collection.Case{{
+				ID: "case-1", TenantID: "tenant-1", InvoiceID: "inv-1", InvoiceNumber: "INV-001",
+				CustomerID: "cust-1", CustomerName: "Acme Logistics", Status: "escalated",
+				Priority: "urgent", OutstandingMinor: 120000, OutstandingINR: "1200.00",
+				OpenedAt: now, UpdatedAt: now,
+			}},
+			"Filter": collection.CaseFilter{Status: "escalated"},
+			"Stats":  CollectionStats{Cases: 1, Escalated: 1, OutstandingMinor: 120000, OutstandingINR: "1200.00"},
+			"User":   user,
+		}},
+		{"collection_case", "collection_case.html", map[string]interface{}{
+			"Detail": collection.CaseDetail{
+				Case: collection.Case{
+					ID: "case-1", TenantID: "tenant-1", InvoiceID: "inv-1", InvoiceNumber: "INV-001",
+					CustomerName: "Acme Logistics", Status: "promised", Priority: "high",
+					OutstandingMinor: 120000, OutstandingINR: "1200.00", PromisedINR: "500.00",
+					PromiseDueAt: &now, NextActionAt: &now, OpenedAt: now, UpdatedAt: now,
+				},
+				Messages: []collection.Message{{
+					ID: "msg-1", Direction: "outbound", Channel: "email", Status: "queued",
+					Subject: "Payment reminder", Body: "Please pay invoice INV-001.", CreatedAt: now,
+				}},
+				Outcomes: []collection.Outcome{{
+					ID: "out-1", CaseID: "case-1", Outcome: "promise_to_pay", AmountMinor: 50000,
+					AmountINR: "500.00", Reward: 0.5, Notes: "caller promised", RecordedAt: now,
+				}},
+			},
+			"User": user,
 		}},
 
 		// ---- Maintenance ----

@@ -1750,6 +1750,9 @@ func run() error {
 			// Payments
 			r.Route("/payments", app.Payments.Routes)
 
+			// Collections desk (dunning cases over overdue invoices)
+			r.Route("/collections", app.Collections.Routes)
+
 			// Reports
 			r.Route("/reports", app.Reports.Routes)
 

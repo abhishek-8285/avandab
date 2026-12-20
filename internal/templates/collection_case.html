@@ -1,0 +1,130 @@
+<div class="space-y-5 max-w-[1200px] mx-auto">
+    <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+            <a href="/collections" class="text-sm font-medium text-secondary hover:text-on-surface">← Back to collections</a>
+            <h1 class="text-[22px] sm:text-2xl font-bold tracking-tight text-on-surface font-display mt-1">Case {{.Detail.Case.InvoiceNumber}}</h1>
+            <p class="text-sm text-secondary mt-1">{{.Detail.Case.CustomerName}} · opened {{datetime .Detail.Case.OpenedAt}}</p>
+        </div>
+        <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wide {{if eq .Detail.Case.Status "escalated"}}badge-alert{{else if eq .Detail.Case.Status "promised"}}badge-info{{else if eq .Detail.Case.Status "contacting"}}badge-warning{{else if eq .Detail.Case.Status "resolved"}}badge-success{{else if eq .Detail.Case.Status "written_off"}}badge-alert{{else}}badge-neutral{{end}}">{{.Detail.Case.Status}}</span>
+    </div>
+
+    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Outstanding</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">₹{{.Detail.Case.OutstandingINR}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Promised</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">{{if .Detail.Case.PromisedINR}}₹{{.Detail.Case.PromisedINR}}{{else}}—{{end}}</div>
+            <div class="text-xs text-text-muted mt-1">{{derefTime .Detail.Case.PromiseDueAt}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Priority / next action</div>
+            <div class="text-lg font-black tracking-tight text-on-surface mt-2 uppercase">{{.Detail.Case.Priority}}</div>
+            <div class="text-xs text-text-muted mt-1">{{derefTime .Detail.Case.NextActionAt}}</div>
+        </div>
+    </div>
+
+    {{if can .User "invoices" "update"}}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface">Record promise to pay</h2>
+            <p class="text-xs text-text-muted mt-1">Parks the case until the promise date; an expired promise escalates on the next sweep.</p>
+            <form method="POST" action="/collections/cases/{{.Detail.Case.ID}}/promise" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label for="promise-amount" class="block text-eyebrow text-text-muted mb-1.5">Amount (INR)</label>
+                    <input id="promise-amount" name="amount" type="number" min="0.01" step="0.01" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface tabular-nums focus:outline-none focus:border-primary">
+                </div>
+                <div>
+                    <label for="promise-due" class="block text-eyebrow text-text-muted mb-1.5">Due date</label>
+                    <input id="promise-due" name="due_date" type="date" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary">
+                </div>
+                <div class="sm:col-span-2">
+                    <label for="promise-notes" class="block text-eyebrow text-text-muted mb-1.5">Notes</label>
+                    <input id="promise-notes" name="notes" type="text" placeholder="Who promised, how, reference" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary">
+                </div>
+                <div class="sm:col-span-2 flex justify-end">
+                    <button type="submit" class="px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition cursor-pointer">Save promise</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface">Record outcome</h2>
+            <p class="text-xs text-text-muted mt-1">Terminal outcomes (paid, written off, closed) end the case.</p>
+            <form method="POST" action="/collections/cases/{{.Detail.Case.ID}}/outcome" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label for="outcome-label" class="block text-eyebrow text-text-muted mb-1.5">Outcome</label>
+                    <select id="outcome-label" name="outcome" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        {{range $o := (chips "Paid" "paid" "Partial payment" "partial_payment" "Promise to pay" "promise_to_pay" "Disputed" "disputed" "Unreachable" "unreachable" "Escalated" "escalated" "Written off" "written_off" "Closed" "closed")}}
+                        <option value="{{$o.Value}}">{{$o.Label}}</option>
+                        {{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="outcome-amount" class="block text-eyebrow text-text-muted mb-1.5">Amount (INR)</label>
+                    <input id="outcome-amount" name="amount" type="number" min="0" step="0.01" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface tabular-nums focus:outline-none focus:border-primary">
+                </div>
+                <div class="sm:col-span-2">
+                    <label for="outcome-notes" class="block text-eyebrow text-text-muted mb-1.5">Notes</label>
+                    <input id="outcome-notes" name="notes" type="text" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary">
+                </div>
+                <div class="sm:col-span-2 flex justify-end">
+                    <button type="submit" class="px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Save outcome</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {{end}}
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle">
+                <h2 class="text-sm font-semibold text-on-surface">Messages</h2>
+                <p class="text-xs text-text-muted">Queued through comm_outbox when the customer has a contact.</p>
+            </div>
+            <div class="divide-y divide-border-subtle">
+                {{range .Detail.Messages}}
+                <div class="px-5 py-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="inline-flex px-2 py-0.5 rounded-full bg-surface-container text-[11px] font-semibold uppercase tracking-wide text-secondary">{{.Channel}} · {{.Direction}}</span>
+                        <span class="text-xs text-text-muted">{{datetime .CreatedAt}}</span>
+                    </div>
+                    <div class="text-sm font-semibold text-on-surface mt-2">{{.Subject}}</div>
+                    <div class="text-sm text-secondary mt-1">{{.Body}}</div>
+                    <div class="text-[11px] text-text-muted mt-1 uppercase tracking-wide">{{.Status}}{{if .SentAt}} · sent {{derefTime .SentAt}}{{end}}</div>
+                </div>
+                {{else}}
+                <div class="px-5 py-8 text-center text-sm text-text-muted">No messages logged yet.</div>
+                {{end}}
+            </div>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle">
+                <h2 class="text-sm font-semibold text-on-surface">Outcome trail</h2>
+                <p class="text-xs text-text-muted">Reward is the derived label fed to the agent loop.</p>
+            </div>
+            <div class="divide-y divide-border-subtle">
+                {{range .Detail.Outcomes}}
+                <div class="px-5 py-3 flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-sm font-semibold text-on-surface uppercase tracking-wide">{{.Outcome}}</div>
+                        <div class="text-xs text-text-muted mt-1">{{.Notes}}{{if .RecordedBy}} · {{.RecordedBy}}{{end}}</div>
+                        <div class="text-xs text-text-muted mt-1">{{datetime .RecordedAt}}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="text-sm font-semibold tabular-nums">₹{{.AmountINR}}</div>
+                        <div class="text-[11px] font-semibold uppercase tracking-wide {{if lt .Reward 0.0}}text-status-alert{{else}}text-emerald-strong{{end}}">reward {{.Reward}}</div>
+                    </div>
+                </div>
+                {{else}}
+                <div class="px-5 py-8 text-center text-sm text-text-muted">No outcomes recorded yet.</div>
+                {{end}}
+            </div>
+        </div>
+    </div>
+</div>
