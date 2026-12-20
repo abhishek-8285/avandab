@@ -67,7 +67,7 @@ CREATE TABLE alert_rules (
     is_active       INTEGER NOT NULL DEFAULT 1,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+, rearm_threshold REAL, debounce_samples INTEGER NOT NULL DEFAULT 3);
 CREATE TABLE alert_sources (
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
@@ -1454,6 +1454,42 @@ CREATE TABLE login_throttle (
     locked_until DATETIME,
     updated_at   DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE low_fuel_alert_events (
+    id                   TEXT PRIMARY KEY,
+    tenant_id            TEXT NOT NULL,
+    vehicle_id           TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    alert_id             TEXT REFERENCES alerts(id) ON DELETE SET NULL,
+    driver_id            TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    trip_id              TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    event_type           TEXT NOT NULL CHECK (event_type IN ('raised','cleared','suppressed','sensor_fault','threshold_changed')),
+    fuel_level_pct       REAL CHECK (fuel_level_pct IS NULL OR fuel_level_pct BETWEEN 0 AND 100),
+    smoothed_level_pct   REAL CHECK (smoothed_level_pct IS NULL OR smoothed_level_pct BETWEEN 0 AND 100),
+    threshold_pct        REAL NOT NULL CHECK (threshold_pct BETWEEN 0 AND 100),
+    rearm_pct            REAL CHECK (rearm_pct IS NULL OR rearm_pct BETWEEN 0 AND 100),
+    tank_capacity_litres REAL CHECK (tank_capacity_litres IS NULL OR tank_capacity_litres > 0),
+    estimated_litres     REAL CHECK (estimated_litres IS NULL OR estimated_litres >= 0),
+    source               TEXT NOT NULL DEFAULT 'telemetry' CHECK (source IN ('telemetry','manual','backfill')),
+    latitude             REAL,
+    longitude            REAL,
+    details              TEXT NOT NULL DEFAULT '{}',
+    occurred_at          DATETIME NOT NULL,
+    created_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE low_fuel_alert_states (
+    vehicle_id         TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id          TEXT NOT NULL,
+    state              TEXT NOT NULL DEFAULT 'normal' CHECK (state IN ('normal','warning')),
+    smoothed_level_pct REAL CHECK (smoothed_level_pct IS NULL OR smoothed_level_pct BETWEEN 0 AND 100),
+    last_level_pct     REAL CHECK (last_level_pct IS NULL OR last_level_pct BETWEEN 0 AND 100),
+    last_level_raw     REAL,
+    level_unit         TEXT CHECK (level_unit IN ('percent','litres')),
+    consecutive_below  INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_below >= 0),
+    consecutive_above  INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_above >= 0),
+    below_since        DATETIME,
+    active_alert_id    TEXT UNIQUE REFERENCES alerts(id) ON DELETE SET NULL,
+    last_evaluated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE maintenance_plans (
     id                    TEXT PRIMARY KEY,
     tenant_id             TEXT NOT NULL,
@@ -2004,7 +2040,7 @@ CREATE TABLE rule_overrides (
     channels    TEXT,
     is_active   INTEGER NOT NULL DEFAULT 1,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+, tenant_id TEXT, entity_type TEXT NOT NULL DEFAULT 'vehicle', rearm_threshold REAL, debounce_samples INTEGER, recipients TEXT);
 CREATE TABLE sessions (
     id         TEXT PRIMARY KEY,
     user_id    TEXT NOT NULL,
@@ -3088,6 +3124,16 @@ CREATE INDEX idx_loadboard_tenant_status
     ON load_board_listings(tenant_id, status, expires_at);
 CREATE INDEX idx_login_throttle_updated
     ON login_throttle(updated_at);
+CREATE INDEX idx_low_fuel_events_alert
+    ON low_fuel_alert_events (alert_id);
+CREATE INDEX idx_low_fuel_events_tenant_time
+    ON low_fuel_alert_events (tenant_id, occurred_at DESC);
+CREATE INDEX idx_low_fuel_events_vehicle_time
+    ON low_fuel_alert_events (vehicle_id, occurred_at DESC);
+CREATE INDEX idx_low_fuel_state_active
+    ON low_fuel_alert_states (tenant_id, state) WHERE state = 'warning';
+CREATE INDEX idx_low_fuel_state_sweep
+    ON low_fuel_alert_states (state, last_evaluated_at);
 CREATE INDEX idx_maint_plans_tenant_status  ON maintenance_plans(tenant_id, status);
 CREATE INDEX idx_maint_plans_tenant_vehicle ON maintenance_plans(tenant_id, vehicle_id);
 CREATE INDEX idx_maint_rec_vehicle ON maintenance_records(vehicle_id, performed_at);
@@ -3200,6 +3246,8 @@ CREATE INDEX idx_rfqs_tenant_status
     ON rfqs(tenant_id, status, bid_deadline);
 CREATE UNIQUE INDEX idx_routes_tenant_normalized
     ON routes (tenant_id, source_normalized, dest_normalized);
+CREATE INDEX idx_rule_overrides_scope
+    ON rule_overrides (rule_id, tenant_id, entity_type, entity_id);
 CREATE INDEX idx_safety_scorecard_tenant_driver
     ON driver_safety_scorecards(tenant_id, driver_id, period_start);
 CREATE INDEX idx_sessions_expires_at ON sessions(expires_at);
@@ -4109,6 +4157,34 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for load_board_listings.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_events_tenant_fk_insert
+BEFORE INSERT ON low_fuel_alert_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON low_fuel_alert_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_states_tenant_fk_insert
+BEFORE INSERT ON low_fuel_alert_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_states.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_states_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON low_fuel_alert_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_states.tenant_id') END;
 END;
 CREATE TRIGGER trg_maint_plans_tenant_fk_insert
 BEFORE INSERT ON maintenance_plans
