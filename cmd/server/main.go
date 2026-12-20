@@ -1264,6 +1264,8 @@ func run() error {
 		app.Inventory.RegisterAPIRoutes(r)
 		// Freight audit and overbilling deductions (P3 3.3) JSON API — tenant-scoped, freight_audit RBAC.
 		app.FreightAudit.RegisterAPIRoutes(r)
+		// Master import desk JSON API — tenant-scoped, reuses master RBAC.
+		app.MasterImport.RegisterAPIRoutes(r)
 		// Report builder and scheduled delivery (P3 3.4) JSON API — tenant-scoped, reports RBAC.
 		app.ReportBuilder.RegisterAPIRoutes(r)
 		// RFQ lane bidding and counter-offer negotiation (P3 3.5) JSON API — tenant-scoped, rfq RBAC.
@@ -1792,6 +1794,7 @@ func run() error {
 			r.Route("/tyres", app.Tyres.Routes)
 			r.Route("/inventory", app.Inventory.Routes)
 			r.Route("/freight-audit", app.FreightAudit.Routes)
+			r.Route("/imports", app.MasterImport.Routes)
 			r.Route("/report-builder", app.ReportBuilder.Routes)
 			r.Route("/rfq", app.RFQ.Routes)
 
