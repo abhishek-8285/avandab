@@ -1771,6 +1771,9 @@ func TestAllTemplatesRender(t *testing.T) {
 		"console.html", "alert_inbox.html", "money_strip.html",
 		"fleet_strip.html", "context_panel.html", "bookings_board.html",
 		"multistop_timeline.html",
+		"import_index.html", "import_job.html",
+		"accounting_coa.html", "accounting_account_ledger.html", "accounting_trial_balance.html", "accounting_balance_sheet.html",
+		"acc_money", "acc_node", "acc_bs_section",
 	} {
 		covered[n] = true
 	}
