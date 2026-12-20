@@ -39,6 +39,11 @@ func TestPostgresGoSQL(t *testing.T) {
 		if strings.Contains(p, "/agent/rl/") || strings.Contains(p, "/rag/") {
 			return true
 		}
+		// SQLite-only crash recovery probes sqlite_master; it never runs on
+		// Postgres (cmd/server guards it by GooseDialect).
+		if strings.Contains(p, "/database/recovery.go") {
+			return true
+		}
 		// datamigrate is sqlite→PG tooling by design: sqlite_master probes
 		// and concatenated DDL/DML that only run against the source/target
 		// explicitly. Covered by its own pg_integration test instead.

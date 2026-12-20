@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 	appdb "transport-app/internal/database"
@@ -631,18 +630,19 @@ func (r *sqlAlertRepository) InboxSnoozeAll(ctx context.Context, ids []string, u
 	}
 	placeholders := strings.Repeat("?,", len(ids))
 	placeholders = placeholders[:len(placeholders)-1]
-	args := make([]any, 0, len(ids)+3)
-	args = append(args, until)
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, until, tenantID)
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	args = append(args, tenantID)
+	// One placeholder style only: Rebind renumbers every "?" for Postgres,
+	// so mixing hand-written "$N" with "?" collides on the PG driver.
 	rebound, rerr := appdb.Rebind(`
 		UPDATE alerts
 		SET ack_status = 'snoozed',
-		    snoozed_until = $1,
+		    snoozed_until = ?,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE ack_status = 'open' AND tenant_id = $` + strconv.Itoa(len(ids)+2) + ` AND id IN (` + placeholders + `)`)
+		WHERE ack_status = 'open' AND tenant_id = ? AND id IN (` + placeholders + `)`)
 	if rerr != nil {
 		return 0, rerr
 	}

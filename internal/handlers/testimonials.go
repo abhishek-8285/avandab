@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -47,7 +48,10 @@ func landingTestimonials() []Testimonial {
 	if path == "" {
 		path = "config/testimonials.json"
 	}
-	raw, err := os.ReadFile(path)
+	// Operator configuration, not request input: clean it so a misconfigured
+	// value cannot wander, and keep the read outside any user-controlled path.
+	path = filepath.Clean(path)
+	raw, err := os.ReadFile(path) // #nosec G703 -- path is operator config (env/default), never user input
 	if err != nil {
 		return nil // absent file is the normal "no testimonials yet" case
 	}
