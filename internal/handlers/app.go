@@ -183,6 +183,9 @@ type App struct {
 	Inventory *InventoryHandlers
 	// FreightAudit powers freight audit, rate cards, GPS/weight variance, and deductions (P3 3.3).
 	FreightAudit *FreightAuditHandlers
+	// MasterImport powers CSV master imports with mapping templates and
+	// per-row validation for vehicles/drivers/customers/routes/freight rates.
+	MasterImport *MasterImportHandlers
 	// ReportBuilder powers custom fleet report builder and scheduled delivery (P3 3.4).
 	ReportBuilder *ReportBuilderHandlers
 	// RFQ powers Request For Quotation lane bidding and multi-round counter-offers (P3 3.5).
@@ -312,6 +315,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Tyres = &TyreHandlers{App: app}
 	app.Inventory = &InventoryHandlers{App: app}
 	app.FreightAudit = &FreightAuditHandlers{App: app}
+	app.MasterImport = NewMasterImportHandlers(app)
 	app.ReportBuilder = &ReportBuilderHandlers{App: app}
 	app.RFQ = &RFQHandlers{App: app}
 	app.ControlTower = NewControlTowerHandlers(app, nil)

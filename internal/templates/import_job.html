@@ -1,0 +1,167 @@
+<div class="space-y-5 max-w-[1600px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-secondary">
+                <a href="/imports" class="hover:text-on-surface">Master Import</a>
+                <span>/</span>
+                <span class="font-mono">{{abbr .Job.ID 18}}</span>
+            </div>
+            <h1 class="text-[22px] sm:text-2xl font-bold tracking-tight text-on-surface font-display mt-1">{{.Job.SourceFile}}</h1>
+            <p class="text-sm text-secondary mt-1">{{.Job.EntityType.Label}} import · <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{statusBadge .Job.Status}}">{{.Job.Status}}</span>
+                {{if eq .Job.Status "validating"}}· ready to commit when valid rows &gt; 0{{end}}
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            {{if and (eq .Job.Status "validating") (gt .Job.ValidRows 0)}}
+            <form method="POST" action="/imports/jobs/{{.Job.ID}}/commit">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">Commit {{.Job.ValidRows}} rows</button>
+            </form>
+            {{end}}
+            {{if or (eq .Job.Status "queued") (eq .Job.Status "parsing") (eq .Job.Status "validating") (eq .Job.Status "failed")}}
+            <form method="POST" action="/imports/jobs/{{.Job.ID}}/cancel">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Cancel</button>
+            </form>
+            {{end}}
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        {{range $k := (chips "Total" .Job.TotalRows "Valid" .Job.ValidRows "Errors" .Job.ErrorRows "Imported" .Job.ImportedRows)}}
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">{{$k.Label}}</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">{{$k.Value}}</div>
+        </div>
+        {{end}}
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Dedupe</div>
+            <div class="text-sm font-semibold text-on-surface mt-2 break-words">{{.NaturalKey}}</div>
+        </div>
+    </div>
+
+    {{if .Job.ErrorMessage}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Job.ErrorMessage}}</div>{{end}}
+
+    {{if .Template}}
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-bold text-on-surface">Column mapping</h2>
+        <p class="text-xs text-secondary mt-1">Header matching is deterministic: field name, label, then known aliases. Adjust and revalidate if a column landed wrong.</p>
+        <form method="POST" action="/imports/jobs/{{.Job.ID}}/mapping" class="mt-4 space-y-4">
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                        <tr>
+                            <th scope="col" class="px-4 py-2">File header</th>
+                            <th scope="col" class="px-4 py-2">Sample value</th>
+                            <th scope="col" class="px-4 py-2">Target field</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        {{range $i, $h := .Headers}}
+                        <tr>
+                            <td class="px-4 py-2 font-medium text-on-surface">{{$h}}<input type="hidden" name="hdr_{{$i}}" value="{{$h}}"></td>
+                            <td class="px-4 py-2 text-secondary">{{index $.FirstRow $h}}</td>
+                            <td class="px-4 py-2">
+                                {{$selected := index $.Mapping $h}}
+                                <select name="fld_{{$i}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-1.5 text-sm text-on-surface">
+                                    <option value="">— ignore —</option>
+                                    {{range $f := $.Fields}}<option value="{{$f.Name}}" {{if eq $selected $f.Name}}selected{{end}}>{{$f.Label}} ({{$f.Name}})</option>{{end}}
+                                </select>
+                            </td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label for="job-date" class="block text-eyebrow text-text-muted mb-1.5">Date format</label>
+                    <select id="job-date" name="date_format" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        {{range $d := .DateFormats}}<option value="{{$d}}" {{if eq $.Options.DateFormat $d}}selected{{end}}>{{$d}}</option>{{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="job-dedupe" class="block text-eyebrow text-text-muted mb-1.5">Dedupe key (blank = natural)</label>
+                    <select id="job-dedupe" name="dedupe_key" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        <option value="">Natural ({{.NaturalKey}})</option>
+                        {{range $f := $.DedupeFields}}<option value="{{$f}}" {{if eq $.Options.DedupeKey $f}}selected{{end}}>{{$f}}</option>{{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="job-update" class="block text-eyebrow text-text-muted mb-1.5">On duplicate</label>
+                    <select id="job-update" name="update_mode" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        {{range $m := .UpdateModes}}<option value="{{$m}}" {{if eq $.Options.UpdateMode $m}}selected{{end}}>{{$m}}</option>{{end}}
+                    </select>
+                </div>
+            </div>
+            <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Save mapping &amp; revalidate</button>
+        </form>
+    </div>
+    {{end}}
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-border-subtle flex items-center justify-between">
+            <h2 class="text-sm font-bold text-on-surface">Rows with errors</h2>
+            <span class="text-xs text-text-muted">{{len .ErrorRows}} row(s)</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Row</th>
+                        <th scope="col" class="px-5 py-3">Status</th>
+                        <th scope="col" class="px-5 py-3">Errors</th>
+                        <th scope="col" class="px-5 py-3">Raw values</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range $row := .ErrorRows}}
+                    <tr class="align-top">
+                        <td class="px-5 py-3 font-mono text-xs text-secondary">{{$row.RowNumber}}</td>
+                        <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{statusBadge $row.Status}}">{{$row.Status}}</span></td>
+                        <td class="px-5 py-3">
+                            <ul class="space-y-1">
+                                {{range $e := $row.Errors}}<li class="text-alert-strong"><span class="font-semibold">{{$e.Field}}</span>: {{$e.Message}}</li>{{end}}
+                            </ul>
+                        </td>
+                        <td class="px-5 py-3 text-xs text-secondary">
+                            {{range $k, $v := $row.Raw}}<div><span class="font-semibold">{{$k}}</span>: {{$v}}</div>{{end}}
+                        </td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="4" class="px-5 py-8 text-center text-sm text-text-muted">No row errors.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-border-subtle flex items-center justify-between">
+            <h2 class="text-sm font-bold text-on-surface">Staged rows</h2>
+            <span class="text-xs text-text-muted">first {{len .RowsPreview}} of {{.RowsTotal}}</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Row</th>
+                        <th scope="col" class="px-5 py-3">Status</th>
+                        <th scope="col" class="px-5 py-3">Entity</th>
+                        <th scope="col" class="px-5 py-3">Normalized</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range $row := .RowsPreview}}
+                    <tr>
+                        <td class="px-5 py-3 font-mono text-xs text-secondary">{{$row.RowNumber}}</td>
+                        <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{statusBadge $row.Status}}">{{$row.Status}}</span></td>
+                        <td class="px-5 py-3 font-mono text-xs text-secondary">{{$row.EntityID}}</td>
+                        <td class="px-5 py-3 text-xs text-secondary">
+                            {{range $k, $v := $row.Normalized}}<span class="inline-flex mr-2 mb-1 px-1.5 py-0.5 rounded bg-surface-container">{{$k}}={{$v}}</span>{{end}}
+                        </td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
