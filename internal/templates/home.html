@@ -79,70 +79,6 @@
         .ecasb-mini-features .mini-title:first-child {
             margin-top: 0;
         }
-        .ecasb-mini-features .mini-grid {
-            display: grid;
-            grid-template-columns: repeat(1, minmax(0, 1fr));
-            gap: 1.25rem;
-            margin-bottom: 3rem;
-        }
-        @media (min-width: 640px) {
-            .ecasb-mini-features .mini-grid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-        }
-        @media (min-width: 1024px) {
-            .ecasb-mini-features .mini-grid {
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-            }
-        }
-        @media (min-width: 1280px) {
-            .ecasb-mini-features .mini-grid {
-                grid-template-columns: repeat(5, minmax(0, 1fr));
-            }
-        }
-        .ecasb-mini-features .mini-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 1rem;
-            padding: 1.25rem;
-            min-height: 7.25rem;
-            background-color: var(--color-background);
-            border: 1px solid var(--color-border-subtle);
-            border-radius: 0.875rem;
-            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
-            transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out, box-shadow 0.2s ease-in-out, transform 0.2s ease-in-out;
-        }
-        .ecasb-mini-features .mini-item:hover {
-            background-color: var(--color-surface-container-lowest);
-            border-color: rgba(0, 104, 95, 0.4);
-            box-shadow: 0 6px 16px -2px rgba(0, 64, 55, 0.08);
-            transform: translateY(-2px);
-        }
-        .ecasb-mini-features .mini-icon-wrap {
-            width: 2.75rem;
-            height: 2.75rem;
-            border-radius: 0.625rem;
-            background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
-            color: var(--color-primary);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .ecasb-mini-features .mini-item h4 {
-            font-family: 'Outfit', sans-serif;
-            font-weight: 700;
-            font-size: 0.95rem;
-            color: var(--color-on-surface);
-            margin-bottom: 0.35rem;
-            line-height: 1.35;
-        }
-        .ecasb-mini-features .mini-item p {
-            font-size: 0.8125rem;
-            color: var(--color-secondary);
-            line-height: 1.45;
-            margin: 0;
-        }
 
         /* Full feature matrix */
         .feat-intro{margin-bottom:1.5rem;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;padding-bottom:.5rem}
@@ -184,21 +120,11 @@
         .hero-enter.d5{animation-delay:.45s}
         @keyframes heroUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
 
-        .pill-float{animation:pillFloat 4.5s ease-in-out infinite alternate}
-        .pill-float.pd{animation-delay:2.2s}
-        @keyframes pillFloat{from{transform:translateY(0)}to{transform:translateY(-7px)}}
-        .hero-trust{font-size:.72rem;font-weight:700;color:var(--color-secondary);border:1px solid var(--color-border-subtle);background:var(--color-surface-container-lowest);border-radius:9999px;padding:.34rem .8rem}
 
         /* Scroll reveal */
         /* Progressive enhancement: content stays visible without JS. */
         .js .reveal{opacity:0;transform:translateY(20px);transition:opacity .6s ease,transform .6s cubic-bezier(.22,.61,.36,1);transition-delay:var(--rd,0s)}
         .js .reveal.is-visible{opacity:1;transform:translateY(0)}
-        .mini-grid>.reveal:nth-child(2){--rd:.07s}
-        .mini-grid>.reveal:nth-child(3){--rd:.14s}
-        .mini-grid>.reveal:nth-child(4){--rd:.21s}
-        .mini-grid>.reveal:nth-child(5){--rd:.28s}
-        #features .grid>.reveal:nth-child(2){--rd:.1s}
-        #features .grid>.reveal:nth-child(3){--rd:.2s}
 
         /* Scroll-driven story */
         .story{position:relative;background:linear-gradient(180deg,var(--color-background) 0%,color-mix(in srgb,var(--color-primary) 5%,var(--color-background)) 100%)}
@@ -210,7 +136,7 @@
         
 
         .step-chip{display:inline-flex;align-items:center;gap:.55rem;font-size:.68rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--color-primary);margin-bottom:.9rem}
-        .step-chip b{width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--color-primary) 12%,transparent);display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
+        .step-chip b{width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--color-primary) 12%,transparent);color:var(--color-primary-hover);display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
         .pain-tags{display:block;margin-top:.9rem;font-size:.76rem;line-height:1.7;color:var(--color-secondary)}
         .pain-tags span{font-size:inherit;font-weight:500;color:inherit;border:0;border-radius:0;padding:0;background:none}
         .pain-tags span+span::before{content:" · ";color:var(--color-text-muted)}
@@ -218,9 +144,6 @@
         .solved-points li{display:flex;gap:.55rem;align-items:flex-start;font-size:.85rem;color:var(--color-on-surface);font-weight:600}
         .solved-points li::before{content:"✓";flex-shrink:0;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--color-primary) 14%,transparent);color:var(--color-primary);font-size:.72rem;font-weight:900;display:inline-flex;align-items:center;justify-content:center;margin-top:.1rem}
         .cta-row{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:1.4rem}
-        @media (max-width:640px){
-        }
-
         @media (max-height:600px){
             .step-chip{margin-bottom:.55rem}
             .cta-row{margin-top:.9rem;gap:.55rem}
@@ -229,7 +152,6 @@
 
         @media (prefers-reduced-motion:reduce){
             .hero-enter{opacity:1;animation:none}
-            .pill-float{animation:none}
             .js .reveal{opacity:1;transform:none;transition:none}
         }
 
@@ -239,7 +161,6 @@
         /* Anchor jumps land below the sticky public header. */
         html{scroll-padding-top:5.5rem}
         #main section[id]{scroll-margin-top:5.5rem}
-        @media (prefers-reduced-motion: no-preference){html{scroll-behavior:smooth}}
         ::selection{background:color-mix(in srgb,var(--color-primary) 24%,transparent);color:var(--color-on-surface)}
 
         /* Gradient washes instead of flat bands. */
@@ -274,7 +195,6 @@
         #stories blockquote{font-size:1.05rem;line-height:1.45}
 
         /* Hero chips + CTA depth. */
-        .hero-premium .hero-trust{background:color-mix(in srgb,var(--color-surface-container-lowest) 70%,transparent);backdrop-filter:blur(8px)}
         .hero-premium a[href="/register"]{box-shadow:0 14px 30px -14px color-mix(in srgb,var(--color-primary) 70%,transparent)}
 
         /* Gradient section separators instead of hard rules. */
@@ -300,10 +220,28 @@
         html{scroll-behavior:auto!important}
 
         /* Slider value pills keep "6,500 km" on one line on narrow screens. */
-        #calc-trucks-display,#calc-km-display{white-space:nowrap}
+        #calc-trucks-display,#calc-km-display,#calc-monthly-total{white-space:nowrap}
+
+        /* AA contrast for primary text on primary-tinted surfaces. */
+        #comparison .text-primary{color:var(--color-primary-hover)}
+        #calc-trucks-display,#calc-km-display{color:var(--color-primary-hover)}
+
+        /* Range sliders: keep the 8px track but give the control a 44px touch target. */
+        #calculator input[type="range"]{height:2.75rem;padding:1.125rem 0;background-clip:content-box}
+
+        /* Closing conversion band. */
+        .closing-band{padding:clamp(2.5rem, 5vw, 3.5rem) clamp(1.5rem, 4vw, 3rem);background:linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 10%, transparent), var(--color-surface-container-lowest) 55%, var(--color-surface-container-lowest))}
+        .closing-band-row{display:flex;flex-direction:column;gap:2rem}
+        @media (min-width:1024px){.closing-band-row{flex-direction:row;align-items:center;justify-content:space-between}}
 
         /* Mobile conversion dock. */
         #mobile-sticky-dock{backdrop-filter:blur(14px) saturate(1.2)}
+
+        @media(prefers-reduced-motion:reduce){.hero-premium *{animation:none!important;transition:none!important}}
+        @keyframes heroShine{0%{transform:translateX(-120%)}100%{transform:translateX(220%)}}
+        @keyframes heroPing{75%,100%{transform:scale(1.9);opacity:0}}
+        @keyframes heroTruck{0%{offset-distance:0%}100%{offset-distance:100%}}
+        @keyframes heroBar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
     </style>
     <script>
         document.documentElement.classList.add("js");
@@ -317,15 +255,6 @@
     <main id="main">
 
     <!-- Premium Hero — rebuilt for clarity, depth and product truth -->
-    <style>
-      @media(prefers-reduced-motion:reduce){.hero-premium *{animation:none!important;transition:none!important}}
-      @keyframes heroShine{0%{transform:translateX(-120%)}100%{transform:translateX(220%)}}
-      @keyframes heroFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-      @keyframes heroFloat2{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(0.6deg)}}
-      @keyframes heroPing{75%,100%{transform:scale(1.9);opacity:0}}
-      @keyframes heroTruck{0%{offset-distance:0%}100%{offset-distance:100%}}
-      @keyframes heroBar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-    </style>
     <section class="hero-premium relative overflow-hidden">
       <!-- Background: mesh + grid + glow -->
       <div class="pointer-events-none absolute inset-0 -z-10">
@@ -348,12 +277,12 @@
                   <span class="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-30" style="animation:heroPing 1.8s cubic-bezier(0,0,0.2,1) infinite"></span>
                   <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
                 </span>
-                <span class="text-[11px] sm:text-[11px] font-extrabold tracking-widest text-primary uppercase whitespace-nowrap">{{t "home.badge"}}</span>
+                <span class="text-[11px] sm:text-[11px] font-extrabold tracking-widest text-primary uppercase whitespace-nowrap" style="color:var(--color-primary-hover)">{{t "home.badge"}}</span>
               </div>
 
               <h1 class="hero-enter d2 font-display text-display font-[800] tracking-[-0.035em] text-on-surface text-balance">
                 {{t "home.h1a"}}<br/>
-                <span class="bg-clip-text text-transparent" style="background-image: linear-gradient(115deg, var(--color-primary) 10%, color-mix(in srgb, var(--color-primary) 55%, #22d3ee) 100%); filter: saturate(1.1)">{{t "home.h1b"}}</span><br/>
+                <span class="bg-clip-text text-transparent" style="background-image: linear-gradient(115deg, var(--color-primary) 10%, color-mix(in srgb, var(--color-primary) 55%, #0e7490) 100%); filter: saturate(1.1)">{{t "home.h1b"}}</span><br/>
                 {{t "home.h1c"}}
               </h1>
 
@@ -363,28 +292,28 @@
               </p>
 
               <div class="hero-enter d4 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
-                <a href="/register" class="group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full bg-primary px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-primary shadow-[0_10px_24px_-12px_var(--color-primary),0_4px_12px_-6px_rgba(0,0,0,0.08)] transition hover:bg-primary/90 hover:shadow-[0_16px_32px_-14px_var(--color-primary)] hover:-translate-y-px active:translate-y-0 whitespace-nowrap">
+                <a href="/register" class="group relative inline-flex shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full bg-primary px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-primary shadow-[0_10px_24px_-12px_var(--color-primary),0_4px_12px_-6px_rgba(0,0,0,0.08)] transition hover:bg-primary/90 hover:shadow-[0_16px_32px_-14px_var(--color-primary)] hover:-translate-y-px active:translate-y-0 whitespace-nowrap">
                   <span class="absolute inset-0 -translate-x-[120%] bg-gradient-to-r from-transparent via-white/20 to-transparent group-hover:animate-[heroShine_1.1s_ease]" style="animation: none"></span>
                   <span class="relative">{{t "home.cta_start"}}</span>
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="relative w-4 h-4 transition-transform group-hover:translate-x-[3px]"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                 </a>
-                <a href="#story" class="inline-flex items-center justify-center gap-2 rounded-full border border-border-subtle bg-surface-container-lowest px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-surface hover:bg-surface-container-low hover:border-border-subtle transition whitespace-nowrap">
+                <a href="#story" class="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-border-subtle bg-surface-container-lowest px-6 sm:px-7 py-[12px] sm:py-[13px] text-[14px] font-bold text-on-surface hover:bg-surface-container-low hover:border-border-subtle transition whitespace-nowrap">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 text-primary"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
                   {{t "home.cta_demo"}}
                 </a>
-                <span class="hidden sm:inline-flex text-[11px] font-medium text-text-muted whitespace-nowrap">{{t "home.nocard"}}</span>
+                <span class="hidden xl:inline-flex text-[11px] font-medium text-text-muted whitespace-nowrap">{{t "home.nocard"}}</span>
               </div>
 
               <div class="hero-enter d4 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-2 pt-1">
-                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-mid font-bold">✓</span> {{t "home.f_hw"}}</span>
-                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-mid font-bold">✓</span> {{t "home.f_lang"}}</span>
-                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-mid font-bold">✓</span> {{t "home.f_gst"}}</span>
+                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-strong font-bold">✓</span> {{t "home.f_hw"}}</span>
+                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-strong font-bold">✓</span> {{t "home.f_lang"}}</span>
+                <span class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-secondary"><span class="text-emerald-strong font-bold">✓</span> {{t "home.f_gst"}}</span>
               </div>
 
               <div class="hero-enter d4 flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-1">
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-emerald-soft text-emerald-mid shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/><circle cx="12" cy="9" r="2.2"/></svg></span>{{t "home.chip_gps"}}</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-emerald-soft text-emerald-strong shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 11-7 11S5 14 5 9a7 7 0 0 1 7-7Z"/><circle cx="12" cy="9" r="2.2"/></svg></span>{{t "home.chip_gps"}}</span>
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>{{t "home.chip_gst"}}</span>
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-amber-soft text-amber-mid shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>{{t "home.chip_kharcha"}}</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-amber-soft text-amber-strong shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>{{t "home.chip_kharcha"}}</span>
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-container-lowest px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-secondary shadow-sm whitespace-nowrap"><span class="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-3.5 h-3.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3.2"/></svg></span>{{t "home.chip_cust"}}</span>
               </div>
             </div>
@@ -395,7 +324,7 @@
               <div class="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-primary/18 via-primary/7 to-transparent blur-3xl"></div>
               <div class="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2 h-[420px] w-[420px] rounded-full bg-primary/8 blur-[60px]"></div>
 
-              <div class="hero-window relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]" role="img" aria-label="{{t "home.hero_mockup"}}">
+              <div class="hero-window relative overflow-hidden rounded-[1.35rem] border border-border-subtle bg-surface-container-lowest shadow-[0_24px_64px_-20px_rgba(0,0,0,0.22),0_12px_24px_-12px_rgba(0,0,0,0.10),0_0_0_1px_rgba(0,0,0,0.04)]" role="img" lang="en" aria-label="{{t "home.hero_mockup"}}">
                 <!-- window chrome -->
                 <div class="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-container-low/70 backdrop-blur px-4 py-3">
                   <div class="flex items-center gap-2">
@@ -420,7 +349,7 @@
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <div class="rounded-xl border border-border-subtle bg-surface-container-lowest p-2.5 shadow-sm">
                       <div class="text-[11px] font-bold tracking-widest text-text-muted uppercase">Trips today</div>
-                      <div class="mt-1 flex items-baseline gap-1"><span class="text-[18px] font-extrabold leading-none text-on-surface">128</span><span class="text-[11px] font-bold text-emerald-mid">↗12%</span></div>
+                      <div class="mt-1 flex items-baseline gap-1"><span class="text-[18px] font-extrabold leading-none text-on-surface">128</span><span class="text-[11px] font-bold text-emerald-strong">↗12%</span></div>
                       <div class="mt-2 flex gap-px h-6 items-end">
                         <span class="flex-1 rounded-sm bg-primary/20" style="height:38%; animation: heroBar .6s ease .1s both; transform-origin: bottom"></span>
                         <span class="flex-1 rounded-sm bg-primary/30" style="height:62%; animation: heroBar .6s ease .18s both; transform-origin: bottom"></span>
@@ -433,12 +362,12 @@
                       <div class="text-[11px] font-bold tracking-widest text-text-muted uppercase">On road</div>
                       <div class="mt-1 text-[18px] font-extrabold leading-none text-on-surface">42<span class="text-[11px] font-bold text-text-muted">/45</span></div>
                       <div class="mt-2 h-1.5 rounded-full bg-border-subtle overflow-hidden"><span class="block h-full rounded-full bg-emerald-500" style="width:93%"></span></div>
-                      <div class="mt-1 text-[11px] font-semibold text-emerald-mid">93% active</div>
+                      <div class="mt-1 text-[11px] font-semibold text-emerald-strong">93% active</div>
                     </div>
                     <div class="rounded-xl border border-border-subtle bg-surface-container-lowest p-2.5 shadow-sm">
-                      <div class="text-[11px] font-bold tracking-widest text-amber-mid uppercase">Pending</div>
+                      <div class="text-[11px] font-bold tracking-widest text-amber-strong uppercase">Pending</div>
                       <div class="mt-1 text-[18px] font-extrabold leading-none text-on-surface">₹2.4L</div>
-                      <div class="mt-1 text-[11px] font-semibold text-amber-mid">• 11 invoices</div>
+                      <div class="mt-1 text-[11px] font-semibold text-amber-strong">• 11 invoices</div>
                       <div class="mt-2 h-1.5 rounded-full bg-border-subtle overflow-hidden"><span class="block h-full rounded-full bg-amber-500" style="width:62%"></span></div>
                     </div>
                     <div class="rounded-xl border border-emerald-line bg-emerald-500/[0.06] p-2.5 shadow-sm">
@@ -464,24 +393,24 @@
                           </defs>
                           <rect width="420" height="132" fill="url(#heroGrid)"/>
                           <!-- roads -->
-                          <path d="M22 92 C 88 18, 168 118, 228 42 C 286 18, 360 86, 398 54" stroke="var(--color-border-subtle)" stroke-width="14" fill="none" stroke-linecap="round" opacity="0.55"/>
-                          <path d="M22 92 C 88 18, 168 118, 228 42 C 286 18, 360 86, 398 54" stroke="var(--color-primary)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-dasharray="9 9" opacity="0.9"/>
+                          <path d="M70 92 C 118 18, 178 118, 228 42 C 276 18, 330 86, 350 54" stroke="var(--color-border-subtle)" stroke-width="14" fill="none" stroke-linecap="round" opacity="0.55"/>
+                          <path d="M70 92 C 118 18, 178 118, 228 42 C 276 18, 330 86, 350 54" stroke="var(--color-primary)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-dasharray="9 9" opacity="0.9"/>
                           <!-- pins -->
                           <g>
-                            <circle cx="22" cy="92" r="8" fill="var(--color-surface-container-lowest)" stroke="var(--color-primary)" stroke-width="1.7"/>
-                            <circle cx="22" cy="92" r="2.8" fill="var(--color-primary)"/>
-                            <text x="22" y="114" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-secondary)">MUM</text>
+                            <circle cx="70" cy="92" r="8" fill="var(--color-surface-container-lowest)" stroke="var(--color-primary)" stroke-width="1.7"/>
+                            <circle cx="70" cy="92" r="2.8" fill="var(--color-primary)"/>
+                            <text x="70" y="114" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-secondary)">MUM</text>
                           </g>
                           <g>
                             <circle cx="228" cy="42" r="7" fill="var(--color-primary)"/><circle cx="228" cy="42" r="2.6" fill="white"/>
                             <text x="228" y="28" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-primary)">PUNE</text>
                           </g>
                           <g>
-                            <circle cx="398" cy="54" r="7" fill="var(--color-on-surface)"/><circle cx="398" cy="54" r="2.6" fill="white"/>
-                            <text x="398" y="72" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-on-surface)">NAG</text>
+                            <circle cx="350" cy="54" r="7" fill="var(--color-on-surface)"/><circle cx="350" cy="54" r="2.6" fill="white"/>
+                            <text x="350" y="72" text-anchor="middle" font-size="7" font-weight="800" fill="var(--color-on-surface)">NAG</text>
                           </g>
                           <!-- moving truck: offset-path -->
-                          <g style="offset-path: path('M22 92 C 88 18, 168 118, 228 42 C 286 18, 360 86, 398 54'); animation: heroTruck 4.2s linear infinite">
+                          <g style="offset-path: path('M70 92 C 118 18, 178 118, 228 42 C 276 18, 330 86, 350 54'); animation: heroTruck 4.2s linear infinite">
                             <g transform="translate(-12,-10)">
                               <rect x="0" y="0" width="24" height="14" rx="3" fill="var(--color-primary)" stroke="white" stroke-width="1.2"/>
                               <circle cx="6" cy="14" r="2.3" fill="var(--color-on-surface)"/><circle cx="18" cy="14" r="2.3" fill="var(--color-on-surface)"/>
@@ -490,7 +419,7 @@
                           </g>
                         </svg>
                         <span class="absolute left-3 bottom-3 rounded-full bg-surface-container-lowest/95 backdrop-blur px-2.5 py-1 text-[11px] font-bold text-secondary shadow ring-1 ring-border-subtle">TRP-1042 • 148 km • ETA 14:32</span>
-                        <span class="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-emerald-500 text-white px-2.5 py-1 text-[11px] font-extrabold shadow">
+                        <span class="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-extrabold shadow">
                           <span class="h-1.5 w-1.5 rounded-full bg-white animate-pulse"></span> LIVE
                         </span>
                       </div>
@@ -508,7 +437,7 @@
                       </div>
                       <div class="rounded-xl border border-border-subtle bg-surface-container-lowest p-3">
                         <div class="flex items-center gap-2">
-                          <span class="h-7 w-7 rounded-full bg-emerald-soft text-emerald-mid flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>
+                          <span class="h-7 w-7 rounded-full bg-emerald-soft text-emerald-strong flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg></span>
                           <div>
                             <div class="text-xs font-bold text-on-surface">₹42,800 collected</div>
                             <div class="text-[11px] text-secondary">INV-221 • Shree Traders • now</div>
@@ -524,7 +453,7 @@
                     <div class="flex items-center gap-3 rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2.5">
                       <span class="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[11px] font-extrabold">RS</span>
                       <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5"><span class="text-xs font-extrabold text-on-surface">TRP-1042</span><span class="h-1 w-1 rounded-full bg-border-subtle"></span><span class="text-[11px] text-secondary">Ramesh • MH12</span></div>
+                        <div class="flex items-center gap-1.5 min-w-0"><span class="text-xs font-extrabold text-on-surface whitespace-nowrap">TRP-1042</span><span class="h-1 w-1 rounded-full bg-border-subtle shrink-0"></span><span class="text-[11px] text-secondary truncate">Ramesh • MH12</span></div>
                         <div class="text-[11px] text-secondary">Mumbai → Pune • In transit • POD pending</div>
                       </div>
                       <span class="rounded-full bg-emerald-soft px-2.5 py-1 text-[11px] font-extrabold text-emerald-strong flex items-center gap-1"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Live</span>
@@ -556,7 +485,7 @@
           <div class="hero-enter d5 mt-10 sm:mt-14 border-t border-border-subtle/60 pt-6 sm:pt-8">
             <div class="flex flex-col xl:flex-row items-center justify-between gap-5 text-center xl:text-left">
               <span class="text-[11px] font-bold tracking-widest text-text-muted uppercase whitespace-nowrap">{{t "home.proof_strip"}}</span>
-              <div class="flex flex-wrap items-center justify-center gap-5 sm:gap-6 xl:gap-8 text-[12px] font-extrabold tracking-wide text-secondary/80">
+              <div class="flex flex-wrap items-center justify-center gap-5 sm:gap-6 xl:gap-8 text-[12px] font-extrabold tracking-wide text-secondary">
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-primary"></span> {{t "home.pov_owner"}}</span>
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> {{t "home.pov_ops"}}</span>
                 <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> {{t "home.pov_driv"}}</span>
@@ -818,7 +747,7 @@
                         </div>
 
                         <div class="border-t border-border-subtle pt-4 space-y-3">
-                            <div class="flex justify-between items-center text-sm">
+                            <div class="flex flex-wrap justify-between items-center gap-x-2 text-sm">
                                 <span class="text-on-surface-variant font-medium">{{t "home.calc_monthly"}}</span>
                                 <span id="calc-monthly-total" class="font-data-mono font-semibold text-on-surface text-base">₹1,88,953 / mo</span>
                             </div>
@@ -838,15 +767,15 @@
                     </div>
 
                     <div class="mt-8 space-y-3 relative z-10">
-                        <a id="calc-cta-btn" href="/register" class="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-full bg-primary text-on-primary font-semibold text-sm shadow-md hover:bg-primary/90 hover:-translate-y-0.5 hover:shadow-lg transition text-center">
+                        <a id="calc-cta-btn" href="/register" class="w-full inline-flex items-center justify-center gap-2 py-3 px-2 sm:px-4 rounded-full bg-primary text-on-primary font-semibold text-xs sm:text-sm shadow-md hover:bg-primary/90 hover:-translate-y-0.5 hover:shadow-lg transition text-center leading-snug">
                             <span>{{t "home.calc_cta"}}</span>
                         </a>
-                        <div class="flex items-center justify-center gap-3 text-[11px] text-text-muted">
-                            <span class="flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_free"}}</span>
+                        <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-text-muted">
+                            <span class="flex items-center gap-1 whitespace-nowrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_free"}}</span>
                             <span>&bull;</span>
-                            <span class="flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_nocard"}}</span>
+                            <span class="flex items-center gap-1 whitespace-nowrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_nocard"}}</span>
                             <span>&bull;</span>
-                            <span class="flex items-center gap-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_setup"}}</span>
+                            <span class="flex items-center gap-1 whitespace-nowrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3 text-status-success"><polyline points="20 6 9 17 4 12"/></svg> {{t "home.cta_setup"}}</span>
                         </div>
                     </div>
                 </div>
@@ -863,7 +792,7 @@
             </div>
 
             <p class="sm:hidden text-xs text-text-muted mb-2">{{t "home.cmp_swipe"}}</p>
-            <div class="overflow-x-auto ecasb-card">
+            <div class="overflow-x-auto ecasb-card" tabindex="0" role="region" aria-label="{{t "home.cmp_title"}}">
                 <table class="w-full text-left border-collapse text-sm" style="min-width:560px">
                     <thead>
                         <tr class="border-b border-border-subtle bg-surface-container-low">
@@ -972,9 +901,9 @@
     <!-- Closing conversion band -->
     <section id="get-started" class="py-20 border-t border-border-subtle bg-background">
         <div class="max-w-7xl mx-auto px-6 lg:px-8">
-            <div class="relative overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/[0.10] via-surface-container-lowest to-surface-container-lowest px-6 py-10 sm:px-12 sm:py-14">
+            <div class="closing-band relative overflow-hidden rounded-3xl border border-primary/20">
                 <div class="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/10 blur-3xl"></div>
-                <div class="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
+                <div class="closing-band-row relative">
                     <div class="max-w-xl">
                         <p class="text-eyebrow text-primary">{{t "home.final_eyebrow"}}</p>
                         <h2 class="mt-2 font-display text-2xl sm:text-3xl font-bold text-on-surface">{{t "home.final_title"}}</h2>
@@ -998,7 +927,7 @@
                     </div>
                 </div>
                 <p class="relative mt-6 text-xs text-text-muted">
-                    <a href="/pricing" class="font-semibold text-primary underline-offset-4 hover:underline">{{t "home.final_pricing"}}</a>
+                    <a href="/pricing" class="font-semibold text-primary hover:underline" style="text-underline-offset:4px">{{t "home.final_pricing"}}</a>
                 </p>
             </div>
         </div>
@@ -1006,7 +935,7 @@
 
     <!-- ECASB Footer -->
     </main>
-    <div class="pb-16 md:pb-0">
+    <div>
         {{template "footer.html" .}}
     </div>
 
@@ -1058,6 +987,8 @@
 
                 trucksDisplay.textContent = trucks + ' ' + (trucks === 1 ? (STR.truckSg || 'Truck') : (STR.truckPl || 'Trucks'));
                 kmDisplay.textContent = km.toLocaleString('en-IN') + ' ' + (STR.km || 'km');
+                trucksInput.setAttribute('aria-valuetext', trucksDisplay.textContent);
+                kmInput.setAttribute('aria-valuetext', kmDisplay.textContent);
 
                 // 4.5% diesel savings at ₹95/L and ~4 km/L
                 var dieselMonthly = (trucks * km / 4) * 95 * 0.045;

@@ -491,7 +491,7 @@ button:disabled:hover {
                 padding: 0 1.5rem;
             }
         }
-        @media (min-width: 1280px) {
+        @media (min-width: 1366px) {
             .navigation {
                 padding: 0 2.5rem;
             }
@@ -499,7 +499,7 @@ button:disabled:hover {
         .navigation-button-container {
             display: none;
         }
-        @media (max-width: 1023px) {
+        @media (max-width: 1199px) {
             .navigation-button-container {
                 display: flex;
                 align-items: center;
@@ -552,7 +552,7 @@ button:disabled:hover {
             justify-content: center;
             flex: 1;
         }
-        @media (max-width: 1023px) {
+        @media (max-width: 1199px) {
             .navigation-body { display: none; }
         }
         .navigation-body-container {
@@ -560,7 +560,7 @@ button:disabled:hover {
             align-items: center;
             gap: 0.5rem;
         }
-        @media (min-width: 1280px) {
+        @media (min-width: 1366px) {
             .navigation-body-container {
                 gap: 1rem;
             }
@@ -573,7 +573,7 @@ button:disabled:hover {
             padding: 0;
             gap: 0.15rem;
         }
-        @media (min-width: 1280px) {
+        @media (min-width: 1366px) {
             .navigation-top-menu {
                 gap: 0.5rem;
             }
@@ -598,7 +598,7 @@ button:disabled:hover {
             border: 0;
             font-family: inherit;
         }
-        @media (min-width: 1280px) {
+        @media (min-width: 1366px) {
             .navigation-top-menu-label,
             .navigation-top-menu-link {
                 font-size: 15px;
@@ -695,6 +695,7 @@ button:disabled:hover {
             display: inline-flex;
             align-items: center;
             gap: 6px;
+            min-height: 44px;
             padding: 8px 16px;
             font-size: 14px;
             font-weight: 600;
@@ -707,8 +708,14 @@ button:disabled:hover {
             background-color: var(--color-primary-container);
         }
         /* Pages with the mobile sticky dock need matching bottom space so the dock never covers content. */
-        body:has(#mobile-sticky-dock) {
-            padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+        @media (max-width: 767px) {
+            body:has(#mobile-sticky-dock) {
+                padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+            }
+        }
+        /* The drawer replaces the desktop nav below 1200px; never show it above. */
+        @media (min-width: 1200px) {
+            #mobile-nav-panel { display: none !important; }
         }
         /* Narrow phones: compact the header so it never overflows the viewport. */
         @media (max-width: 639px) {
@@ -736,6 +743,13 @@ button:disabled:hover {
                 display: none;
             }
         }
+
+        #cookie-banner button, #cookie-banner a[data-cookie-settings] {
+            min-height: 44px;
+        }
+
+        /* The consent banner wins the bottom of the screen while it is open. */
+        html.cookie-open #mobile-sticky-dock { display: none; }
 
         /* ===== Universal loader (window.Loader) ===== */
         #global-loader {
@@ -816,7 +830,7 @@ button:disabled:hover {
             border-bottom: 1px solid var(--color-border-subtle);
         }
         .footer-ecasb .container {
-            max-width: 72rem;
+            max-width: 80rem;
             margin: 0 auto;
             padding: 0 1.5rem;
         }
@@ -905,6 +919,8 @@ button:disabled:hover {
         }
         .footer-ecasb .footer-bottom .left a {
             color: var(--color-secondary);
+            text-decoration: underline;
+            text-underline-offset: 2px;
         }
         @media (min-width: 640px) {
             .footer-ecasb .footer-bottom-row {

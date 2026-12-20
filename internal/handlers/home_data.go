@@ -1,12 +1,14 @@
 package handlers
 
+import "transport-app/internal/i18n"
+
 // homeData builds the data map for home.html so the cached and fallback
 // render paths can never drift apart.
 func (a *App) homeData(lang string) map[string]interface{} {
 	return map[string]interface{}{
 		"Version":        AppVersion,
-		"Title":          "Modern Fleet & Logistics Operations",
-		"SEODescription": "Avandab replaces WhatsApp, spreadsheets and calls with one live cockpit — dispatch, track, e-POD, GST invoice and payments for Indian fleets.",
+		"Title":          i18n.T(lang, "home.title"),
+		"SEODescription": i18n.T(lang, "home.meta_desc"),
 		"CanonicalPath":  "/",
 		"Lang":           lang,
 		"NoIndex":        false,

@@ -1,7 +1,7 @@
 {{define "cookie-consent"}}
 
 <!-- Cookie consent banner (DPDPA-compliant). PostHog analytics only load after explicit consent. -->
-<div id="cookie-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:99999;background:var(--color-on-surface);color:var(--color-border-subtle);box-shadow:0 -4px 20px rgba(0,0,0,.25);font-family:'Plus Jakarta Sans',sans-serif;">
+<div id="cookie-banner" role="region" aria-label="{{t "ck.title"}}" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:99999;background:var(--color-on-surface);color:var(--color-border-subtle);box-shadow:0 -4px 20px rgba(0,0,0,.25);font-family:'Plus Jakarta Sans',sans-serif;">
   <div style="max-width:1200px;margin:0 auto;padding:1rem 1.25rem max(1rem, env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;">
     <div style="flex:1 1 480px;min-width:280px;">
       <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.35rem;">
@@ -9,15 +9,14 @@
         <strong style="font-size:1rem;color:var(--color-surface-container-low);">{{t "ck.title"}}</strong>
       </div>
       <p style="margin:0;font-size:.85rem;line-height:1.5;color:var(--color-border-subtle);">
-        {{t "ck.body1"}}
-        Under the <strong style="color:var(--color-surface-container-low);">{{t "ck.act"}}</strong>{{t "ck.body2"}}
+        {{t "ck.body1"}} {{t "ck.body2"}}
         {{t "ck.body3"}}
       </p>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;">
       <a href="/privacy#cookies" data-cookie-settings style="color:var(--color-border-subtle);font-size:.8rem;text-decoration:underline;margin-right:.25rem;">{{t "ck.settings"}}</a>
-      <button id="cookie-reject" style="background:transparent;border:1px solid var(--color-secondary);color:var(--color-border-subtle);padding:.55rem 1rem;border-radius:.5rem;font-size:.85rem;cursor:pointer;font-weight:600;">{{t "ck.reject"}}</button>
-      <button id="cookie-accept" style="background:var(--color-primary);border:none;color:var(--color-on-primary);padding:.55rem 1.15rem;border-radius:.5rem;font-size:.85rem;cursor:pointer;font-weight:700;">{{t "ck.accept"}}</button>
+      <button id="cookie-reject" type="button" style="background:transparent;border:1px solid var(--color-secondary);color:var(--color-border-subtle);padding:.55rem 1rem;border-radius:.5rem;font-size:.85rem;cursor:pointer;font-weight:600;">{{t "ck.reject"}}</button>
+      <button id="cookie-accept" type="button" style="background:var(--color-primary);border:none;color:var(--color-on-primary);padding:.55rem 1.15rem;border-radius:.5rem;font-size:.85rem;cursor:pointer;font-weight:700;">{{t "ck.accept"}}</button>
     </div>
   </div>
 </div>
