@@ -824,6 +824,7 @@ func run() error {
 	customerAPIHandler := customerAPIHandlers.NewCustomerHandler(customerAppSvc)
 	settlementRepo := settlementSQL.NewSQLSettlementRepository(database)
 	settlementAppSvc := settlementApp.NewSettlementAppService(settlementRepo, cfg.RazorpayWebhook, 100.0)
+	settlementBatchSvc := settlementApp.NewSettlementBatchService(settlementSQL.NewSQLSettlementBatchRepository(database), settlementAppSvc)
 	// Payout rail: fail closed. The rail is only enabled when explicitly
 	// requested AND a fully configured provider exists — otherwise payouts stay
 	// disabled and the API answers ErrPayoutRailDisabled.
@@ -857,6 +858,7 @@ func run() error {
 	// Settlement view page shows payout history + penny-drop verification.
 	if app.Settlements != nil {
 		app.Settlements.SetPayoutService(settlementAppSvc)
+		app.Settlements.SetBatchService(settlementBatchSvc)
 	}
 
 	// Setup router

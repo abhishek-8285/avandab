@@ -1680,7 +1680,7 @@ func TestAllTemplatesRender(t *testing.T) {
 		"report_trips.html", "report_vehicles.html", "route_list.html",
 		"route_list_table.html", "route_view.html", "route_optimize.html", "route_optimize_jobs.html", "scorecard_driver.html",
 		"scorecard_leaderboard.html", "scorecard_table.html", "settlement_list.html",
-		"settlement_view.html", "trip_list.html", "trip_list_table.html", "trip_view.html",
+		"settlement_view.html", "settlement_batches.html", "settlement_batch_view.html", "trip_list.html", "trip_list_table.html", "trip_view.html",
 		"user_list.html", "user_list_table.html", "vehicle_list.html", "vehicle_list_table.html",
 		"tenants_list_table.html",
 		"console.html", "alert_inbox.html", "money_strip.html",
