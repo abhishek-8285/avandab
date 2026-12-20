@@ -1766,6 +1766,8 @@ func run() error {
 			// external vendor-user routes are mounted separately below).
 			r.Route("/vendors", app.VendorPortal.Routes)
 			r.Route("/vendor-portal", app.VendorPortal.PortalRoutes)
+			// Reusable address directory (customer/depot pickup-drop contacts).
+			r.Route("/address-book", app.AddressBook.Routes)
 			r.Route("/routes", app.Routes.Routes)
 
 			// Dispatch planner (multi-route dispatch — Spec D2 §4)

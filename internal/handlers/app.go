@@ -174,6 +174,8 @@ type App struct {
 	Yard       *YardHandlers
 	// Backhaul powers the return-corridor matching engine and dispatch offers (B7).
 	Backhaul *BackhaulHandlers
+	// AddressBook is the reusable pickup/drop/contact directory (customers RBAC).
+	AddressBook *AddressBookHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).
 	STO *STOHandlers
 	// FuelCards powers commercial fuel cards and accounting sync (B10).
@@ -314,6 +316,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Facilities = &FacilityHandlers{App: app}
 	app.Yard = NewYardHandlers(app)
 	app.Backhaul = &BackhaulHandlers{App: app, BackhaulSvc: service.NewBackhaulService(db)}
+	app.AddressBook = NewAddressBookHandlers(app)
 	stoRepo := sto.NewSQLRepository(db)
 	app.STO = &STOHandlers{App: app, STOSvc: sto.NewService(stoRepo, db)}
 	fuelCardRepo := fuel.NewSQLFuelCardRepository(db)
