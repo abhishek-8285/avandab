@@ -8,6 +8,7 @@ import (
 	"transport-app/internal/integration/ewaybill"
 	"transport-app/internal/integration/fastag"
 	"transport-app/internal/integration/gstn"
+	"transport-app/internal/integration/sap"
 )
 
 // Config holds connection settings for all integration providers.
@@ -16,6 +17,7 @@ type Config struct {
 	GSTN       gstn.Config
 	FASTag     fastag.Config
 	Accounting accounting.Config
+	SAP        sap.Config
 }
 
 // LoadConfig reads integration settings from environment variables.
@@ -54,6 +56,11 @@ func LoadConfig() Config {
 			Enabled:  parseBool(os.Getenv("INTEGRATION_ACCOUNTING_ENABLED")),
 			Provider: getEnvDefault("INTEGRATION_ACCOUNTING_PROVIDER", getEnvDefault("ACCOUNTING_ADAPTER", "mock")),
 			UseMock:  parseBoolDefault(os.Getenv("INTEGRATION_ACCOUNTING_USE_MOCK"), true),
+		},
+		SAP: sap.Config{
+			Endpoint: os.Getenv("INTEGRATION_SAP_ENDPOINT"),
+			APIKey:   os.Getenv("INTEGRATION_SAP_API_KEY"),
+			Enabled:  parseBool(os.Getenv("INTEGRATION_SAP_ENABLED")),
 		},
 	}
 }
