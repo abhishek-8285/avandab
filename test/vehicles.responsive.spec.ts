@@ -295,9 +295,9 @@ test('vehicles mobile card reflow and row navigation', async ({ page }) => {
     await expect(page.locator('h1')).toContainText(reg);
   } else {
     await expect(page.locator('table.rtable thead')).toBeVisible();
-    // Keyboard: focused row + Enter opens the detail page.
-    const row = page.locator('table.rtable tbody tr').first();
-    await row.focus();
+    // Keyboard: the unit link inside the row opens the detail page.
+    const link = page.locator('table.rtable tbody tr a').first();
+    await link.focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/vehicles\/.+/, { timeout: 10000 });
   }
