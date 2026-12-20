@@ -1250,6 +1250,8 @@ func run() error {
 		r.Route("/api/v1/books", booksHandlers.APIRoutes)
 		// Facilities master (ZFID TMS_SOP pp.1-2 parity) JSON API — tenant-scoped, facilities RBAC.
 		app.Facilities.RegisterAPIRoutes(r)
+		// Yard management (gate visits, slots, weighbridge) JSON API — facilities RBAC.
+		app.Yard.RegisterAPIRoutes(r)
 		// Backhaul matching engine (B7) JSON API — tenant-scoped, trips RBAC.
 		app.Backhaul.RegisterAPIRoutes(r)
 		// STO portal and load board syndication (B8) JSON API — tenant-scoped, STO/loadboard RBAC.
@@ -1782,6 +1784,7 @@ func run() error {
 
 			// Headless modules web UI (P3 3.9)
 			r.Route("/facilities", app.Facilities.Routes)
+			r.Route("/yard", app.Yard.Routes)
 			r.Route("/sto", app.STO.Routes)
 			r.Route("/loadboard", app.STO.LoadBoardRoutes)
 			r.Route("/esg", app.ESG.Routes)

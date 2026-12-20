@@ -51,6 +51,7 @@ import (
 	"transport-app/internal/tyre"
 	vehicleapp "transport-app/internal/vehicle/application"
 	"transport-app/internal/videotelematics"
+	"transport-app/internal/yard"
 )
 
 // TestAllTemplatesRender executes every registered template with representative
@@ -987,6 +988,45 @@ func TestAllTemplatesRender(t *testing.T) {
 				},
 			},
 			RazorpayKeyID: "rzp_test_123",
+		}},
+		{"yard_board", "yard_board.html", map[string]interface{}{
+			"Title":      "Yard Board",
+			"User":       user,
+			"FacilityID": "fac-1",
+			"Error":      "",
+			"Success":    "",
+			"Board": &yard.Board{
+				FacilityID: "fac-1",
+				Facilities: []yard.Lookup{{ID: "fac-1", Code: "FAC-001", Name: "Central Yard"}},
+				Vehicles:   []yard.Lookup{{ID: "veh-1", Code: "MH12AA0001", Name: "V1"}},
+				Drivers:    []yard.Lookup{{ID: "drv-1", Code: "D1", Name: "Ravi Kumar"}},
+				Visits: []yard.VisitRow{{
+					Visit: yard.Visit{
+						ID: "visit-1", TenantID: "tenant-1", FacilityID: "fac-1", VehicleID: "veh-1",
+						Purpose: "LOADING", Status: "OPEN", EnteredAt: now, CreatedAt: now, UpdatedAt: now,
+					},
+					VehicleNumber: "MH12AA0001", FacilityName: "Central Yard", SlotCode: "P-01",
+				}},
+				Slots: []yard.SlotRow{{
+					Slot: yard.Slot{
+						ID: "slot-1", TenantID: "tenant-1", FacilityID: "fac-1", SlotCode: "P-01",
+						SlotType: "PARKING", Status: "AVAILABLE", CreatedAt: now, UpdatedAt: now,
+					},
+				}},
+				Events: []yard.GateEventRow{{
+					GateEvent: yard.GateEvent{
+						ID: "evt-1", TenantID: "tenant-1", FacilityID: "fac-1",
+						EventType: "ENTRY", OccurredAt: now, CreatedAt: now,
+					},
+					VehicleNumber: "MH12AA0001",
+				}},
+				WeighTickets: []yard.WeighTicket{{
+					ID: "wt-1", TenantID: "tenant-1", TicketNumber: "WT-1",
+					GrossWeightKg: 1000, TareWeightKg: 200, NetWeightKg: 800,
+					UOM: "KG", WeighedAt: now, CreatedAt: now,
+				}},
+				Stats: yard.BoardStats{OpenVisits: 1, SlotsAvailable: 1, GateEntriesToday: 1},
+			},
 		}},
 		{"facilities_list", "facilities_list.html", map[string]interface{}{
 			"Title": "Facilities",
