@@ -95,26 +95,28 @@ type App struct {
 	PODSigner *podsign.Signer
 
 	// Handler groups
-	Auth        *AuthHandlers
-	OTP         *OTPHandlers
-	Dashboard   *DashboardHandlers
-	Users       *UserHandlers
-	Drivers     *DriverHandlers
-	Vehicles    *VehicleHandlers
-	Customers   *CustomerHandlers
-	Routes      *RouteHandlers
-	Bookings    *BookingHandlers
-	Trips       *TripHandlers
-	Invoices    *InvoiceHandlers
-	Payments    *PaymentHandlers
-	Reports     *ReportHandlers
-	SettingsH   *SettingsHandlers
-	AuditLogs   *AuditLogHandlers
-	Contact     *ContactHandlers
-	Kharcha     *KharchaHandlers
-	Collections *CollectionHandlers
-	Assistant   *AssistantHandlers
-	AgentAdmin  *AgentAdminHandlers
+	Auth      *AuthHandlers
+	OTP       *OTPHandlers
+	Dashboard *DashboardHandlers
+	Users     *UserHandlers
+	Drivers   *DriverHandlers
+	Vehicles  *VehicleHandlers
+	Customers *CustomerHandlers
+	Routes    *RouteHandlers
+	Bookings  *BookingHandlers
+	Trips     *TripHandlers
+	Invoices  *InvoiceHandlers
+	Payments  *PaymentHandlers
+	// Reconciliation matches settlement/bank rows to invoices and payments.
+	Reconciliation *ReconciliationHandlers
+	Reports        *ReportHandlers
+	SettingsH      *SettingsHandlers
+	AuditLogs      *AuditLogHandlers
+	Contact        *ContactHandlers
+	Kharcha        *KharchaHandlers
+	Collections    *CollectionHandlers
+	Assistant      *AssistantHandlers
+	AgentAdmin     *AgentAdminHandlers
 	// OpsErrors powers the /ops/errors triage page + /api/v1/errors API (Spec 16 §4, §5.5).
 	OpsErrors *OpsErrorsHandler
 	// TelemetryDevices powers the device registry / provisioning / quarantine UI.
@@ -245,6 +247,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Trips = &TripHandlers{App: app}
 	app.Invoices = &InvoiceHandlers{App: app}
 	app.Payments = &PaymentHandlers{App: app}
+	app.Reconciliation = &ReconciliationHandlers{App: app}
 	app.Reports = &ReportHandlers{App: app}
 	app.SettingsH = &SettingsHandlers{App: app}
 	app.AuditLogs = &AuditLogHandlers{App: app}

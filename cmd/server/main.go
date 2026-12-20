@@ -1753,6 +1753,9 @@ func run() error {
 			// Collections desk (dunning cases over overdue invoices)
 			r.Route("/collections", app.Collections.Routes)
 
+			// Settlement/bank reconciliation queue
+			r.Route("/reconciliation", app.Reconciliation.Routes)
+
 			// Reports
 			r.Route("/reports", app.Reports.Routes)
 
