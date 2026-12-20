@@ -1,0 +1,47 @@
+{{define "vendor_portal_documents.html"}}
+{{template "page_header.html" (dict "Title" "My Documents" "Subtitle" "Compliance files shared with the transport desk")}}
+{{template "customer_brand.html" .}}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="lg:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-3">Uploaded</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="text-left text-xs text-text-muted"><tr><th class="py-1">Type</th><th>Number</th><th>Expiry</th><th>Status</th></tr></thead>
+                <tbody>
+                    {{range .Documents}}
+                    <tr class="border-t border-border-subtle">
+                        <td class="py-2">{{.DocumentType}}</td>
+                        <td>{{.DocumentNumber}}</td>
+                        <td>{{if .ExpiresAt}}{{date_only_opt .ExpiresAt}}{{else}}—{{end}}</td>
+                        <td><span class="badge {{statusBadge .VerificationStatus}}">{{.VerificationStatus}}</span>
+                            {{if .RejectionReason}}<div class="text-xs text-red-mid">{{.RejectionReason}}</div>{{end}}
+                        </td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="4" class="py-6 text-center text-text-muted">No documents uploaded.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-3">Upload document</h2>
+        {{if .CanUpload}}
+        <form method="POST" action="/vendor-portal/documents" enctype="multipart/form-data" class="flex flex-col gap-2">
+            <select name="document_type" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+                {{range .DocumentTypes}}<option value="{{.}}">{{.}}</option>{{end}}
+            </select>
+            <input name="document_number" placeholder="Document number" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+            <input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg" class="text-sm">
+            <label class="text-xs text-text-muted">Issued on<input name="issued_at" type="date" class="mt-1 w-full bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm"></label>
+            <label class="text-xs text-text-muted">Expires on<input name="expires_at" type="date" class="mt-1 w-full bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm"></label>
+            {{template "btn.html" (dict "Label" "Upload" "Type" "submit" "Size" "sm")}}
+        </form>
+        {{else}}
+        <p class="text-sm text-text-muted">Your portal role ({{.Membership.PortalRole}}) cannot upload documents.</p>
+        {{end}}
+    </div>
+</div>
+{{end}}

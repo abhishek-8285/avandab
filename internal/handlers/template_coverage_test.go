@@ -51,6 +51,7 @@ import (
 	"transport-app/internal/tyre"
 	vehicleapp "transport-app/internal/vehicle/application"
 	"transport-app/internal/videotelematics"
+	"transport-app/internal/vendorportal"
 	"transport-app/internal/yard"
 )
 
@@ -1775,6 +1776,48 @@ func TestAllTemplatesRender(t *testing.T) {
 				MatchType: "amount_ref", Status: "proposed", TargetTable: "invoices", TargetID: "inv-1",
 				ScoreDetails: `{"reason":"amount matches"}`, CreatedAt: now,
 			}},
+		}},
+		{"vendor_list", "vendor_list.html", map[string]interface{}{
+			"Title": "Vendors", "User": user, "Query": "", "StatusFilter": "",
+			"Vendors":    []vendorportal.Vendor{{ID: "v-1", Name: "Carrier One", VendorCode: "VND-1", VendorType: "CARRIER", Status: "ACTIVE", ContactPerson: "Ravi", ContactEmail: "r@x.test", ContactPhone: "999", CreatedAt: now}},
+			"Pagination": PaginationData{Page: 1, PerPage: 10, Total: 1, TotalPages: 1, BasePath: "/vendors"},
+		}},
+		{"vendor_edit", "vendor_edit.html", map[string]interface{}{
+			"Title": "New Vendor", "User": user,
+			"Vendor": vendorportal.VendorInput{VendorCode: "VND-1", Name: "Carrier One", VendorType: "CARRIER", GSTIN: "29ABCDE1234F1Z5"},
+		}},
+		{"vendor_view", "vendor_view.html", map[string]interface{}{
+			"Title": "Carrier One", "User": user, "InviteEmail": "new@x.test", "InviteLink": "/vendor-invite?token=abc",
+			"Vendor":      vendorportal.Vendor{ID: "v-1", Name: "Carrier One", VendorCode: "VND-1", VendorType: "CARRIER", Status: "ACTIVE", GSTIN: "29ABCDE1234F1Z5", ContactPerson: "Ravi", ContactEmail: "r@x.test", City: "Pune", State: "MH"},
+			"Documents":   []vendorportal.VendorDocument{{ID: "d-1", DocumentType: "INSURANCE", DocumentNumber: "INS-1", ExpiresAt: &now, VerificationStatus: "PENDING"}},
+			"Members":     []vendorportal.VendorUser{{ID: "vu-1", UserID: "u-1", Email: "u@x.test", Name: "User One", PortalRole: "OWNER", Status: "ACTIVE"}},
+			"PortalRoles": []string{"OWNER", "VIEWER"},
+		}},
+		{"vendor_portal_dashboard", "vendor_portal_dashboard.html", map[string]interface{}{
+			"Title": "Vendor Dashboard", "User": user, "BrandName": "Avandab",
+			"Dashboard":  vendorportal.Dashboard{Vendor: &vendorportal.Vendor{ID: "v-1", Name: "Carrier One"}, Membership: &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"}, BidCount: 2, OpenBidCount: 1, WonBidCount: 1, TripCount: 1, PaymentTotal: 2500, ExpiringDocs: 1},
+			"Membership": &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"},
+		}},
+		{"vendor_portal_bids", "vendor_portal_bids.html", map[string]interface{}{
+			"Title": "My Bids", "User": user, "BrandName": "Avandab", "CanBid": true,
+			"Membership":    &vendorportal.Membership{VendorID: "v-1", PortalRole: "DISPATCHER"},
+			"Bids":          []vendorportal.Bid{{ID: "b-1", EntityType: "RFQ", EntityTitle: "RFQ-1 · Pune", BidAmount: 1200, Status: "SUBMITTED", SubmittedAt: now, VendorID: "v-1"}},
+			"Opportunities": []vendorportal.Opportunity{{EntityType: "RFQ", ID: "rfq-1", Title: "RFQ-1 · Pune"}},
+		}},
+		{"vendor_portal_documents", "vendor_portal_documents.html", map[string]interface{}{
+			"Title": "My Documents", "User": user, "BrandName": "Avandab", "CanUpload": true,
+			"Membership":    &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"},
+			"Documents":     []vendorportal.VendorDocument{{ID: "d-1", DocumentType: "PAN_CARD", DocumentNumber: "PAN-1", ExpiresAt: &now, VerificationStatus: "VERIFIED"}},
+			"DocumentTypes": []string{"PAN_CARD", "INSURANCE"},
+		}},
+		{"vendor_portal_profile", "vendor_portal_profile.html", map[string]interface{}{
+			"Title": "Vendor Profile", "User": user, "BrandName": "Avandab", "CanEdit": true,
+			"Vendor":     &vendorportal.Vendor{ID: "v-1", Name: "Carrier One", ContactPerson: "Ravi", ContactEmail: "r@x.test", ContactPhone: "999", Address: "A", City: "Pune", State: "MH", Pincode: "411001", Status: "ACTIVE", GSTIN: "29ABCDE1234F1Z5"},
+			"Membership": &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"},
+			"Members":    []vendorportal.VendorUser{{ID: "vu-1", Name: "User One", PortalRole: "OWNER"}},
+		}},
+		{"vendor_invite", "vendor_invite.html", map[string]interface{}{
+			"Title": "Accept Vendor Invite", "Token": "abc123",
 		}},
 	}
 
