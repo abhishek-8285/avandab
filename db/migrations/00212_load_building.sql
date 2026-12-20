@@ -70,10 +70,20 @@ CREATE INDEX IF NOT EXISTS idx_load_plan_items_sto
     ON load_plan_items(source_sto_id) WHERE source_sto_id IS NOT NULL;
 
 -- Cargo envelope / payload rating used by the planner to reject a plan early.
-ALTER TABLE vehicles ADD COLUMN cargo_length_mm REAL CHECK (cargo_length_mm IS NULL OR cargo_length_mm > 0);
-ALTER TABLE vehicles ADD COLUMN cargo_width_mm REAL CHECK (cargo_width_mm IS NULL OR cargo_width_mm > 0);
-ALTER TABLE vehicles ADD COLUMN cargo_height_mm REAL CHECK (cargo_height_mm IS NULL OR cargo_height_mm > 0);
-ALTER TABLE vehicles ADD COLUMN payload_capacity_kg REAL CHECK (payload_capacity_kg IS NULL OR payload_capacity_kg > 0);
+-- Satellite table: vehicles is at its 62-column hard ceiling.
+CREATE TABLE IF NOT EXISTS vehicle_load_profiles (
+    vehicle_id          TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id           TEXT NOT NULL,
+    cargo_length_mm     INTEGER CHECK (cargo_length_mm IS NULL OR cargo_length_mm > 0),
+    cargo_width_mm      INTEGER CHECK (cargo_width_mm IS NULL OR cargo_width_mm > 0),
+    cargo_height_mm     INTEGER CHECK (cargo_height_mm IS NULL OR cargo_height_mm > 0),
+    payload_capacity_kg REAL CHECK (payload_capacity_kg IS NULL OR payload_capacity_kg >= 0),
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_load_profiles_tenant
+    ON vehicle_load_profiles(tenant_id);
 
 -- +goose StatementBegin
 CREATE TRIGGER IF NOT EXISTS trg_load_plans_tenant_fk_insert
@@ -115,17 +125,35 @@ BEGIN
 END;
 -- +goose StatementEnd
 
--- +goose Down
-ALTER TABLE vehicles DROP COLUMN payload_capacity_kg;
-ALTER TABLE vehicles DROP COLUMN cargo_height_mm;
-ALTER TABLE vehicles DROP COLUMN cargo_width_mm;
-ALTER TABLE vehicles DROP COLUMN cargo_length_mm;
+-- +goose StatementBegin
+CREATE TRIGGER IF NOT EXISTS trg_vehicle_load_profiles_tenant_fk_insert
+BEFORE INSERT ON vehicle_load_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_load_profiles.tenant_id') END;
+END;
+-- +goose StatementEnd
 
+-- +goose StatementBegin
+CREATE TRIGGER IF NOT EXISTS trg_vehicle_load_profiles_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_load_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_load_profiles.tenant_id') END;
+END;
+-- +goose StatementEnd
+
+-- +goose Down
+DROP TRIGGER IF EXISTS trg_vehicle_load_profiles_tenant_fk_update;
+DROP TRIGGER IF EXISTS trg_vehicle_load_profiles_tenant_fk_insert;
 DROP TRIGGER IF EXISTS trg_load_plan_items_tenant_fk_update;
 DROP TRIGGER IF EXISTS trg_load_plan_items_tenant_fk_insert;
 DROP TRIGGER IF EXISTS trg_load_plans_tenant_fk_update;
 DROP TRIGGER IF EXISTS trg_load_plans_tenant_fk_insert;
 
+DROP INDEX IF EXISTS idx_vehicle_load_profiles_tenant;
 DROP INDEX IF EXISTS idx_load_plan_items_sto;
 DROP INDEX IF EXISTS idx_load_plan_items_booking;
 DROP INDEX IF EXISTS idx_load_plan_items_tenant;
@@ -134,5 +162,6 @@ DROP INDEX IF EXISTS idx_load_plans_vehicle;
 DROP INDEX IF EXISTS idx_load_plans_trip;
 DROP INDEX IF EXISTS idx_load_plans_tenant_status;
 
+DROP TABLE IF EXISTS vehicle_load_profiles;
 DROP TABLE IF EXISTS load_plan_items;
 DROP TABLE IF EXISTS load_plans;

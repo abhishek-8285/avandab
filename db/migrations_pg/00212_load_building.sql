@@ -1,7 +1,7 @@
 -- PG port of 00212_load_building.sql
 -- +goose Up
 -- Load building: bay-dimension snapshot per plan, placed handling units,
--- and the cargo envelope / payload rating columns on vehicles.
+-- and the vehicle cargo envelope / payload satellite table.
 
 CREATE TABLE IF NOT EXISTS load_plans (
     id                 TEXT PRIMARY KEY,
@@ -69,16 +69,25 @@ CREATE INDEX IF NOT EXISTS idx_load_plan_items_booking
 CREATE INDEX IF NOT EXISTS idx_load_plan_items_sto
     ON load_plan_items(source_sto_id) WHERE source_sto_id IS NOT NULL;
 
-ALTER TABLE vehicles ADD COLUMN cargo_length_mm DOUBLE PRECISION CHECK (cargo_length_mm IS NULL OR cargo_length_mm > 0);
-ALTER TABLE vehicles ADD COLUMN cargo_width_mm DOUBLE PRECISION CHECK (cargo_width_mm IS NULL OR cargo_width_mm > 0);
-ALTER TABLE vehicles ADD COLUMN cargo_height_mm DOUBLE PRECISION CHECK (cargo_height_mm IS NULL OR cargo_height_mm > 0);
-ALTER TABLE vehicles ADD COLUMN payload_capacity_kg DOUBLE PRECISION CHECK (payload_capacity_kg IS NULL OR payload_capacity_kg > 0);
+-- Cargo envelope / payload rating used by the planner to reject a plan early.
+-- Satellite table: vehicles is at its 62-column hard ceiling.
+CREATE TABLE IF NOT EXISTS vehicle_load_profiles (
+    vehicle_id          TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    cargo_length_mm     INTEGER CHECK (cargo_length_mm IS NULL OR cargo_length_mm > 0),
+    cargo_width_mm      INTEGER CHECK (cargo_width_mm IS NULL OR cargo_width_mm > 0),
+    cargo_height_mm     INTEGER CHECK (cargo_height_mm IS NULL OR cargo_height_mm > 0),
+    payload_capacity_kg DOUBLE PRECISION CHECK (payload_capacity_kg IS NULL OR payload_capacity_kg >= 0),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_load_profiles_tenant
+    ON vehicle_load_profiles(tenant_id);
 
 -- +goose Down
-ALTER TABLE vehicles DROP COLUMN payload_capacity_kg;
-ALTER TABLE vehicles DROP COLUMN cargo_height_mm;
-ALTER TABLE vehicles DROP COLUMN cargo_width_mm;
-ALTER TABLE vehicles DROP COLUMN cargo_length_mm;
+DROP INDEX IF EXISTS idx_vehicle_load_profiles_tenant;
+DROP TABLE IF EXISTS vehicle_load_profiles;
 
 DROP INDEX IF EXISTS idx_load_plan_items_sto;
 DROP INDEX IF EXISTS idx_load_plan_items_booking;
