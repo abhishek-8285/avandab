@@ -64,7 +64,7 @@ func handlerSQLCaps() map[string]int {
 func handlerLineCaps() map[string]int {
 	return map[string]int{
 		"trips.go":                1918,
-		"app.go":                  1765,
+		"app.go":                  1671,
 		"invoices_consolidate.go": 920,
 		"sto.go":                  1287,
 		"invoices.go":             952,

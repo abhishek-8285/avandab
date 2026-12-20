@@ -297,7 +297,7 @@ func (h *VendorPortalHandlers) InviteVendorUser(w http.ResponseWriter, r *http.R
 		// NOT NULL, so the row is created with the external role, but its
 		// Casbin grants are removed: a vendor login inherits no internal
 		// permission even if it later reaches an RBAC-guarded route.
-		if _, err := h.DB.ExecContext(r.Context(), `DELETE FROM user_roles WHERE user_id = $1`, userID); err != nil {
+		if err := svc.StripInternalRoles(r.Context(), userID); err != nil {
 			h.vendorError(w, r, err, "Failed to isolate portal user permissions")
 			return
 		}
@@ -340,16 +340,10 @@ func (h *VendorPortalHandlers) mintInviteToken(email string) (string, error) {
 	return "/vendor-invite?token=" + url.QueryEscape(token), nil
 }
 
-// externalPortalRoleID finds the seeded external-user role (customer). Vendor
-// logins deliberately get the least-privileged external role; portal authority
-// comes from vendor_users.portal_role, not from this role.
+// externalPortalRoleID finds the seeded external-user role (customer) through
+// the vendor portal service.
 func (h *VendorPortalHandlers) externalPortalRoleID(ctx context.Context) (int64, error) {
-	var id int64
-	err := h.DB.QueryRowContext(ctx, `SELECT id FROM roles WHERE name = 'customer'`).Scan(&id)
-	if err != nil {
-		return 0, fmt.Errorf("customer role missing: %w", err)
-	}
-	return id, nil
+	return vendorportal.New(h.DB).ExternalPortalRoleID(ctx)
 }
 
 func (h *VendorPortalHandlers) ReviewVendorDocument(w http.ResponseWriter, r *http.Request) {

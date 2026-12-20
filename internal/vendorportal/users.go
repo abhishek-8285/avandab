@@ -217,3 +217,24 @@ func (s *Service) SetUserPassword(ctx context.Context, userID, password string) 
 	}
 	return nil
 }
+
+// ExternalPortalRoleID returns the seeded external-user role (customer) id.
+// Vendor logins deliberately get the least-privileged external role; portal
+// authority comes from vendor_users.portal_role, never from this role.
+func (s *Service) ExternalPortalRoleID(ctx context.Context) (int64, error) {
+	var id int64
+	if err := s.db.QueryRowContext(ctx, `SELECT id FROM roles WHERE name = 'customer'`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("customer role missing: %w", err)
+	}
+	return id, nil
+}
+
+// StripInternalRoles removes internal RBAC grants from a portal user so a
+// vendor login inherits no internal permission even if it reaches an
+// RBAC-guarded route. Portal authority is vendor_users.portal_role only.
+func (s *Service) StripInternalRoles(ctx context.Context, userID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM user_roles WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("strip portal user roles: %w", err)
+	}
+	return nil
+}
