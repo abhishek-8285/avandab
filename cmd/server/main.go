@@ -1261,6 +1261,8 @@ func run() error {
 		// Branch approval workflows JSON API — definitions (settings RBAC),
 		// inbox/decisions (documents RBAC).
 		workflowHandlers.RegisterAPIRoutes(r)
+		// Yard management (gate visits, slots, weighbridge) JSON API — facilities RBAC.
+		app.Yard.RegisterAPIRoutes(r)
 		// Backhaul matching engine (B7) JSON API — tenant-scoped, trips RBAC.
 		app.Backhaul.RegisterAPIRoutes(r)
 		// STO portal and load board syndication (B8) JSON API — tenant-scoped, STO/loadboard RBAC.
@@ -1795,6 +1797,7 @@ func run() error {
 			r.Route("/facilities", app.Facilities.Routes)
 			// Branch approval workflows: inbox, instance timeline, definition editor.
 			r.Route("/workflows", workflowHandlers.Routes)
+			r.Route("/yard", app.Yard.Routes)
 			r.Route("/sto", app.STO.Routes)
 			r.Route("/loadboard", app.STO.LoadBoardRoutes)
 			r.Route("/esg", app.ESG.Routes)

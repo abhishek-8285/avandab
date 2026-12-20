@@ -171,6 +171,8 @@ type App struct {
 	SOS *SOSHandlers
 	// Facilities powers the facility master catalog (ZFID sync, TMS SOP pp.1-2, B6).
 	Facilities *FacilityHandlers
+	// Yard powers gate operations, slot occupancy and the weighbridge (00214).
+	Yard *YardHandlers
 	// Backhaul powers the return-corridor matching engine and dispatch offers (B7).
 	Backhaul *BackhaulHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).
@@ -305,6 +307,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 
 	app.SOS = NewSOSHandlers(app, db)
 	app.Facilities = &FacilityHandlers{App: app}
+	app.Yard = NewYardHandlers(app)
 	app.Backhaul = &BackhaulHandlers{App: app, BackhaulSvc: service.NewBackhaulService(db)}
 	stoRepo := sto.NewSQLRepository(db)
 	app.STO = &STOHandlers{App: app, STOSvc: sto.NewService(stoRepo, db)}
