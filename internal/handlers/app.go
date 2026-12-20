@@ -137,6 +137,8 @@ type App struct {
 	MQTTCredentials *MQTTCredentialsHandlers
 	// Maintenance powers preventive maintenance schedules, DTCs, and records (Spec 04 §6).
 	Maintenance *MaintenanceHandlers
+	// Inspections is the paperless pre/post-trip inspection slice (00219).
+	Inspections *InspectionHandlers
 	// Alerts repository and operational alerts handler (Spec 05 §3).
 	AlertsRepo repository.AlertRepository
 	Alerts     *AlertHandlers
@@ -276,6 +278,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.MQTTCredentials = NewMQTTCredentialsHandlers(app, db)
 	// Preventive maintenance (Spec 04 §6).
 	app.Maintenance = NewMaintenanceHandlers(app, db)
+	app.Inspections = &InspectionHandlers{App: app}
 	// Operational alerts (Spec 05 §3).
 	app.AlertsRepo = alertsqlite.NewAlertRepository(db)
 	app.Alerts = NewAlertHandlers(app, app.AlertsRepo)
@@ -504,6 +507,7 @@ func parseTemplatesLang(authSrv auth.AuthorizationService, lang string) (*templa
 			}
 			return m, nil
 		},
+		"list": func(values ...interface{}) []interface{} { return values },
 	})
 
 	// Support TEMPLATES_DIR env var for deployments where CWD != repo root

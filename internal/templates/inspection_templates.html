@@ -1,0 +1,44 @@
+{{template "page_header.html" (dict "Title" "Inspection Templates" "Subtitle" "Versioned checklists per asset class and inspection type")}}
+
+<div class="flex flex-wrap items-center gap-2 mb-5">
+    {{if can .User "maintenance" "update"}}
+    <a href="/inspections/templates/new" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition">New template</a>
+    {{end}}
+    <a href="/inspections" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-low transition">Back to inspections</a>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="rtable w-full text-left text-sm">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="th-cell">Name</th>
+                    <th class="th-cell">Asset class</th>
+                    <th class="th-cell">Type</th>
+                    <th class="th-cell">Version</th>
+                    <th class="th-cell">Active</th>
+                    <th class="th-cell-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Templates}}
+                <tr class="hover:bg-surface-container-low transition-colors">
+                    <td data-label="Name" class="px-3 py-2 text-sm font-semibold">{{.Name}}</td>
+                    <td data-label="Asset class" class="px-3 py-2 text-sm text-secondary capitalize">{{.AssetClass}}</td>
+                    <td data-label="Type" class="px-3 py-2 text-sm text-secondary">{{.InspectionType}}</td>
+                    <td data-label="Version" class="px-3 py-2 text-sm tabular-nums">v{{.Version}}</td>
+                    <td data-label="Active" class="px-3 py-2">
+                        {{if .Active}}<span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-green-soft border border-green-line text-green-mid font-bold">active</span>
+                        {{else}}<span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-surface-container-low border border-border-subtle text-secondary font-bold">retired</span>{{end}}
+                    </td>
+                    <td class="px-3 py-2 text-right">
+                        {{if can $.User "maintenance" "update"}}<a href="/inspections/templates/{{.ID}}/edit" class="text-primary text-xs font-semibold hover:underline">Edit</a>{{end}}
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="6" class="px-4 py-8 text-center text-sm text-text-muted">No templates yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
