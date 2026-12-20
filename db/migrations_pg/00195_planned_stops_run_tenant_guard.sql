@@ -4,6 +4,7 @@
 -- 00160's PG port added planned_stops.run_id with a plain FK, so a run from
 -- another tenant could be linked (the SQLite chain guards it with triggers).
 -- Mirror the SQLite guard: the referenced run must belong to the stop's tenant.
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION planned_stops_run_tenant_guard() RETURNS trigger AS $$
 BEGIN
     IF NEW.run_id IS NOT NULL AND NOT EXISTS (
@@ -14,6 +15,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+-- +goose StatementEnd
 
 DROP TRIGGER IF EXISTS planned_stops_run_tenant_ins ON planned_stops;
 CREATE TRIGGER planned_stops_run_tenant_ins

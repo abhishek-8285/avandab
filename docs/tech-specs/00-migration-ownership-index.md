@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00193_backfill_accounting_sync_tenant.sql`; next free slot is `00194`.
+`00195_planned_stops_run_tenant_guard.sql`; next free slot is `00196`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
@@ -189,7 +189,9 @@ which always allocate head-ward from the maximum above.
 | 00191 | accounting_sync_tenant — add `tenant_id` to `accounting_sync_log` | Multi-tenancy |
 | 00192 | invoice_number_per_tenant — make invoice numbers unique per tenant instead of globally | Multi-tenancy |
 | 00193 | backfill_accounting_sync_tenant — data backfill of the pre-00191 accounting sync queue (tenant from referenced invoice/payment/settlement); unresolvable rows stay `''` and are reported by the sync consumer | Audit H3 follow-up |
-| 00193+ | future specs | reserved |
+| 00194 | work_order_open_dedupe — partial unique index enforcing one open job card per (tenant, vehicle, schedule); the worker treats a conflict as "someone else won" | Audit M95 |
+| 00195 | planned_stops.run_id tenant guard — PG trigger mirroring the SQLite guard from 00160 (referenced planner run must belong to the stop's tenant); SQLite side is a no-op | Multi-tenancy |
+| 00195+ | future specs | reserved |
 
 ## Implementation rule
 Pick the number from this table for your feature and update the spec's §3 to
