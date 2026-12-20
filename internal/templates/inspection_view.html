@@ -5,7 +5,7 @@
 <div class="max-w-5xl mx-auto space-y-5">
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0">
-            <h2 class="text-lg font-bold text-on-surface">{{.VehicleLabel}}</h2>
+            <h2 class="text-lg font-semibold text-on-surface">{{.VehicleLabel}}</h2>
             <p class="text-xs text-text-muted mt-1">
                 {{if .Template}}{{.Template.Name}} v{{.Template.Version}} · {{.Template.AssetClass}} · {{.Template.InspectionType}}{{end}}
                 · started {{$insp.StartedAt.Format "02-01-2006 15:04"}}
@@ -13,12 +13,12 @@
             {{if $insp.ReviewNotes}}<p class="text-xs text-secondary mt-1">Review notes: {{$insp.ReviewNotes}}</p>{{end}}
         </div>
         <div class="flex items-center gap-2">
-            <span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-bold border
+            <span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-semibold border
                 {{if eq $insp.Status "draft"}}bg-surface-container-low border-border-subtle text-secondary
                 {{else if eq $insp.Status "submitted"}}bg-amber-soft border-amber-line text-amber-mid
                 {{else if eq $insp.Status "approved"}}bg-green-soft border-green-line text-green-mid
                 {{else}}bg-red-soft border-red-line text-red-mid{{end}}">{{$insp.Status}}</span>
-            {{if $insp.Result}}<span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-bold border
+            {{if $insp.Result}}<span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-semibold border
                 {{if eq $insp.ResultValue "pass"}}bg-green-soft border-green-line text-green-mid
                 {{else if eq $insp.ResultValue "fail"}}bg-red-soft border-red-line text-red-mid
                 {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">result: {{$insp.Result}}</span>{{end}}
@@ -28,7 +28,7 @@
     {{if eq $insp.Status "draft"}}
     <form method="POST" action="/inspections/{{$insp.ID}}/submit" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
         <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-2">
-            <h3 class="text-sm font-bold text-on-surface">Checklist</h3>
+            <h3 class="text-sm font-semibold text-on-surface">Checklist</h3>
             <span class="text-xs text-text-muted">{{len .Items}} items · <span class="text-status-alert">*</span> mandatory</span>
         </div>
         <div class="divide-y divide-border-subtle">
@@ -39,8 +39,8 @@
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="text-[11px] text-text-muted tabular-nums">#{{.Seq}}</span>
                             <span class="text-sm font-semibold text-on-surface">{{.Label}}</span>
-                            {{if .Mandatory}}<span class="text-status-alert text-xs font-bold">*</span>{{end}}
-                            {{if .PhotoRequired}}<span class="inline-flex px-1.5 py-0.5 text-[10px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-bold">photo required</span>{{end}}
+                            {{if .Mandatory}}<span class="text-status-alert text-xs font-semibold">*</span>{{end}}
+                            {{if .PhotoRequired}}<span class="inline-flex px-1.5 py-0.5 text-[11px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-semibold">photo required</span>{{end}}
                             {{if .WorkOrderID}}<a href="/maintenance/work-orders/{{.WorkOrderID}}" class="text-[11px] text-primary font-semibold hover:underline">job card</a>{{end}}
                         </div>
                         {{if .HelpText}}<p class="text-xs text-text-muted mt-1">{{.HelpText}}</p>{{end}}
@@ -89,7 +89,7 @@
         </div>
 
         <div class="px-5 py-4 border-t border-border-subtle">
-            <h3 class="text-sm font-bold text-on-surface mb-3">Signatures <span class="text-status-alert">*</span></h3>
+            <h3 class="text-sm font-semibold text-on-surface mb-3">Signatures <span class="text-status-alert">*</span></h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {{if $insp.DriverID}}
                 <div>
@@ -118,7 +118,7 @@
     </form>
     {{else}}
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
-        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Checklist snapshot</h3></div>
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-semibold text-on-surface">Checklist snapshot</h3></div>
         <div class="divide-y divide-border-subtle">
             {{range .Items}}
             <div class="px-5 py-3 flex items-center justify-between gap-3">
@@ -128,7 +128,7 @@
                     {{if .Notes}}<p class="text-xs text-text-muted">{{.Notes}}</p>{{end}}
                     {{if .WorkOrderID}}<a href="/maintenance/work-orders/{{.WorkOrderID}}" class="text-[11px] text-primary font-semibold hover:underline">job card</a>{{end}}
                 </div>
-                <span class="text-xs font-bold
+                <span class="text-xs font-semibold
                     {{if .Failed}}text-red-mid{{else if eq .PassedValue "pass"}}text-green-mid{{else}}text-secondary{{end}}">
                     {{if .PassedValue}}{{.PassedValue}}{{else if .YesNoValue}}{{.YesNoValue}}{{else if .Answer}}{{.Answer}}{{else}}—{{end}}
                 </span>
@@ -140,7 +140,7 @@
 
     {{if $insp.Media}}
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
-        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Evidence</h3></div>
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-semibold text-on-surface">Evidence</h3></div>
         <div class="p-4 flex flex-wrap gap-2">
             {{range $insp.Media}}
             <a href="{{.FileURL}}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-low border border-border-subtle text-xs font-semibold text-primary hover:bg-surface-container transition">
@@ -153,7 +153,7 @@
 
     {{if and (eq $insp.Status "draft") .CanCapture}}
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
-        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Attach photo evidence</h3></div>
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-semibold text-on-surface">Attach photo evidence</h3></div>
         <div class="p-4 space-y-3">
             {{range .Items}}
             <form method="POST" action="/inspections/{{$insp.ID}}/media" enctype="multipart/form-data" class="flex flex-col sm:flex-row sm:items-center gap-2">
@@ -170,7 +170,7 @@
 
     {{if and (eq $insp.Status "submitted") .CanReview}}
     <form method="POST" action="/inspections/{{$insp.ID}}/review" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
-        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-bold text-on-surface">Review decision</h3></div>
+        <div class="px-5 py-3 border-b border-border-subtle"><h3 class="text-sm font-semibold text-on-surface">Review decision</h3></div>
         <div class="p-5 space-y-3">
             <textarea name="review_notes" rows="3" placeholder="Review notes" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm"></textarea>
             <div class="flex flex-wrap gap-2">

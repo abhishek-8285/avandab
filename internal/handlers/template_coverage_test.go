@@ -1814,6 +1814,7 @@ func TestAllTemplatesRender(t *testing.T) {
 		"import_index.html", "import_job.html",
 		"accounting_coa.html", "accounting_account_ledger.html", "accounting_trial_balance.html", "accounting_balance_sheet.html",
 		"acc_money", "acc_node", "acc_bs_section",
+		"inspection_list.html", "inspection_review.html", "inspection_start.html", "inspection_template_edit.html", "inspection_templates.html", "inspection_view.html", "workflow_definition_editor.html", "workflow_definitions.html", "workflow_inbox.html", "workflow_instance.html", "workflow_step_row", 
 	} {
 		covered[n] = true
 	}

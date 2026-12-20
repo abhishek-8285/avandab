@@ -28,8 +28,8 @@
                     <td data-label="Type" class="px-3 py-2 text-sm text-secondary">{{.InspectionType}}</td>
                     <td data-label="Version" class="px-3 py-2 text-sm tabular-nums">v{{.Version}}</td>
                     <td data-label="Active" class="px-3 py-2">
-                        {{if .Active}}<span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-green-soft border border-green-line text-green-mid font-bold">active</span>
-                        {{else}}<span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-surface-container-low border border-border-subtle text-secondary font-bold">retired</span>{{end}}
+                        {{if .Active}}<span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-green-soft border border-green-line text-green-mid font-semibold">active</span>
+                        {{else}}<span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-surface-container-low border border-border-subtle text-secondary font-semibold">retired</span>{{end}}
                     </td>
                     <td class="px-3 py-2 text-right">
                         {{if can $.User "maintenance" "update"}}<a href="/inspections/templates/{{.ID}}/edit" class="text-primary text-xs font-semibold hover:underline">Edit</a>{{end}}

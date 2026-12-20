@@ -5,7 +5,7 @@
     <form method="POST" action="{{if $tpl}}/inspections/templates/{{$tpl.ID}}{{else}}/inspections/templates{{end}}" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
         <input type="hidden" name="item_count" value="{{len .Rows}}">
         <div class="px-6 py-4 border-b border-border-subtle">
-            <h2 class="text-sm font-bold text-on-surface">{{if $tpl}}Edit v{{$tpl.Version}}{{else}}New template{{end}}</h2>
+            <h2 class="text-sm font-semibold text-on-surface">{{if $tpl}}Edit v{{$tpl.Version}}{{else}}New template{{end}}</h2>
             <p class="text-xs text-text-muted mt-0.5">Saving creates or updates the checklist definition.</p>
         </div>
         <div class="p-6 space-y-5">
@@ -42,7 +42,7 @@
             {{if $tpl}}<p class="text-xs text-text-muted">Asset class and type are fixed after creation; create a new template to change them.</p>{{end}}
 
             <div>
-                <h3 class="text-sm font-bold text-on-surface border-b border-border-subtle pb-2 mb-3">Checklist items</h3>
+                <h3 class="text-sm font-semibold text-on-surface border-b border-border-subtle pb-2 mb-3">Checklist items</h3>
                 <div class="space-y-2">
                     {{range $row := .Rows}}
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">

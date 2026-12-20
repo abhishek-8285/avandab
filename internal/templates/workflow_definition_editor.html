@@ -25,7 +25,7 @@
 <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 mb-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <div class="text-lg font-bold text-on-surface">{{.Definition.Name}} <span class="font-mono text-sm text-text-muted">v{{.Definition.Version}}</span></div>
+            <div class="text-lg font-semibold text-on-surface">{{.Definition.Name}} <span class="font-mono text-sm text-text-muted">v{{.Definition.Version}}</span></div>
             <div class="text-xs text-text-muted mt-1">{{.Definition.DocumentType}} · {{if .Definition.FacilityID}}{{.Definition.FacilityID}}{{else}}Tenant default{{end}} · {{if .Definition.IsActive}}Active{{else}}Draft{{end}}</div>
         </div>
         {{if not .Definition.IsActive}}

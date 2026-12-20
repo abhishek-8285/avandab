@@ -20,7 +20,7 @@
 
 <div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
     <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
-        <h2 class="text-sm font-bold text-on-surface">Inspection runs</h2>
+        <h2 class="text-sm font-semibold text-on-surface">Inspection runs</h2>
         <span class="text-xs text-text-muted">{{.Total}} total</span>
     </div>
     <div class="overflow-x-auto">
@@ -41,7 +41,7 @@
                     <td data-label="Vehicle" class="px-3 py-2 text-sm font-semibold">{{index $.VehicleLabels .VehicleID}}</td>
                     <td data-label="Template" class="px-3 py-2 text-sm text-secondary">{{.TemplateName}}</td>
                     <td data-label="Status" class="px-3 py-2">
-                        <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-bold border
+                        <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
                             {{if eq .Status "draft"}}bg-surface-container-low border-border-subtle text-secondary
                             {{else if eq .Status "submitted"}}bg-amber-soft border-amber-line text-amber-mid
                             {{else if eq .Status "approved"}}bg-green-soft border-green-line text-green-mid
