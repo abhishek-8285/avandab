@@ -1178,6 +1178,9 @@ func run() error {
 	workflowSvc := workflowApp.NewService(database,
 		workflowApp.WithAlertEmitter(workflowApp.NewPipelineAlertEmitter(alertEngine)))
 	workflowHandlers := handlers.NewWorkflowHandlers(app, workflowSvc)
+	// Gear-usage insights, gearbox profile admin and coaching (00220). Built
+	// here instead of on App to keep handlers/app.go at its line ratchet.
+	gearHandlers := &handlers.GearHandlers{App: app}
 
 	// Protected: Telemetry, and all /api/v1/* routes require a valid session or Bearer token
 	r.Group(func(r chi.Router) {
@@ -1293,6 +1296,8 @@ func run() error {
 		app.ColdChain.RegisterAPIRoutes(r)
 		// Video telematics, AI Dashcam DMS/ADAS, live stream session brokering, and safety coaching (P3 3.12) JSON API — tenant-scoped, video RBAC.
 		app.Video.RegisterAPIRoutes(r)
+		// Gear-usage insights, gearbox profiles and driver coaching (00220) JSON API — tenant-scoped, reuses scorecard/vehicles RBAC.
+		gearHandlers.RegisterAPIRoutes(r)
 		// Spec 18 Wave A — route optimization API (tenant-scoped, permission-gated)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "create")).Post("/api/v1/routes/optimize", app.Routes.Optimize)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "read")).Get("/api/v1/routes/optimize/jobs", app.Routes.OptimizeJobs)
@@ -1821,6 +1826,7 @@ func run() error {
 			r.Route("/ev", app.EV.Routes)
 			r.Route("/cold-chain", app.ColdChain.Routes)
 			r.Route("/video", app.Video.Routes)
+			r.Route("/gear", gearHandlers.Routes)
 			r.Route("/tyres", app.Tyres.Routes)
 			r.Route("/inventory", app.Inventory.Routes)
 			r.Route("/freight-audit", app.FreightAudit.Routes)
