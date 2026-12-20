@@ -1,0 +1,71 @@
+{{define "acc_money"}}{{printf "%.2f" (div . 100.0)}}{{end}}
+
+{{define "accounting_balance_sheet.html"}}
+{{template "page_header.html" (dict
+    "Title" "Balance Sheet"
+    "Subtitle" "Real-time assets, liabilities and equity"
+)}}
+<div class="p-4 sm:p-6 max-w-[1400px] mx-auto text-on-surface">
+    {{if .Error}}<div class="mb-4 rounded-xl border border-red-500/30 bg-red-soft px-4 py-3 text-sm text-red-500">{{.Error}}</div>{{end}}
+    {{if .OK}}<div class="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+
+    <div class="flex flex-wrap items-center gap-3 mb-5">
+        <form method="GET" action="/accounting/balance-sheet" class="flex items-center gap-2">
+            <label for="as_of" class="text-xs font-semibold text-text-muted">As of</label>
+            <input id="as_of" type="date" name="as_of" value="{{.AsOf}}"
+                   class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5 text-sm">
+            <button type="submit" class="rounded-full bg-primary text-on-primary px-4 py-1.5 text-sm font-semibold cursor-pointer border-0">Apply</button>
+        </form>
+        <a href="/accounting/trial-balance" class="text-sm font-semibold text-primary text-decoration-none">Trial balance</a>
+        <a href="/accounting/accounts" class="text-sm font-semibold text-primary text-decoration-none">Chart of accounts</a>
+        <span class="ml-auto inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-bold
+            {{if .Sheet.Balanced}}bg-emerald-soft border-emerald-line text-emerald-strong{{else}}bg-amber-soft border-amber-line text-amber-strong{{end}}">
+            {{if .Sheet.Balanced}}Balanced{{else}}Out by {{template "acc_money" .Sheet.DifferenceMinor}}{{end}}
+        </span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            {{template "acc_bs_section" .Sheet.Assets}}
+            <div class="mt-4 pt-3 border-t border-border-subtle flex justify-between text-sm font-bold">
+                <span>Total assets</span><span class="tabular-nums">{{template "acc_money" .Sheet.TotalAssetsMinor}}</span>
+            </div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            {{template "acc_bs_section" .Sheet.Liabilities}}
+            <div class="mt-4 pt-3 border-t border-border-subtle flex justify-between text-sm font-bold">
+                <span>Total liabilities</span><span class="tabular-nums">{{template "acc_money" .Sheet.TotalLiabilitiesMinor}}</span>
+            </div>
+            <div class="mt-3">{{template "acc_bs_section" .Sheet.Equity}}</div>
+            <div class="mt-3 pt-3 border-t border-border-subtle flex justify-between text-sm font-bold">
+                <span>Total equity</span><span class="tabular-nums">{{template "acc_money" .Sheet.TotalEquityMinor}}</span>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{define "acc_bs_section"}}
+<h2 class="text-xs font-bold uppercase tracking-wide text-text-muted mb-2">{{.Name}}</h2>
+{{if .Lines}}
+<table class="w-full text-sm">
+    <tbody>
+    {{range .Lines}}
+        <tr class="border-b border-border-subtle/60 last:border-0">
+            <td class="py-1.5 pr-2 text-text-muted tabular-nums w-16">{{.Code}}</td>
+            <td class="py-1.5 pr-2">
+                {{if .AccountID}}<a class="text-decoration-none text-on-surface hover:text-primary" href="/accounting/accounts/{{.AccountID}}/ledger">{{.Name}}</a>
+                {{else}}{{.Name}}{{end}}
+            </td>
+            <td class="py-1.5 text-right tabular-nums font-semibold">{{template "acc_money" .BalanceMinor}}</td>
+        </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="text-sm text-text-muted">No balances.</p>
+{{end}}
+<div class="mt-2 flex justify-between text-sm font-semibold text-secondary">
+    <span>Subtotal {{.Name}}</span><span class="tabular-nums">{{template "acc_money" .TotalMinor}}</span>
+</div>
+{{end}}

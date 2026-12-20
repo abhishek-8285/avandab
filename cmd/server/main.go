@@ -688,6 +688,8 @@ func run() error {
 	accountingConsumer := intAcc.NewConsumer(database, accountingClient, integCfg.Accounting)
 	accountingConsumer.SubscribeEvents(eventBus)
 	app.Accounting = handlers.NewAccountingHandlers(app, accountingConsumer, authSvc)
+	// Real-time balance sheet: statements, chart of accounts, vouchers, close.
+	booksHandlers := handlers.NewBooksHandlers(app)
 	app.Settlements = handlers.NewSettlementHandlers(app, services.Settlements, authSvc)
 	app.Documents = handlers.NewDocumentHandlers(app, services.Documents, authSvc)
 	app.FilesAPI = handlers.NewFilesAPIHandlers(app, services.Files, authSvc)
@@ -1241,6 +1243,8 @@ func run() error {
 		app.FuelAudit.RegisterFuelIssueAPIRoutes(r)
 		// ZMOTM_MR fleet & operational reports JSON API — tenant-scoped, reports RBAC.
 		app.Reports.RegisterAPIRoutes(r)
+		// Real-time balance sheet JSON API — accounting RBAC.
+		r.Route("/api/v1/books", booksHandlers.APIRoutes)
 		// Facilities master (ZFID TMS_SOP pp.1-2 parity) JSON API — tenant-scoped, facilities RBAC.
 		app.Facilities.RegisterAPIRoutes(r)
 		// Backhaul matching engine (B7) JSON API — tenant-scoped, trips RBAC.
@@ -1760,6 +1764,9 @@ func run() error {
 
 			// Reports
 			r.Route("/reports", app.Reports.Routes)
+
+			// Accounting books: balance sheet, trial balance, CoA, vouchers.
+			r.Route("/accounting", booksHandlers.Routes)
 
 			// Settings & Company Onboarding
 			r.Route("/settings", app.SettingsH.Routes)

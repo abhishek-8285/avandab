@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"transport-app/internal/accounting"
 	"transport-app/internal/domain"
 	paymentevents "transport-app/internal/domain/payment"
 	"transport-app/internal/events"
@@ -106,6 +107,21 @@ func (s *PaymentService) RecordPayment(ctx context.Context, invoiceID domain.Inv
 	}); err != nil {
 		s.log.Warn("money ledger append failed; payment stands",
 			"payment_id", created.ID, "error", err)
+	}
+
+	// Double-entry books (00224): Dr Bank / Cr Receivable. Same contract as
+	// the ledger above - audit infrastructure never fails the payment.
+	if g, ok := s.store.(repository.DBGetter); ok && g.DB() != nil {
+		if err := accounting.NewService(g.DB(), s.log).Poster().PaymentReceived(ctx, accounting.PostingEvent{
+			ID:          string(created.ID),
+			Date:        created.PaymentDate.Format("2006-01-02"),
+			AmountMinor: ToMinor(amount),
+			Reference:   string(invoiceID),
+			Memo:        fmt.Sprintf("payment against invoice %s", invoiceID),
+		}); err != nil {
+			s.log.Warn("accounting voucher post failed; payment stands",
+				"payment_id", created.ID, "error", err)
+		}
 	}
 	return created, nil
 }

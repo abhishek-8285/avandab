@@ -1,0 +1,64 @@
+{{define "accounting_account_ledger.html"}}
+{{template "page_header.html" (dict
+    "Title" "Account Ledger"
+    "Subtitle" "Posted lines for one account"
+    "BackHref" "/accounting/accounts"
+    "BackLabel" "Chart of accounts"
+)}}
+<div class="p-4 sm:p-6 max-w-[1200px] mx-auto text-on-surface">
+    <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+        <div>
+            <div class="text-xs uppercase tracking-wide text-text-muted">{{.Ledger.Account.AccountType}} · {{.Ledger.Account.NormalBalance}} balance</div>
+            <h2 class="text-lg font-bold">{{.Ledger.Account.Code}} {{.Ledger.Account.Name}}</h2>
+        </div>
+        <form method="GET" action="/accounting/accounts/{{.Ledger.Account.ID}}/ledger" class="flex items-center gap-2">
+            <input type="date" name="from" value="{{.From}}" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5 text-sm">
+            <input type="date" name="to" value="{{.To}}" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5 text-sm">
+            <button type="submit" class="rounded-full bg-primary text-on-primary px-4 py-1.5 text-sm font-semibold cursor-pointer border-0">Filter</button>
+        </form>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle text-sm">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Date</th>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Voucher</th>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Memo</th>
+                        <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Debit</th>
+                        <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Credit</th>
+                        <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Running</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    <tr class="bg-surface-container-low/50">
+                        <td class="px-3 py-2" colspan="3">Opening</td>
+                        <td class="px-3 py-2 text-right tabular-nums" colspan="2"></td>
+                        <td class="px-3 py-2 text-right tabular-nums font-semibold">{{template "acc_money" .Ledger.OpeningMinor}}</td>
+                    </tr>
+                    {{range .Ledger.Lines}}
+                    <tr class="hover:bg-surface-container-low/50">
+                        <td class="px-3 py-2 tabular-nums text-text-muted">{{.EntryDate}}</td>
+                        <td class="px-3 py-2"><span class="font-semibold tabular-nums">{{.VoucherNo}}</span> <span class="text-xs text-text-muted capitalize">{{.VoucherType}}</span></td>
+                        <td class="px-3 py-2 text-secondary">{{.Memo}}</td>
+                        <td class="px-3 py-2 text-right tabular-nums">{{if .DebitMinor}}{{template "acc_money" .DebitMinor}}{{end}}</td>
+                        <td class="px-3 py-2 text-right tabular-nums">{{if .CreditMinor}}{{template "acc_money" .CreditMinor}}{{end}}</td>
+                        <td class="px-3 py-2 text-right tabular-nums font-semibold">{{template "acc_money" .RunningMinor}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="6" class="px-3 py-6 text-center text-text-muted">No posted lines.</td></tr>
+                    {{end}}
+                </tbody>
+                <tfoot class="bg-surface-container-low font-bold">
+                    <tr>
+                        <td class="px-3 py-2.5" colspan="3">Closing</td>
+                        <td class="px-3 py-2.5" colspan="2"></td>
+                        <td class="px-3 py-2.5 text-right tabular-nums">{{template "acc_money" .Ledger.ClosingMinor}}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+{{end}}

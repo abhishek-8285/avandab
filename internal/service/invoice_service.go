@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"transport-app/internal/accounting"
 	"transport-app/internal/domain"
 	invoiceevents "transport-app/internal/domain/invoice"
 	"transport-app/internal/events"
@@ -84,6 +85,25 @@ func (s *InvoiceService) GenerateInvoiceFromTrip(ctx context.Context, tripID dom
 			OccurredAt:    time.Now(),
 		},
 	})
+
+	// Double-entry books (00224): Dr Receivable / Cr Revenue. Audit
+	// infrastructure - a failure is logged and never fails the invoice.
+	if g, ok := s.store.(repository.DBGetter); ok && g.DB() != nil {
+		entryDate := created.CreatedAt
+		if entryDate.IsZero() {
+			entryDate = time.Now()
+		}
+		if err := accounting.NewService(g.DB(), s.log).Poster().InvoiceGenerated(ctx, accounting.PostingEvent{
+			ID:          string(created.ID),
+			Date:        entryDate.Format("2006-01-02"),
+			AmountMinor: ToMinor(created.Total),
+			Reference:   created.InvoiceNumber,
+			Memo:        "invoice " + created.InvoiceNumber,
+		}); err != nil {
+			s.log.Warn("accounting voucher post failed; invoice stands",
+				"invoice_id", created.ID, "error", err)
+		}
+	}
 	return created, nil
 }
 
