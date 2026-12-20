@@ -202,217 +202,35 @@
 
         /* Scroll-driven story */
         .story{position:relative;background:linear-gradient(180deg,var(--color-background) 0%,color-mix(in srgb,var(--color-primary) 5%,var(--color-background)) 100%)}
-        .story-progress{position:absolute;top:0;left:0;right:0;height:3px;z-index:6}
-        .story-progress-bar{height:100%;background:var(--color-primary);transform:scaleX(0);transform-origin:left}
-        .story-stage{position:sticky;top:80px;height:calc(100vh - 80px);height:calc(100dvh - 80px);min-height:460px;overflow:hidden;--roadH:96px}
-        html.cookie-open .story-stage{height:calc(100vh - 80px - var(--bannerH,0px));height:calc(100dvh - 80px - var(--bannerH,0px));min-height:0}
-        .scene-sky{position:absolute;inset:0;background:radial-gradient(120% 90% at 72% 8%,color-mix(in srgb,var(--color-primary) 20%,transparent) 0%,transparent 55%),linear-gradient(180deg,color-mix(in srgb,var(--color-primary) 10%,transparent),transparent 60%)}
-        .scene-glow{position:absolute;top:-30%;right:6%;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--color-primary) 32%,transparent) 0%,transparent 70%);filter:blur(12px);animation:glowPulse 7s ease-in-out infinite alternate}
-        @keyframes glowPulse{from{opacity:.5;transform:scale(1)}to{opacity:.95;transform:scale(1.12)}}
-        .cloud{position:absolute;left:0;height:16px;width:72px;border-radius:999px;background:color-mix(in srgb,var(--color-on-surface) 20%,transparent);opacity:.45;filter:blur(2px);animation:cloudDrift 32s linear infinite}
-        .cloud::before{content:"";position:absolute;left:14px;top:-9px;width:26px;height:18px;border-radius:999px;background:inherit}
-        .cloud::after{content:"";position:absolute;right:12px;top:-6px;width:20px;height:14px;border-radius:999px;background:inherit}
-        .cloud.c1{top:12%;animation-duration:36s}
-        .cloud.c2{top:26%;scale:.8;animation-duration:46s;animation-delay:-14s}
-        .cloud.c3{top:6%;scale:.6;animation-duration:40s;animation-delay:-27s}
-        @keyframes cloudDrift{from{transform:translateX(-18vw)}to{transform:translateX(112vw)}}
-        .scene-skyline{position:absolute;left:0;right:0;bottom:var(--roadH);height:110px;overflow:hidden;color:var(--color-on-surface)}
-        .scene-skyline svg{width:200%;height:100%;display:block;animation:skylineSlide 46s linear infinite}
-        @keyframes skylineSlide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-        .scene-road{position:absolute;left:0;right:0;bottom:0;height:var(--roadH)}
-        .road-base{position:absolute;inset:0;background:linear-gradient(180deg,#4b5563 0%,#374151 10%,#1f2937 100%)}
-        .road-base::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:#6b7280}
-        .road-base::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 2px,transparent 2px 9px),repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 23px)}
-        .scene-roadside{position:absolute;left:0;right:0;bottom:calc(var(--roadH) - 4px);height:70px;overflow:hidden;color:var(--color-on-surface)}
-        .scene-roadside svg{width:200%;height:100%;display:block;animation:skylineSlide 16s linear infinite}
-        .lane-dashes{position:absolute;left:0;right:0;top:calc(var(--roadH)*.5);height:5px;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.55) 0 54px,transparent 54px 116px);animation:dashScroll .85s linear infinite}
-        .story-stage[data-state="solved"] .lane-dashes{animation-duration:.4s}
-        @keyframes dashScroll{to{background-position-x:-116px}}
+        .story-list{display:grid;gap:2.5rem}
+        @media(min-width:640px){.story-list{gap:3rem}}
+        .story-item h2{font-family:'Outfit','Satoshi','Plus Jakarta Sans',sans-serif;font-weight:800;font-size:1.3rem;line-height:1.3;color:var(--color-on-surface);margin-bottom:.55rem}
+        .story-item p{font-size:.92rem;line-height:1.65;color:var(--color-secondary);margin:0}
+        .story-item .step-chip{margin-bottom:.55rem}
+        
 
-
-        .fx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s ease;z-index:4}
-        .story-stage[data-state="business"] .fx-business,
-        .story-stage[data-state="calls"] .fx-calls,
-        .story-stage[data-state="blind"] .fx-blind,
-        .story-stage[data-state="papers"] .fx-papers,
-        .story-stage[data-state="solved"] .fx-solved{opacity:1}
-
-        .fx-call{position:absolute;display:flex;align-items:center;gap:.55rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:.9rem;padding:.55rem .8rem;box-shadow:0 10px 28px rgba(2,20,15,.16);animation:callFloat 3.2s ease-in-out infinite;font-size:.72rem;font-weight:700;color:var(--color-on-surface)}
-        .fx-call svg{width:16px;height:16px;color:#dc2626;animation:ringWiggle .8s ease-in-out infinite;flex-shrink:0}
-        .call-badge{background:#dc2626;color:#fff;border-radius:999px;font-size:.62rem;padding:.1rem .45rem}
-        .fx-call.k1{top:15%;left:10%}
-        .fx-call.k2{top:24%;right:9%;animation-delay:-1.1s}
-        .fx-call.k3{top:47%;left:17%;animation-delay:-2.2s}
-        @keyframes callFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
-        @keyframes ringWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}65%{transform:rotate(12deg)}}
-
-        .fx-route{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);width:min(560px,86%)}
-        .ping{position:absolute;width:74px;height:74px;border:3px solid #ef4444;border-radius:50%;opacity:0;animation:pingOut 1.7s ease-out infinite}
-        .ping.p1{left:24%;bottom:190px}
-        .ping.p2{right:20%;bottom:250px;animation-delay:.85s}
-        @keyframes pingOut{0%{transform:scale(.25);opacity:.85}100%{transform:scale(1.5);opacity:0}}
-
-        .fx-shop{position:absolute;left:7%;bottom:168px;width:116px;height:102px;background:var(--color-surface-container-lowest);border:2px solid var(--color-border-subtle);border-radius:12px;box-shadow:0 14px 30px rgba(2,20,15,.16);overflow:hidden}
-        .fx-shop::before{content:"";display:block;height:26px;background:var(--color-primary);opacity:.9}
-        .fx-shop span{position:absolute;left:0;right:0;top:52%;text-align:center;font-size:.62rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--color-on-surface)}
-        .loadbox{position:absolute;width:32px;height:32px;border-radius:7px;background:#e8b06b;border:2px solid #c68a3f;box-shadow:inset 0 -7px 0 rgba(146,96,38,.35);opacity:0;animation:loadHop 3.6s ease-in-out infinite}
-        .loadbox.b1{left:15%;bottom:206px}
-        .loadbox.b2{left:18%;bottom:212px;animation-delay:1.2s}
-        .loadbox.b3{left:21%;bottom:218px;animation-delay:2.4s}
-        @keyframes loadHop{0%{opacity:0;transform:translate(0,0) rotate(0)}10%{opacity:1}42%{transform:translate(150px,-54px) rotate(-16deg)}58%{transform:translate(240px,10px) rotate(8deg)}70%{opacity:0;transform:translate(300px,26px) rotate(0)}100%{opacity:0}}
-        .fx-note{position:absolute;right:9%;top:18%;width:148px;height:176px;background:#fffbe8;border:1px solid #e7dfc2;border-left:5px solid #ef4444;border-radius:8px;box-shadow:0 14px 30px rgba(2,20,15,.16);padding:20px 14px;animation:noteWobble 4.5s ease-in-out infinite}
-        .fx-note i{display:block;height:7px;border-radius:4px;background:#d7cdb0;width:0;animation:writeLine 3.2s ease-in-out infinite}
-        .fx-note i:nth-child(1){--w:88%}
-        .fx-note i:nth-child(2){--w:70%;animation-delay:.55s}
-        .fx-note i:nth-child(3){--w:80%;background:#f3b9b9;animation-delay:1.1s}
-        .fx-note i:nth-child(4){--w:60%;animation-delay:1.65s}
-        .fx-note i:nth-child(5){--w:75%;animation-delay:2.2s}
-        @keyframes writeLine{0%{width:0}60%,100%{width:var(--w,85%)}}
-        @keyframes noteWobble{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
-        .cust-bubble{position:absolute;top:13%;right:8%;display:flex;align-items:center;gap:.6rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:1rem;border-bottom-right-radius:.25rem;padding:.6rem .9rem;box-shadow:0 12px 28px rgba(2,20,15,.16);font-size:.78rem;font-weight:700;color:var(--color-on-surface);animation:bubblePop 3.2s ease-in-out infinite}
-        .cust-bubble svg{width:30px;height:30px;flex-shrink:0}
-        @keyframes bubblePop{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-
-        .paper{position:absolute;width:76px;height:98px;border-radius:6px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.2);padding:12px 10px;animation:paperFloat 4.2s ease-in-out infinite}
-        .paper i{display:block;height:6px;border-radius:3px;background:#e2e8f0;margin-bottom:7px}
-        .paper i:nth-child(2){width:80%}
-        .paper i:nth-child(3){width:65%}
-        .paper i:nth-child(4){width:72%;background:#fecaca}
-        .paper.pa1{top:14%;left:14%;--rot:-10deg}
-        .paper.pa2{top:22%;right:13%;--rot:8deg;animation-delay:-.9s}
-        .paper.pa3{top:44%;left:24%;--rot:-6deg;animation-delay:-1.7s}
-        .paper.pa4{top:38%;right:23%;--rot:12deg;animation-delay:-2.5s}
-        .paper.pa5{top:58%;left:46%;--rot:-14deg;animation-delay:-3.3s}
-        @keyframes paperFloat{0%,100%{transform:translateY(0) rotate(var(--rot,0deg))}50%{transform:translateY(-16px) rotate(calc(var(--rot,0deg) + 7deg))}}
-
-        .coin,.drop{position:absolute;animation:fallAway 1.5s ease-in infinite}
-        .coin{width:24px;height:24px;border-radius:50%;background:#f59e0b;color:#451a03;font-size:.66rem;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -3px 0 rgba(69,26,3,.35)}
-        .drop{width:12px;height:17px;background:#334155;border-radius:50% 50% 50% 50%/62% 62% 38% 38%}
-        @keyframes fallAway{0%{transform:translateY(-10px);opacity:0}18%{opacity:1}100%{transform:translateY(200px);opacity:0}}
-        .lk1{top:34%;left:44%}
-        .lk2{top:29%;left:51%;animation-delay:.35s}
-        .lk3{top:36%;left:57%;animation-delay:.7s}
-        .lk4{top:32%;left:47%;animation-delay:1s}
-        .lk5{top:35%;left:53%;animation-delay:1.2s}
-        .loss-chip{position:absolute;top:52%;left:50%;transform:translateX(-50%);background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:999px;padding:.35rem .8rem;font-size:.72rem;font-weight:800;animation:lossPulse 2s ease-in-out infinite;white-space:nowrap}
-        @keyframes lossPulse{0%,100%{opacity:.75}50%{opacity:1}}
-
-        .zip{position:absolute;height:4px;border-radius:2px;background:var(--color-primary);opacity:0;animation:speedZip .8s linear infinite}
-        .zp1{width:34px;top:56%;left:26%}
-        .zp2{width:44px;top:62%;left:21%;animation-delay:.25s}
-        .zp3{width:28px;top:68%;left:28%;animation-delay:.5s}
-        @keyframes speedZip{0%{opacity:0;transform:translateX(0)}25%{opacity:.85}100%{opacity:0;transform:translateX(-46px)}}
-
-        .checkchip{position:absolute;width:38px;height:38px;border-radius:50%;background:var(--color-status-success,#047857);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(4,120,87,.4);transform:scale(0);transition:transform .5s cubic-bezier(.34,1.56,.64,1)}
-        .story-stage[data-state="solved"] .checkchip{transform:scale(1)}
-        .checkchip.ck1{top:38%;left:30%;transition-delay:.25s}
-        .checkchip.ck2{top:28%;right:29%;transition-delay:.5s}
-        .fx-dash{position:absolute;right:5%;bottom:118px;width:min(330px,84vw);background:color-mix(in srgb,var(--color-surface-container-lowest) 94%,transparent);backdrop-filter:blur(10px);border:1px solid var(--color-border-subtle);border-radius:1rem;box-shadow:0 26px 60px rgba(2,20,15,.28);overflow:hidden;transform:translateY(36px);transition:transform .65s cubic-bezier(.22,.61,.36,1) .15s}
-        .story-stage[data-state="solved"] .fx-dash{transform:translateY(0)}
-        .dash-head{display:flex;align-items:center;gap:.45rem;padding:.6rem .9rem;border-bottom:1px solid var(--color-border-subtle)}
-        .dash-dot{width:9px;height:9px;border-radius:50%}
-        .dash-title{font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--color-secondary)}
-        .dash-live{margin-left:auto;display:inline-flex;align-items:center;gap:.3rem;font-size:.6rem;font-weight:800;color:var(--color-status-success,#059669)}
-        .dash-live::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulseDot 1.4s ease-in-out infinite}
-        @keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.35}}
-        .dash-row{display:flex;align-items:center;gap:.55rem;padding:.55rem .9rem;font-size:.74rem;font-weight:600;color:var(--color-on-surface);border-top:1px solid color-mix(in srgb,var(--color-border-subtle) 60%,transparent)}
-        .dash-row svg{width:14px;height:14px;color:var(--color-primary);flex-shrink:0}
-        .dash-pill{margin-left:auto;font-size:.6rem;font-weight:800;border-radius:999px;padding:.12rem .5rem;background:color-mix(in srgb,var(--color-status-success,#059669) 14%,transparent);color:var(--color-status-success,#059669);white-space:nowrap}
-        .dash-bars{display:flex;align-items:flex-end;gap:6px;height:54px;padding:.7rem .9rem .9rem}
-        .dash-bars b{flex:1;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--color-primary) 65%,transparent);transform:scaleY(.08);transform-origin:bottom;transition:transform .7s cubic-bezier(.22,.61,.36,1)}
-        .dash-bars b:nth-child(1){--h:.45;transition-delay:.1s}
-        .dash-bars b:nth-child(2){--h:.7;transition-delay:.2s}
-        .dash-bars b:nth-child(3){--h:.55;transition-delay:.3s}
-        .dash-bars b:nth-child(4){--h:.9;transition-delay:.4s}
-        .dash-bars b:nth-child(5){--h:.65;transition-delay:.5s}
-        .dash-bars b:nth-child(6){--h:1;transition-delay:.6s}
-        .story-stage[data-state="solved"] .dash-bars b{transform:scaleY(var(--h,.6))}
-
-        .story-chapter{position:relative;z-index:2;min-height:42vh;display:flex;align-items:center;padding:0 7vw}
-        .story-chapter.align-right{justify-content:flex-end}
-        .story-card{max-width:26rem;background:color-mix(in srgb,var(--color-surface-container-lowest) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--color-border-subtle);border-radius:1.25rem;padding:1.9rem;box-shadow:0 26px 70px rgba(2,20,15,.22)}
         .step-chip{display:inline-flex;align-items:center;gap:.55rem;font-size:.68rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--color-primary);margin-bottom:.9rem}
         .step-chip b{width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--color-primary) 12%,transparent);display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
-        .story-card h2{font-family:'Outfit','Satoshi','Plus Jakarta Sans',sans-serif;font-weight:800;font-size:1.45rem;line-height:1.25;color:var(--color-on-surface);margin-bottom:.7rem}
-        .story-card p{font-size:.92rem;line-height:1.6;color:var(--color-secondary);margin:0}
         .pain-tags{display:block;margin-top:.9rem;font-size:.76rem;line-height:1.7;color:var(--color-secondary)}
         .pain-tags span{font-size:inherit;font-weight:500;color:inherit;border:0;border-radius:0;padding:0;background:none}
         .pain-tags span+span::before{content:" · ";color:var(--color-text-muted)}
-        .chapter-solved .story-card{border-color:color-mix(in srgb,var(--color-primary) 50%,transparent);box-shadow:0 30px 80px color-mix(in srgb,var(--color-primary) 22%,transparent)}
         .solved-points{list-style:none;margin:1.1rem 0 0;padding:0;display:grid;gap:.5rem}
         .solved-points li{display:flex;gap:.55rem;align-items:flex-start;font-size:.85rem;color:var(--color-on-surface);font-weight:600}
         .solved-points li::before{content:"✓";flex-shrink:0;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--color-primary) 14%,transparent);color:var(--color-primary);font-size:.72rem;font-weight:900;display:inline-flex;align-items:center;justify-content:center;margin-top:.1rem}
         .cta-row{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:1.4rem}
-        .story-continue{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:7;display:flex;cursor:pointer;align-items:center;gap:.4rem;background:var(--color-surface-container-lowest);border:1px solid var(--color-border-subtle);border-radius:999px;padding:.42rem .85rem;font-size:.7rem;font-weight:800;color:var(--color-secondary);box-shadow:0 8px 24px rgba(2,20,15,.18);text-decoration:none;animation:hintBounce 1.6s ease-in-out infinite;transition:opacity .35s,transform .35s}
-        .story-continue svg{width:14px;height:14px;flex-shrink:0}
-        @keyframes hintBounce{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(4px)}}
-        .story-continue.is-hidden{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(-8px)}
-        /* Persistent end-of-story cue: the road scene otherwise reads as a footer. */
-        .story-down{position:absolute;left:50%;bottom:calc(var(--roadH) + 16px);transform:translateX(-50%);z-index:7;display:inline-flex;align-items:center;justify-content:center;gap:.6rem;max-width:min(92vw,540px);text-align:center;border-radius:999px;border:2px solid var(--color-primary);background:var(--color-surface-container-lowest);backdrop-filter:blur(8px);padding:.75rem 1.3rem;box-shadow:0 12px 32px rgba(2,20,15,.28),0 0 0 6px color-mix(in srgb,var(--color-primary) 10%,transparent);font-size:.95rem;font-weight:800;color:var(--color-primary);animation:downNudge 1.6s ease-in-out infinite}
-        .story-down svg{width:20px;height:20px;flex-shrink:0}
-        @media(max-width:640px){.story-down{display:none}}
-        .chapter-continue{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;margin-top:1.1rem;font-size:.8rem;font-weight:800;color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 10%,transparent);border:1px solid color-mix(in srgb,var(--color-primary) 30%,transparent);border-radius:999px;padding:.55rem 1rem;animation:downNudge 1.6s ease-in-out infinite}
-        .chapter-continue svg{width:16px;height:16px}
-        /* Explicit "page continues" band at the point readers tend to stop. */
-        .story-next{position:relative;z-index:8;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem;padding:1.1rem 1.5rem;border-top:1px solid color-mix(in srgb,var(--color-primary) 22%,transparent);border-bottom:1px solid var(--color-border-subtle);background:color-mix(in srgb,var(--color-primary) 7%,var(--color-surface-container-lowest));text-align:center}
-        .story-next-label{font-size:.65rem;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:var(--color-secondary);margin-right:.35rem}
-        .story-next a{display:inline-flex;align-items:center;gap:.35rem;border:1px solid color-mix(in srgb,var(--color-primary) 25%,transparent);border-radius:999px;background:var(--color-surface-container-lowest);color:var(--color-primary);font-size:.75rem;font-weight:800;padding:.4rem .8rem;text-decoration:none;transition:background-color .15s,transform .15s}
-        .story-next a:hover{background:color-mix(in srgb,var(--color-primary) 12%,transparent);transform:translateY(-1px)}
-        .story-next a svg{width:13px;height:13px}
-        @keyframes downNudge{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
-
         @media (max-width:640px){
-            .story-stage{--roadH:72px}
-            .scene-skyline{height:54px}
-            .story-chapter{align-items:flex-end;padding-bottom:10vh;min-height:58vh}
-            .story-card{padding:1.3rem;border-radius:1rem}
-            .story-card h2{font-size:1.2rem}
-            .pain-tags span{font-size:.66rem}
-            .ping.p2,.paper.pa5,.loadbox.b3{display:none}
-            .cust-bubble{right:4%;font-size:.7rem;padding:.5rem .7rem}
-            .cust-bubble svg{width:24px;height:24px}
-            .fx-call{font-size:.64rem;padding:.45rem .6rem;gap:.4rem}
-            .fx-note{right:5%;top:13%;width:116px;height:140px;padding:14px 11px}
-            .book-card{top:9%;left:4%;width:min(270px,86vw);padding:.75rem .85rem}
-            .bk-row{font-size:.66rem;padding:.22rem 0}
-            .driver-card{top:11%}
-            .avatar{width:32px;height:32px;font-size:.7rem}
-            .map-panel{top:8%;right:4%;width:min(300px,88vw)}
-            .eta-chip{font-size:.6rem;padding:.26rem .6rem}
-            .stamp{top:18%;font-size:1.05rem;padding:.4rem .85rem;border-width:3px}
-            .pod-card{left:4%;top:auto;bottom:118px;width:min(210px,74vw);padding:.7rem}
-            .invoice-card{top:8%;right:4%;width:min(250px,84vw)}
-            .inv-total{font-size:1rem;padding:.6rem .75rem}
-            .exp-chips{bottom:110px;width:94vw}
-            .exp-chip{font-size:.62rem;padding:.28rem .6rem}
-            .loss-chip{top:44%;font-size:.66rem;white-space:normal;text-align:center;width:max-content;max-width:80vw}
-            .toast{top:27%;white-space:normal;text-align:center;max-width:88vw}
-            .fx-dash{left:50%;right:auto;transform:translate(-50%,36px);bottom:96px;width:min(320px,92vw)}
-            .story-stage[data-state="solved"] .fx-dash{transform:translate(-50%,0)}
-            .dash-row{font-size:.68rem;padding:.45rem .75rem}
-            .zip.zp2{display:none}
-            .story-continue{top:10px;font-size:.64rem;padding:.35rem .7rem}
         }
 
         @media (max-height:600px){
-            .story-stage{min-height:0;--roadH:52px}            .scene-skyline,.scene-glow,.cloud,.scene-roadside{display:none}
-            .story-chapter{min-height:48vh;align-items:flex-end;padding-bottom:8vh}
-            .story-card{padding:1rem 1.15rem;box-shadow:0 14px 40px rgba(2,20,15,.2)}
-            .story-card h2{font-size:1.05rem;margin-bottom:.45rem}
-            .story-card p{font-size:.82rem;line-height:1.45}
             .step-chip{margin-bottom:.55rem}
             .cta-row{margin-top:.9rem;gap:.55rem}
             .solved-points li{font-size:.78rem}
-            .fx-call,.ping{display:none}
         }
 
         @media (prefers-reduced-motion:reduce){
             .hero-enter{opacity:1;animation:none}
             .pill-float{animation:none}
             .js .reveal{opacity:1;transform:none;transition:none}
-            .story-stage *,.story-stage *::before,.story-stage *::after{animation:none!important;transition:none!important}
-            .story-progress-bar{display:none}
-            .story-continue{animation:none!important}
         }
 
         /* ── Modern landing polish ─────────────────────────────────────── */
@@ -469,28 +287,7 @@
         .hero-window::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(140deg,color-mix(in srgb,var(--color-primary) 45%,transparent),transparent 42%,color-mix(in srgb,var(--color-primary) 18%,transparent));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
         @media(min-width:1280px){.hero-window{transform:perspective(1400px) rotateY(-3deg) rotateX(1.2deg);transition:transform .4s ease}.hero-window:hover{transform:none}}
 
-        /* Motion discipline: the story is scroll-driven, so it keeps only
-           state-driven transitions and scroll-linked truck travel. Perpetual
-           decorative loops (spinning wheels, drifting clouds, bouncing
-           arrows, floating papers, wiggling calls) read as noise, not
-           information. */
-        .story-stage .cloud,.story-stage .scene-skyline svg,.story-stage .scene-roadside svg,
-        .story-stage .lane-dashes,.story-stage .wheel,.story-stage .truck-bob,
-        .story-stage .puff,.story-stage .scene-glow,.story-stage .ping,
-        .story-stage .loadbox,.story-stage .fx-note,.story-stage .fx-note i,
-        .story-stage .cust-bubble,.story-stage .paper,.story-stage .coin,.story-stage .drop,
-        .story-stage .loss-chip,.story-stage .zip,.story-stage .fx-call,.story-stage .fx-call svg,
-        .story-continue,.story-down,.chapter-continue,
         .hero-premium [style*="heroFloat"],.hero-premium [style*="heroTruck"]{animation:none!important}
-        /* Static resting pose for elements whose transform lived in keyframes. */
-        .story-stage .paper{transform:rotate(var(--rot,0deg))}
-        .story-stage .fx-note i{width:var(--w,85%)}
-
-        /* One story card at a time: chapters are tall scroll tracks, so the
-           next card used to overlap the previous one and the scene copy. */
-        .js .story-chapter .story-card{transition:opacity .5s ease,transform .5s ease}
-        .js .story-chapter:not(.is-active) .story-card{opacity:0!important;transform:translateY(24px)!important;pointer-events:none}
-        .js .story-chapter.is-active .story-card{opacity:1!important;transform:none!important}
 
         /* No decorative motion on the landing page: everything below is
            static or an instant state change. Only native control behavior
@@ -498,16 +295,9 @@
         .hero-enter{opacity:1!important;animation:none!important}
         .hero-premium [style*="heroPing"],.hero-premium [style*="heroBar"],
         [class*="animate-"]{animation:none!important}
-        .story-stage .dash-live::before{animation:none!important}
         .js .reveal{opacity:1!important;transform:none!important;transition:none!important}
-        .story-stage .fx,.story-stage .fx-dash,.story-stage .checkchip,
-        .story-stage .dash-bars b,.story-chapter .story-card,
-        .story-continue,.hero-window{transition:none!important}
+        .hero-window{transition:none!important}
         html{scroll-behavior:auto!important}
-
-        /* Story scene without the vehicle/road: a static city horizon. */
-        .story-stage{--roadH:0px}
-        .scene-road,.scene-roadside{display:none}
 
         /* Slider value pills keep "6,500 km" on one line on narrow screens. */
         #calc-trucks-display,#calc-km-display{white-space:nowrap}
@@ -779,218 +569,57 @@
       </div>
     </section>
 
-    <!-- Scroll Story: fleet pains to Avandab relief -->
-    <section class="story" id="story">
-        <div class="story-stage" id="story-stage" data-state="business" aria-hidden="true">
-            <div class="story-progress"><div class="story-progress-bar"></div></div>
-            <div class="scene-sky"></div>
-            <div class="scene-glow"></div>
-            <div class="cloud c1"></div>
-            <div class="cloud c2"></div>
-            <div class="cloud c3"></div>
-            <div class="scene-skyline">
-                <svg aria-hidden="true" viewBox="0 0 1200 90" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-                    <defs>
-                        <g id="skyline-set" fill="currentColor" fill-opacity="0.08">
-                            <rect x="0" y="32" width="34" height="58"/>
-                            <rect x="40" y="8" width="42" height="82"/>
-                            <rect x="88" y="44" width="30" height="46"/>
-                            <rect x="124" y="20" width="38" height="70"/>
-                            <rect x="168" y="50" width="28" height="40"/>
-                            <rect x="202" y="2" width="40" height="88"/>
-                            <rect x="248" y="36" width="34" height="54"/>
-                            <rect x="288" y="16" width="36" height="74"/>
-                            <rect x="330" y="46" width="30" height="44"/>
-                            <rect x="366" y="28" width="40" height="62"/>
-                            <rect x="412" y="6" width="34" height="84"/>
-                            <rect x="452" y="40" width="30" height="50"/>
-                            <rect x="488" y="22" width="38" height="68"/>
-                            <rect x="532" y="34" width="30" height="56"/>
-                            <rect x="568" y="14" width="32" height="76"/>
-                        </g>
-                    </defs>
-                <use href="#skyline-set" x="0"/>
-                <use href="#skyline-set" x="600"/>
-            </svg>
-            </div>
-            <div class="scene-roadside">
-                <svg aria-hidden="true" viewBox="0 0 600 70" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-                    <defs>
-                        <g id="rs-set" fill="currentColor" fill-opacity=".12">
-                            <rect x="36" y="34" width="7" height="30"/>
-                            <circle cx="39.5" cy="24" r="16"/>
-                            <path d="M150 64h26l-4-14h-18Z"/>
-                            <rect x="158" y="58" width="10" height="6"/>
-                            <rect x="268" y="6" width="5" height="58"/>
-                            <rect x="252" y="0" width="44" height="20" rx="3"/>
-                            <circle cx="392" cy="52" r="12"/>
-                            <circle cx="404" cy="56" r="9"/>
-                            <rect x="500" y="10" width="5" height="54"/>
-                            <rect x="486" y="4" width="40" height="17" rx="3"/>
-                        </g>
-                    </defs>
-                    <use href="#rs-set" x="0"/>
-                    <use href="#rs-set" x="600"/>
-                </svg>
-            </div>
-
-            <div class="fx fx-business">
-                <div class="fx-shop"><span>Shree Traders</span></div>
-                <span class="loadbox b1"></span>
-                <span class="loadbox b2"></span>
-                <span class="loadbox b3"></span>
-            </div>
-
-            <div class="fx fx-calls">
-                <div class="fx-call k1">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                    <span>“Truck chahiye kal subah”</span><span class="call-badge">×4</span>
-                </div>
-                <div class="fx-call k2">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                    <span>Driver calling</span><span class="call-badge">×7</span>
-                </div>
-                <div class="fx-note"><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
-
-            <div class="fx fx-blind">
-                <div class="cust-bubble">
-                    <svg aria-hidden="true" viewBox="0 0 40 40"><circle cx="20" cy="14" r="8" fill="var(--color-primary)" opacity=".85"/><path d="M6 36c2-8 8-12 14-12s12 4 14 12" fill="var(--color-primary)" opacity=".85"/></svg>
-                    <span>“Where is my load?”</span>
-                </div>
-                <svg aria-hidden="true" class="fx-route" viewBox="0 0 480 170" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M24 140C120 30 250 190 456 34" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 16"/>
-                    <circle cx="24" cy="140" r="9" fill="#ef4444"/>
-                    <circle cx="24" cy="140" r="17" stroke="#ef4444" stroke-opacity=".35" stroke-width="3"/>
-                    <circle cx="456" cy="34" r="9" fill="#94a3b8"/>
-                    <text x="228" y="104" font-size="64" font-weight="800" fill="#94a3b8" font-family="Outfit, sans-serif" text-anchor="middle">?</text>
-                </svg>
-                <span class="ping p1"></span>
-                <span class="ping p2"></span>
-            </div>
-
-            <div class="fx fx-papers">
-                <div class="paper pa1"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa2"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa3"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa4"><i></i><i></i><i></i><i></i></div>
-                <div class="paper pa5"><i></i><i></i><i></i><i></i></div>
-                <span class="coin lk1">₹</span>
-                <span class="coin lk2">₹</span>
-                <span class="drop lk3"></span>
-                <div class="loss-chip">Payments slip through the cracks</div>
-            </div>
-
-            <div class="fx fx-solved">
-                <span class="zip zp1"></span>
-                <span class="zip zp2"></span>
-                <span class="zip zp3"></span>
-                <div class="checkchip ck1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="m5 13 4 4L19 7"/></svg></div>
-                <div class="checkchip ck2"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="m5 13 4 4L19 7"/></svg></div>
-                <div class="fx-dash">
-                    <div class="dash-head">
-                        <span class="dash-dot" style="background:#f87171"></span>
-                        <span class="dash-dot" style="background:#fbbf24"></span>
-                        <span class="dash-dot" style="background:#34d399"></span>
-                        <span class="dash-title">Ops Console</span>
-                        <span class="dash-live">LIVE</span>
+    <!-- Story: the day-to-day pain, then the Avandab way -->
+    <section class="story py-16 sm:py-20 border-t border-border-subtle" id="story">
+        <div class="max-w-3xl mx-auto px-6 lg:px-8">
+            <div class="story-list">
+                <article class="story-item">
+                    <div class="step-chip"><b>1</b>{{t "home.s1_kicker"}}</div>
+                    <h2>{{t "home.s1_title"}}</h2>
+                    <p>{{t "home.s1_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s1_c1"}}</span><span>{{t "home.s1_c2"}}</span><span>{{t "home.s1_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>2</b>{{t "home.s2_title"}}</div>
+                    <h2>{{t "home.s2_sub"}}</h2>
+                    <p>{{t "home.s2_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s2_c1"}}</span><span>{{t "home.s2_c2"}}</span><span>{{t "home.s2_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>3</b>{{t "home.s3_quote"}}</div>
+                    <h2>{{t "home.s3_title"}}</h2>
+                    <p>{{t "home.s3_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s3_c1"}}</span><span>{{t "home.s3_c2"}}</span><span>{{t "home.s3_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>4</b>{{t "home.s4_title"}}</div>
+                    <h2>{{t "home.s4_sub"}}</h2>
+                    <p>{{t "home.s4_body"}}</p>
+                    <div class="pain-tags"><span>{{t "home.s4_c1"}}</span><span>{{t "home.s4_c2"}}</span><span>{{t "home.s4_c3"}}</span></div>
+                </article>
+                <article class="story-item">
+                    <div class="step-chip"><b>✓</b>{{t "home.s5_kicker"}}</div>
+                    <h2>{{t "home.s5_title"}}</h2>
+                    <p>{{t "home.s5_body"}}</p>
+                    <ul class="solved-points">
+                        <li>{{t "home.s5_f1"}}</li>
+                        <li>{{t "home.s5_f2"}}</li>
+                        <li>{{t "home.s5_f3"}}</li>
+                        <li>{{t "home.s5_f4"}}</li>
+                    </ul>
+                    <div class="cta-row">
+                        <a href="#benefits" style="background-color: var(--color-primary) !important; color: var(--color-surface-container-lowest) !important;" class="px-7 py-3.5 rounded-full font-semibold text-sm shadow-md transition duration-150 flex items-center justify-center gap-2 hover:-translate-y-px">
+                            {{t "home.story_more"}}
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+                        </a>
+                        <a href="/login" class="px-7 py-3.5 rounded-full border border-border-subtle bg-surface-container-lowest text-on-surface-variant font-semibold text-sm hover:bg-surface-container-low transition duration-150 shadow-xs flex items-center justify-center hover:-translate-y-px">
+                            {{t "home.take_wheel"}}
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </a>
                     </div>
-                    <div class="dash-row">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1v2a1 1 0 0 0 2 0v-2h9v2a1 1 0 0 0 2 0v-2h2a1 1 0 0 0 1-1v-7l-4-4H3Zm11 4h3l2 2v2h-5V9Z"/></svg>
-                        <span>TRP-1042 · Nashik → Pune</span><span class="dash-pill">En Route</span>
-                    </div>
-                    <div class="dash-row">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                        <span>INV-2210 · Shree Traders</span><span class="dash-pill">Auto-sent</span>
-                    </div>
-                    <div class="dash-row">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="15" y2="22"/><line x1="4" y1="9" x2="14" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg>
-                        <span>Diesel 38.4 L · Trip-linked</span><span class="dash-pill">Logged</span>
-                    </div>
-                    <div class="dash-bars"><b></b><b></b><b></b><b></b><b></b><b></b></div>
-                </div>
-            </div>
-
-
-            <div class="scene-road">
-                <div class="road-base"></div>
-                <div class="lane-dashes"></div>
-            </div>
-            <span class="story-continue is-hidden" id="story-continue" aria-hidden="true"
-               data-sc-more="{{t "home.sc_more"}}" data-sc-ahead="{{t "home.sc_ahead"}}">
-                <span class="sc-text">{{t "home.scroll_more"}}</span>
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
-            </span>
-        </div>
-
-        <div class="story-chapter is-active" data-scene="business">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>1</b>{{t "home.s1_kicker"}}</div>
-                <h2>{{t "home.s1_title"}}</h2>
-                <p>{{t "home.s1_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s1_c1"}}</span><span>{{t "home.s1_c2"}}</span><span>{{t "home.s1_c3"}}</span></div>
+                </article>
             </div>
         </div>
-
-        <div class="story-chapter align-right" data-scene="calls">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>2</b>{{t "home.s2_title"}}</div>
-                <h2>{{t "home.s2_sub"}}</h2>
-                <p>{{t "home.s2_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s2_c1"}}</span><span>{{t "home.s2_c2"}}</span><span>{{t "home.s2_c3"}}</span></div>
-            </div>
-        </div>
-
-        <div class="story-chapter" data-scene="blind">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>3</b>{{t "home.s3_quote"}}</div>
-                <h2>{{t "home.s3_title"}}</h2>
-                <p>{{t "home.s3_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s3_c1"}}</span><span>{{t "home.s3_c2"}}</span><span>{{t "home.s3_c3"}}</span></div>
-            </div>
-        </div>
-
-        <div class="story-chapter align-right" data-scene="papers">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>4</b>{{t "home.s4_title"}}</div>
-                <h2>{{t "home.s4_sub"}}</h2>
-                <p>{{t "home.s4_body"}}</p>
-                <div class="pain-tags"><span>{{t "home.s4_c1"}}</span><span>{{t "home.s4_c2"}}</span><span>{{t "home.s4_c3"}}</span></div>
-            </div>
-        </div>
-
-        <div class="story-chapter chapter-solved" data-scene="solved">
-            <div class="story-card reveal">
-                <div class="step-chip"><b>✓</b>{{t "home.s5_kicker"}}</div>
-                <h2>{{t "home.s5_title"}}</h2>
-                <p>{{t "home.s5_body"}}</p>
-                <ul class="solved-points">
-                    <li>{{t "home.s5_f1"}}</li>
-                    <li>{{t "home.s5_f2"}}</li>
-                    <li>{{t "home.s5_f3"}}</li>
-                    <li>{{t "home.s5_f4"}}</li>
-                </ul>
-                <div class="cta-row">
-                    <a href="#benefits" style="background-color: var(--color-primary) !important; color: var(--color-surface-container-lowest) !important;" class="px-7 py-3.5 rounded-full font-semibold text-sm shadow-md transition duration-150 flex items-center justify-center gap-2 hover:-translate-y-px">
-                        {{t "home.story_more"}}
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
-                    </a>
-                    <a href="/login" class="px-7 py-3.5 rounded-full border border-border-subtle bg-surface-container-lowest text-on-surface-variant font-semibold text-sm hover:bg-surface-container-low transition duration-150 shadow-xs flex items-center justify-center hover:-translate-y-px">
-                        {{t "home.take_wheel"}}
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-                    </a>
-                </div>
-                <div class="chapter-continue" aria-hidden="true"><span>{{t "home.keep_scrolling"}}</span> <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></div>
-            </div>
-        </div>
-
-        <nav class="story-next" aria-label="{{t "home.next_label"}}">
-            <span class="story-next-label">{{t "home.next_label"}}</span>
-            <a href="#benefits">{{t "home.next_benefits"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
-            <a href="#features">{{t "home.next_features"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
-            <a href="#calculator">{{t "home.next_calculator"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
-            <a href="#comparison">{{t "home.next_compare"}} <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
-        </nav>
     </section>
 
     <!-- ECASB Mini Features Section (Optimized Card Sizing & Responsive Grid) -->
@@ -1475,78 +1104,6 @@
                 });
             }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
             els.forEach(function (el) { io.observe(el); });
-        })();
-        (function () {
-            var stage = document.getElementById("story-stage");
-            if (!stage) return;
-            var chapters = document.querySelectorAll(".story-chapter");
-            var bar = document.querySelector(".story-progress-bar");
-            var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if ("IntersectionObserver" in window && chapters.length) {
-                var activate = function (chapter) {
-                    stage.dataset.state = chapter.dataset.scene;
-                    chapters.forEach(function (c) { c.classList.toggle("is-active", c === chapter); });
-                };
-                var io = new IntersectionObserver(function (entries) {
-                    entries.forEach(function (entry) {
-                        if (entry.isIntersecting) activate(entry.target);
-                    });
-                }, { rootMargin: "-42% 0px -42% 0px", threshold: 0 });
-                chapters.forEach(function (c) { io.observe(c); });
-            } else {
-                // No observer: show every chapter rather than hiding them.
-                chapters.forEach(function (c) { c.classList.add("is-active"); });
-            }
-            if (bar && !reduce && chapters.length) {
-                var story = document.getElementById("story");
-                var ticking = false;
-                var update = function () {
-                    ticking = false;
-                    var rect = story.getBoundingClientRect();
-                    var total = rect.height - window.innerHeight;
-                    var p = total > 0 ? Math.min(1, Math.max(0, -rect.top / total)) : 1;
-                    bar.style.transform = "scaleX(" + p + ")";
-                };
-                window.addEventListener("scroll", function () {
-                    if (!ticking) { ticking = true; requestAnimationFrame(update); }
-                }, { passive: true });
-                update();
-            } else if (bar) {
-                bar.style.display = "none";
-            }
-            var cont = document.getElementById("story-continue");
-            var benefits = document.getElementById("benefits");
-            var storyEl = document.getElementById("story");
-            if (cont && benefits && storyEl && "IntersectionObserver" in window) {
-                var storyInView = false;
-                var benefitsInView = false;
-                var syncCont = function () {
-                    if (benefitsInView) cont.classList.add("is-hidden");
-                    else if (storyInView) cont.classList.remove("is-hidden");
-                    else cont.classList.add("is-hidden");
-                };
-                var ioStory = new IntersectionObserver(function (ents) {
-                    ents.forEach(function (e) { storyInView = e.isIntersecting; syncCont(); });
-                }, { threshold: 0.05 });
-                ioStory.observe(storyEl);
-                var io2 = new IntersectionObserver(function (ents) {
-                    ents.forEach(function (e) { benefitsInView = e.isIntersecting; syncCont(); });
-                }, { threshold: 0.05 });
-                io2.observe(benefits);
-                var scText = cont.querySelector(".sc-text");
-                var io3 = new IntersectionObserver(function (ents) {
-                    ents.forEach(function (e) {
-                        if (!e.isIntersecting || !scText) return;
-                        if (e.target.dataset.scene === "solved") scText.textContent = cont.dataset.scMore || "Keep scrolling — features & comparison ↓";
-                        else scText.textContent = cont.dataset.scAhead || "Scroll — 30+ modules ahead";
-                    });
-                }, { rootMargin: "-42% 0px -42% 0px", threshold: 0 });
-                chapters.forEach(function (c) { io3.observe(c); });
-                cont.addEventListener("click", function (e) {
-                    e.preventDefault();
-                    benefits.scrollIntoView({ behavior: "smooth", block: "start" });
-                });
-            }
         })();
     </script>
 </body>
