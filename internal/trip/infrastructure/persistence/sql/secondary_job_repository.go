@@ -130,7 +130,7 @@ SELECT $1, $2, t.leg_type,
 FROM trips t
 LEFT JOIN routes rt ON rt.id = t.route_id
 WHERE t.tenant_id = $1
-  AND substr(CAST(t.departure_time AS TEXT), 1, 10) = $2
+  AND substr(CAST(t.departure_time AS TEXT), 1, 10) = $3
 GROUP BY t.leg_type
 ON CONFLICT (tenant_id, rollup_date, leg_type) DO UPDATE SET
     job_count = excluded.job_count,
@@ -141,7 +141,7 @@ ON CONFLICT (tenant_id, rollup_date, leg_type) DO UPDATE SET
     settlement_minor = excluded.settlement_minor,
     margin_minor = excluded.margin_minor,
     updated_at = CURRENT_TIMESTAMP`,
-		string(tenantID), date)
+		string(tenantID), date, date)
 	return err
 }
 

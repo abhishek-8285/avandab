@@ -366,7 +366,7 @@ func upsertBalancesTx(ctx context.Context, tx *sql.Tx, tenant, periodID string, 
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO account_balances
 				(tenant_id, account_id, period_id, opening_minor, debit_minor, credit_minor, closing_minor)
-			 VALUES ($1,$2,$3,0,$4,$5,$4-$5)
+			 VALUES ($1,$2,$3,0,$4,$5,CAST($4 AS INTEGER)-CAST($5 AS INTEGER))
 			 ON CONFLICT (tenant_id, account_id, period_id) DO UPDATE SET
 				debit_minor   = account_balances.debit_minor + excluded.debit_minor,
 				credit_minor  = account_balances.credit_minor + excluded.credit_minor,

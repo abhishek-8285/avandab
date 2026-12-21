@@ -18,11 +18,11 @@ import (
 // Raising a cap is allowed only with a comment here saying why the new column
 // belongs in that aggregate rather than a table of its own.
 var maxColumns = map[string]int{
-	"Vehicle":      62,
+	"Vehicle": 62,
 	// 52 -> 56 (00217/00226): trailer_id plus the secondary-leg identity
 	// (parent_trip_id/leg_type/leg_sequence) are trip attributes - a leg IS a
 	// trip row, so a satellite would fork assignment, POD, EWB and settlement.
-	"Trip":                    56,
+	"Trip":         56,
 	"FreightAudit": 44,
 	"Alert":        31,
 	"EwayBill":     30,
@@ -54,10 +54,10 @@ var maxColumns = map[string]int{
 	"PlannedStop":           20,
 	// 20 -> 21 (00218): engine_hours is the meter reading at refuel, the
 	// machinery twin of the existing vehicle_odometer column on this row.
-	"FuelIssue":             21,
-	"FuelClaimAudit":        20,
-	"Facility":              20,
-	"CustomerQuote":         20,
+	"FuelIssue":      21,
+	"FuelClaimAudit": 20,
+	"Facility":       20,
+	"CustomerQuote":  20,
 }
 
 // maxTableColumns is the hard ceiling no table may cross, applied even to

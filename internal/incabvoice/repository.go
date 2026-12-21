@@ -246,7 +246,7 @@ func (r *Repository) ListQueue(ctx context.Context, tenantID, vehicleID, status 
 func (r *Repository) expireStale(ctx context.Context, tx *sql.Tx, tenantID, vehicleID, now string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE in_cab_voice_queue SET status = 'EXPIRED', updated_at = $1
 		WHERE tenant_id = $2 AND vehicle_id = $3 AND status IN ('PENDING','PLAYING')
-		  AND expires_at IS NOT NULL AND expires_at != '' AND expires_at <= $1`, now, tenantID, vehicleID)
+		  AND expires_at IS NOT NULL AND expires_at <= $1`, now, tenantID, vehicleID)
 	if err != nil {
 		return fmt.Errorf("expire voice queue: %w", err)
 	}

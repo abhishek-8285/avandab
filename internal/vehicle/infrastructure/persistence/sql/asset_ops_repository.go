@@ -339,7 +339,7 @@ func (r *AssetOpsRepository) CloseSession(ctx context.Context, tenantID, session
 		}
 		// The meter only moves forward, even if a stale caller arrives late.
 		_, err = r.db(ctx).ExecContext(ctx, `
-			UPDATE vehicle_ops_profiles SET engine_hours = MAX(engine_hours, $1), updated_at = CURRENT_TIMESTAMP
+			UPDATE vehicle_ops_profiles SET engine_hours = CASE WHEN $1 > engine_hours THEN $1 ELSE engine_hours END, updated_at = CURRENT_TIMESTAMP
 			WHERE vehicle_id = $2 AND tenant_id = $3`, newMeter, machineID, tenantID)
 		return err
 	})

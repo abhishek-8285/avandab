@@ -252,7 +252,6 @@ func TestSettlementBatch_ApprovePaysAndIsIdempotent(t *testing.T) {
 	assert.NotNil(t, paid.SettledAt)
 }
 
-
 // shiftSources moves the seeded source rows so another day-granular batch
 // period can see them.
 func shiftSources(t *testing.T, db *sql.DB, delta string) {

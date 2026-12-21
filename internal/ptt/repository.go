@@ -195,7 +195,7 @@ func (r *Repository) NextQueued(ctx context.Context, tenantID, vehicleID, now st
 func (r *Repository) Claim(ctx context.Context, tenantID, id, now string) (Message, error) {
 	res, err := r.db.ExecContext(ctx, `UPDATE ptt_messages
 		SET status = 'SENT', attempts = attempts + 1,
-		    sent_at = CASE WHEN sent_at IS NULL OR sent_at = '' THEN $1 ELSE sent_at END,
+		    sent_at = CASE WHEN sent_at IS NULL THEN $1 ELSE sent_at END,
 		    updated_at = $1
 		WHERE id = $2 AND tenant_id = $3 AND status = 'QUEUED'`, now, id, tenantID)
 	if err != nil {
@@ -227,7 +227,7 @@ func (r *Repository) Requeue(ctx context.Context, tenantID, id, from, now string
 func (r *Repository) UpdateStatus(ctx context.Context, tenantID, id, from, to, now string) (Message, error) {
 	res, err := r.db.ExecContext(ctx, `UPDATE ptt_messages
 		SET status = $1,
-		    sent_at = CASE WHEN $1 IN ('SENT','DELIVERED','PLAYED') AND (sent_at IS NULL OR sent_at = '') THEN $2
+		    sent_at = CASE WHEN $1 IN ('SENT','DELIVERED','PLAYED') AND sent_at IS NULL THEN $2
 		                   ELSE sent_at END,
 		    delivered_at = CASE WHEN $1 IN ('DELIVERED','PLAYED') AND delivered_at IS NULL THEN $2 ELSE delivered_at END,
 		    played_at = CASE WHEN $1 = 'PLAYED' THEN $2 ELSE played_at END,
