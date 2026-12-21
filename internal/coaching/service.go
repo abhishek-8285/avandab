@@ -147,7 +147,7 @@ func (s *Service) Assign(ctx context.Context, tenantID string, in AssignInput) (
 	if err != nil {
 		return nil, err
 	}
-	if module.Status != "PUBLISHED" {
+	if module.Status != ModulePublished {
 		return nil, fmt.Errorf("%w: module is not published", ErrInvalidInput)
 	}
 	loc, err := s.repo.GetLocalization(ctx, tenantID, module.ID, driver.PreferredLocale)

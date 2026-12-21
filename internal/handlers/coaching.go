@@ -46,6 +46,7 @@ func (h *CoachingHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "drivers", "update")).Post("/assignments/{id}/invitations", h.SendInvitation)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "drivers", "update")).Post("/invitations/{id}/revoke", h.RevokeInvitation)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "drivers", "update")).Post("/drivers/{id}/consent", h.SetConsent)
+	h.libraryRoutes(r)
 }
 
 // RegisterAPIRoutes mounts the tenant-scoped JSON API under /api/v1/coaching.
@@ -60,6 +61,7 @@ func (h *CoachingHandlers) RegisterAPIRoutes(r chi.Router) {
 		r.With(middleware.RequirePermission(h.AuthSrv, "drivers", "update")).Post("/assignments/{id}/invitations", h.APISendInvitation)
 		r.With(middleware.RequirePermission(h.AuthSrv, "drivers", "update")).Post("/invitations/{id}/revoke", h.APIRevokeInvitation)
 		r.With(middleware.RequirePermission(h.AuthSrv, "drivers", "update")).Post("/drivers/{id}/consent", h.APISetConsent)
+		h.registerLibraryAPIRoutes(r)
 	})
 }
 
@@ -460,7 +462,8 @@ func coachingAPIError(w http.ResponseWriter, err error) {
 	case errors.Is(err, coaching.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	case errors.Is(err, coaching.ErrAlreadyOpen), errors.Is(err, coaching.ErrAssignmentClosed),
-		errors.Is(err, coaching.ErrConsentRequired), errors.Is(err, coaching.ErrInvalidInput):
+		errors.Is(err, coaching.ErrConsentRequired), errors.Is(err, coaching.ErrInvalidInput),
+		errors.Is(err, coaching.ErrDuplicate):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, coaching.ErrInvalidTransition):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

@@ -519,6 +519,44 @@ func TestAllTemplatesRender(t *testing.T) {
 			"Progress": coaching.Progress{AssignmentID: "a-1", Status: "ASSIGNED", LastActivityAt: now},
 			"User":     user,
 		}},
+		{"coaching_library", "coaching_library.html", map[string]interface{}{
+			"Modules": []coaching.Module{{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving",
+				Description: "desc", Category: "SAFETY", Source: "LIBRARY", DefaultLocale: "en",
+				DurationSeconds: 120, QuizPassPercent: 80, Status: "PUBLISHED",
+			}},
+			"Status": "", "Category": "", "Source": "", "Search": "", "Count": 1,
+			"Statuses": coaching.ModuleStatuses(), "Categories": coaching.ModuleCategories(),
+			"Sources": coaching.ModuleSources(), "User": user,
+		}},
+		{"coaching_module_editor", "coaching_module_editor.html", map[string]interface{}{
+			"Module": &coaching.Module{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving",
+				Description: "desc", Category: "SAFETY", Source: "CUSTOM", DefaultLocale: "en",
+				DurationSeconds: 120, QuizPassPercent: 80, Status: "DRAFT",
+			},
+			"Steps": []coaching.ContentStep{
+				{Type: "policy", Title: "Policy", Body: "Keep distance."},
+				{Type: "quiz", Title: "Check", Question: "Safe gap?", Options: []string{"One", "Three"}, CorrectIndex: 1},
+			},
+			"Localizations": []coaching.Localization{{ModuleID: "m-1", Locale: "hi", Title: "सुरक्षित", ContentJSON: "[]"}},
+			"RiskEvents": []coaching.ModuleRiskEvent{{ID: "re-1", TenantID: "tenant-A", ModuleID: "m-1", EventSource: "VIDEO", EventType: "DROWSINESS"}},
+			"Assets": []coaching.ModuleAsset{{ID: "as-1", TenantID: "tenant-A", ModuleID: "m-1", AssetType: "VIDEO", StorageKey: "coaching/m-1/clip.mp4", Locale: "en"}},
+			"Categories": coaching.ModuleCategories(), "Statuses": coaching.ModuleStatuses(),
+			"AssetTypes": coaching.AssetTypes(), "RiskEventSources": coaching.RiskEventSources(),
+			"RiskEventTypes": coaching.RiskEventTypes(), "FormError": "", "User": user,
+		}},
+		{"coaching_module_localizations", "coaching_module_localizations.html", map[string]interface{}{
+			"Module": &coaching.Module{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving", DefaultLocale: "en",
+			},
+			"Localizations": []coaching.Localization{
+				{ModuleID: "m-1", Locale: "en", Title: "Safe driving", ContentJSON: "[]"},
+				{ModuleID: "m-1", Locale: "hi", Title: "सुरक्षित ड्राइविंग", ContentJSON: `[{"type":"policy","title":"नीति","body":"दूरी"}]`},
+			},
+			"Editing": &coaching.Localization{ModuleID: "m-1", Locale: "hi", Title: "सुरक्षित ड्राइविंग", ContentJSON: "[]"},
+			"EditLocale": "hi", "User": user,
+		}},
 		{"coaching_public", "coaching_public.html", newCoachingPublicPage("tok-1", &coaching.Landing{
 			Token: "tok-1",
 			Invitation: &coaching.Invitation{

@@ -1,0 +1,213 @@
+{{$m := .Module}}
+{{if $m}}
+{{template "page_header.html" (dict "Title" $m.Title "Subtitle" "Module content, risk-event mapping and media assets")}}
+{{else}}
+{{template "page_header.html" (dict "Title" "New Coaching Module" "Subtitle" "Author a custom module with ordered content steps")}}
+{{end}}
+
+{{if .FormError}}
+<div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{{.FormError}}</div>
+{{end}}
+
+{{if $m}}
+<div class="flex flex-wrap items-center gap-3 mb-4">
+    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border border-border-subtle bg-surface-container">{{$m.Status}}</span>
+    <span class="text-[11px] text-secondary font-mono">{{$m.Code}}</span>
+    <a href="/coaching/library/" class="text-xs text-secondary hover:underline">← Library</a>
+    <a href="/coaching/library/modules/{{$m.ID}}/localizations" class="text-xs font-medium hover:underline">Localizations ({{len .Localizations}})</a>
+</div>
+{{else}}
+<div class="mb-4"><a href="/coaching/library/" class="text-xs text-secondary hover:underline">← Library</a></div>
+{{end}}
+
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+    <div class="xl:col-span-2 flex flex-col gap-4">
+        <form method="POST" action="{{if $m}}/coaching/library/modules/{{$m.ID}}{{else}}/coaching/library/modules{{end}}"
+              class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4 flex flex-col gap-3">
+            <h2 class="text-base font-semibold text-on-surface m-0">Module</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label class="text-xs font-medium text-secondary">Code
+                    <input name="code" required maxlength="64" value="{{if $m}}{{$m.Code}}{{end}}"
+                           class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                </label>
+                <label class="text-xs font-medium text-secondary">Title
+                    <input name="title" required value="{{if $m}}{{$m.Title}}{{end}}"
+                           class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                </label>
+                <label class="text-xs font-medium text-secondary md:col-span-2">Description
+                    <textarea name="description" rows="2"
+                              class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">{{if $m}}{{$m.Description}}{{end}}</textarea>
+                </label>
+                <label class="text-xs font-medium text-secondary">Category
+                    <select name="category" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                        {{$cat := ""}}{{if $m}}{{$cat = $m.Category}}{{end}}
+                        {{range .Categories}}<option value="{{.}}" {{if eq . $cat}}selected{{end}}>{{.}}</option>{{end}}
+                    </select>
+                </label>
+                <label class="text-xs font-medium text-secondary">Default locale
+                    <input name="default_locale" value="{{if $m}}{{$m.DefaultLocale}}{{else}}en{{end}}"
+                           class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                </label>
+                <label class="text-xs font-medium text-secondary">Duration (seconds)
+                    <input type="number" min="0" name="duration_seconds" value="{{if $m}}{{$m.DurationSeconds}}{{else}}0{{end}}"
+                           class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                </label>
+                <label class="text-xs font-medium text-secondary">Quiz pass percent
+                    <input type="number" min="0" max="100" name="quiz_pass_percent" value="{{if $m}}{{$m.QuizPassPercent}}{{else}}80{{end}}"
+                           class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                </label>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-medium text-secondary">
+                <input type="checkbox" name="acknowledgement_required" value="1" {{if $m}}{{if $m.AcknowledgementRequired}}checked{{end}}{{end}}>
+                Acknowledgement required after the quiz
+            </label>
+
+            <div class="border-t border-border-subtle pt-3">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-semibold text-on-surface m-0">Content steps <span class="text-xs text-secondary font-normal">(ordered)</span></h3>
+                    <button type="button" onclick="addStepRow()" class="rounded-lg border border-border-subtle bg-surface-container-low px-2 py-1 text-xs font-medium hover:bg-surface-container">+ Step</button>
+                </div>
+                <div id="step-rows" class="flex flex-col gap-3">
+                    {{range $step := .Steps}}
+                    <div class="step-row rounded-lg border border-border-subtle bg-surface-container-low/40 p-3 flex flex-col gap-2">
+                        <div class="flex items-center gap-2">
+                            <select name="step_type" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                                {{range (list "video" "policy" "quiz" "ack")}}<option value="{{.}}" {{if eq . $step.Type}}selected{{end}}>{{.}}</option>{{end}}
+                            </select>
+                            <input name="step_title" placeholder="Step title" value="{{$step.Title}}"
+                                   class="flex-1 rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                            <button type="button" onclick="removeStepRow(this)" class="text-xs text-red-600 hover:underline">Remove</button>
+                        </div>
+                        <textarea name="step_body" rows="2" placeholder="Body / script"
+                                  class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">{{$step.Body}}</textarea>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            <input name="step_media_url" placeholder="Media URL (or asset storage key)" value="{{$step.MediaURL}}"
+                                   class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                            <input name="step_question" placeholder="Quiz question" value="{{$step.Question}}"
+                                   class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                            <input name="step_options" placeholder="Quiz options, comma separated" value="{{join $step.Options ", "}}"
+                                   class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                            <input type="number" min="0" name="step_correct_index" placeholder="Correct option index" value="{{$step.CorrectIndex}}"
+                                   class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                        </div>
+                    </div>
+                    {{end}}
+                </div>
+            </div>
+
+            <button type="submit" class="self-start rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:opacity-90">
+                {{if $m}}Save module{{else}}Create module{{end}}
+            </button>
+        </form>
+    </div>
+
+    <div class="flex flex-col gap-4">
+        {{if $m}}
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+            <h2 class="text-base font-semibold text-on-surface m-0 mb-3">Status</h2>
+            <form method="POST" action="/coaching/library/modules/{{$m.ID}}/status" class="flex items-center gap-2">
+                <select name="status" class="flex-1 rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    {{range .Statuses}}<option value="{{.}}" {{if eq . $m.Status}}selected{{end}}>{{.}}</option>{{end}}
+                </select>
+                <button type="submit" class="rounded-lg border border-border-subtle bg-surface-container-low px-3 py-2 text-xs font-medium hover:bg-surface-container">Apply</button>
+            </form>
+            <p class="text-[11px] text-secondary mt-2 mb-0">Only PUBLISHED modules can be assigned to drivers.</p>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+            <h2 class="text-base font-semibold text-on-surface m-0 mb-3">Risk events coached</h2>
+            {{if .RiskEvents}}
+            <ul class="m-0 p-0 list-none flex flex-col gap-1 mb-3">
+                {{range .RiskEvents}}
+                <li class="flex items-center justify-between gap-2 text-xs rounded-lg bg-surface-container-low border border-border-subtle px-2 py-1.5">
+                    <span><span class="font-semibold">{{.EventType}}</span> <span class="text-secondary">· {{.EventSource}}</span></span>
+                    <form method="POST" action="/coaching/library/modules/{{$m.ID}}/risk-events/delete">
+                        <input type="hidden" name="event_source" value="{{.EventSource}}">
+                        <input type="hidden" name="event_type" value="{{.EventType}}">
+                        <button type="submit" class="text-red-600 hover:underline">Remove</button>
+                    </form>
+                </li>
+                {{end}}
+            </ul>
+            {{else}}
+            <p class="text-xs text-secondary mt-0 mb-3">No risk events mapped yet.</p>
+            {{end}}
+            <form method="POST" action="/coaching/library/modules/{{$m.ID}}/risk-events" class="flex flex-col gap-2">
+                <select name="event_source" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    {{range .RiskEventSources}}<option value="{{.}}">{{.}}</option>{{end}}
+                </select>
+                <select name="event_type" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    {{range .RiskEventTypes}}<option value="{{.}}">{{.}}</option>{{end}}
+                </select>
+                <button type="submit" class="self-start rounded-lg border border-border-subtle bg-surface-container-low px-3 py-1.5 text-xs font-medium hover:bg-surface-container">Map event</button>
+            </form>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+            <h2 class="text-base font-semibold text-on-surface m-0 mb-3">Assets</h2>
+            {{if .Assets}}
+            <ul class="m-0 p-0 list-none flex flex-col gap-1 mb-3">
+                {{range .Assets}}
+                <li class="flex items-center justify-between gap-2 text-xs rounded-lg bg-surface-container-low border border-border-subtle px-2 py-1.5">
+                    <span class="truncate"><span class="font-semibold">{{.AssetType}}</span> <span class="text-secondary">· {{.Locale}} · {{.StorageKey}}</span></span>
+                    <form method="POST" action="/coaching/library/modules/{{$m.ID}}/assets/{{.ID}}/delete">
+                        <button type="submit" class="text-red-600 hover:underline">Remove</button>
+                    </form>
+                </li>
+                {{end}}
+            </ul>
+            {{else}}
+            <p class="text-xs text-secondary mt-0 mb-3">No assets registered yet.</p>
+            {{end}}
+            <form method="POST" action="/coaching/library/modules/{{$m.ID}}/assets" enctype="multipart/form-data" class="flex flex-col gap-2">
+                <input type="file" name="file" class="text-xs">
+                <input name="storage_key" placeholder="…or existing storage key" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="asset_type" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                        <option value="">Auto type</option>
+                        {{range .AssetTypes}}<option value="{{.}}">{{.}}</option>{{end}}
+                    </select>
+                    <input name="locale" placeholder="Locale (en)" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    <input type="number" min="0" name="duration_seconds" placeholder="Duration (s)" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    <input name="checksum" placeholder="Checksum" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                </div>
+                <button type="submit" class="self-start rounded-lg border border-border-subtle bg-surface-container-low px-3 py-1.5 text-xs font-medium hover:bg-surface-container">Register asset</button>
+            </form>
+        </div>
+        {{else}}
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4 text-xs text-secondary">
+            Save the module first to map risk events, upload assets and add localized variants.
+        </div>
+        {{end}}
+    </div>
+</div>
+
+<template id="step-row-template">
+    <div class="step-row rounded-lg border border-border-subtle bg-surface-container-low/40 p-3 flex flex-col gap-2">
+        <div class="flex items-center gap-2">
+            <select name="step_type" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                <option value="video">video</option><option value="policy">policy</option><option value="quiz">quiz</option><option value="ack">ack</option>
+            </select>
+            <input name="step_title" placeholder="Step title" class="flex-1 rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+            <button type="button" onclick="removeStepRow(this)" class="text-xs text-red-600 hover:underline">Remove</button>
+        </div>
+        <textarea name="step_body" rows="2" placeholder="Body / script" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs"></textarea>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <input name="step_media_url" placeholder="Media URL (or asset storage key)" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+            <input name="step_question" placeholder="Quiz question" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+            <input name="step_options" placeholder="Quiz options, comma separated" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+            <input type="number" min="0" name="step_correct_index" placeholder="Correct option index" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+        </div>
+    </div>
+</template>
+
+<script>
+function addStepRow() {
+    var tpl = document.getElementById('step-row-template');
+    document.getElementById('step-rows').appendChild(tpl.content.cloneNode(true));
+}
+function removeStepRow(btn) {
+    var row = btn.closest('.step-row');
+    if (row) { row.remove(); }
+}
+</script>

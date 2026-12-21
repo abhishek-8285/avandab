@@ -29,6 +29,22 @@ type Repository interface {
 	ListDrivers(ctx context.Context, tenantID string) ([]Driver, error)
 	SetDriverOptIn(ctx context.Context, tenantID, driverID string, optIn bool, at time.Time) error
 
+	// Module library authoring (00197/00199). Every method is tenant-scoped.
+	GetModuleByCode(ctx context.Context, tenantID, code string) (*Module, error)
+	ListLibraryModules(ctx context.Context, tenantID string, f ModuleFilter) ([]Module, error)
+	InsertModule(ctx context.Context, m *Module, createdBy string, now time.Time) error
+	UpdateModule(ctx context.Context, m *Module, now time.Time) error
+	SetModuleStatus(ctx context.Context, tenantID, moduleID, status string, now time.Time) (bool, error)
+	ListLocalizations(ctx context.Context, tenantID, moduleID string) ([]Localization, error)
+	UpsertLocalization(ctx context.Context, tenantID, moduleID string, in LocalizationInput, now time.Time) error
+	DeleteLocalization(ctx context.Context, tenantID, moduleID, locale string) (bool, error)
+	ListRiskEvents(ctx context.Context, tenantID, moduleID string) ([]ModuleRiskEvent, error)
+	InsertRiskEvent(ctx context.Context, tenantID, moduleID, source, eventType string) (bool, error)
+	DeleteRiskEvent(ctx context.Context, tenantID, moduleID, source, eventType string) (bool, error)
+	ListAssets(ctx context.Context, tenantID, moduleID string) ([]ModuleAsset, error)
+	InsertAsset(ctx context.Context, a *ModuleAsset) (bool, error)
+	DeleteAsset(ctx context.Context, tenantID, moduleID, assetID string) (bool, error)
+
 	InsertAssignment(ctx context.Context, a *Assignment) (bool, error)
 	GetAssignment(ctx context.Context, tenantID, assignmentID string) (*AssignmentView, error)
 	ListAssignments(ctx context.Context, tenantID string, f AssignmentFilter) ([]AssignmentView, error)

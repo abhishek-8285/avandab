@@ -27,6 +27,7 @@ var (
 	ErrTokenExpired     = errors.New("coaching: invitation link has expired")
 	ErrTokenRevoked     = errors.New("coaching: invitation link has been revoked")
 	ErrAcknowledgement  = errors.New("coaching: acknowledgement is not available yet")
+	ErrDuplicate        = errors.New("coaching: duplicate")
 )
 
 // Assignment statuses mirror coaching_assignments.status.
