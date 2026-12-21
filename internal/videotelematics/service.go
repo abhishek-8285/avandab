@@ -81,23 +81,29 @@ func (s *Service) IngestSafetyEvent(ctx context.Context, tenantID string, in Ing
 	// fake data"): no clip upload means empty URLs — UI shows "evidence
 	// pending" and the scorecard never rests on fabricated media.
 	event := &VideoSafetyEvent{
-		ID:              eventID,
-		TenantID:        tenantID,
-		VehicleID:       in.VehicleID,
-		DriverID:        in.DriverID,
-		TripID:          in.TripID,
-		Category:        in.Category,
-		EventType:       in.EventType,
-		Severity:        in.Severity,
-		EventTime:       eventTime,
-		SpeedKMH:        in.SpeedKMH,
-		Latitude:        in.Latitude,
-		Longitude:       in.Longitude,
-		LocationName:    in.LocationName,
-		MediaClipURL:    in.MediaClipURL,
-		ThumbnailURL:    in.ThumbnailURL,
-		DurationSeconds: in.DurationSeconds,
-		ReviewStatus:    ReviewPending,
+		ID:                    eventID,
+		TenantID:              tenantID,
+		VehicleID:             in.VehicleID,
+		DriverID:              in.DriverID,
+		TripID:                in.TripID,
+		Category:              in.Category,
+		EventType:             in.EventType,
+		Severity:              in.Severity,
+		EventTime:             eventTime,
+		SpeedKMH:              in.SpeedKMH,
+		Latitude:              in.Latitude,
+		Longitude:             in.Longitude,
+		LocationName:          in.LocationName,
+		MediaClipURL:          in.MediaClipURL,
+		ThumbnailURL:          in.ThumbnailURL,
+		DurationSeconds:       in.DurationSeconds,
+		ReviewStatus:          ReviewPending,
+		GazeZone:              nilIfEmpty(in.GazeZone),
+		HeadYawDeg:            in.HeadYawDeg,
+		HeadPitchDeg:          in.HeadPitchDeg,
+		HeadRollDeg:           in.HeadRollDeg,
+		GazeOffRoadSeconds:    in.GazeOffRoadSeconds,
+		DistractionConfidence: in.DistractionConfidence,
 	}
 
 	if err := s.repo.CreateSafetyEvent(ctx, event); err != nil {
@@ -117,6 +123,14 @@ func (s *Service) IngestSafetyEvent(ctx context.Context, tenantID string, in Ing
 // GetSafetyEvent returns details of a single safety event.
 func (s *Service) GetSafetyEvent(ctx context.Context, tenantID, eventID string) (*VideoSafetyEvent, error) {
 	return s.repo.GetSafetyEvent(ctx, tenantID, eventID)
+}
+
+// nilIfEmpty keeps absent strings as SQL NULL instead of an empty string.
+func nilIfEmpty(v string) *string {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	return &v
 }
 
 // ListSafetyEvents queries safety events matching optional filters.

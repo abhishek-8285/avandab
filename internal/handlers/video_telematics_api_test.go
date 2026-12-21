@@ -442,3 +442,73 @@ func TestVideoTelematicsAPI_FullLifecycleAndRBAC(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &otherResp))
 	assert.Equal(t, 0, otherResp.Total)
 }
+
+func TestVideoTelematicsAPI_GazeMetadataAndTenantIsolation(t *testing.T) {
+	app, r := setupVideoTelematicsTestApp(t)
+
+	tenantA := "tenant-gaze-a"
+	tenantB := "tenant-gaze-b"
+	_, err := app.DB.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ($1, 'Gaze A', 'gaze-a'), ($2, 'Gaze B', 'gaze-b')`, tenantA, tenantB)
+	require.NoError(t, err)
+	_, err = app.DB.Exec(`INSERT OR IGNORE INTO vehicles (id, tenant_id, registration_number, vehicle_number, vehicle_type, capacity, insurance_expiry, fitness_expiry, permit_expiry, current_mileage)
+		VALUES ('veh-gaze-1', $1, 'DL-01-GZ-1001', 'GZ-001', 'truck', 10.0, date('now','+1 year'), date('now','+1 year'), date('now','+1 year'), 1000.0)`, tenantA)
+	require.NoError(t, err)
+
+	call := func(user, tenant, method, path string, body []byte) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if user != "" {
+			req.Header.Set("X-Test-User", user)
+		}
+		req.Header.Set("X-Test-Tenant", tenant)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+
+	yaw, pitch, offRoad, conf := -20.0, 12.5, 4.0, 0.88
+	body, _ := json.Marshal(videotelematics.IngestSafetyEventInput{
+		VehicleID:             "veh-gaze-1",
+		Category:              videotelematics.CategoryDMS,
+		EventType:             videotelematics.EventTypeCellphone,
+		GazeZone:              videotelematics.GazeZonePhone,
+		HeadYawDeg:            &yaw,
+		HeadPitchDeg:          &pitch,
+		GazeOffRoadSeconds:    &offRoad,
+		DistractionConfidence: &conf,
+	})
+
+	// RBAC: event ingest requires video:write.
+	rec := call("viewer-user", tenantA, http.MethodPost, "/api/v1/video/events", body)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+
+	rec = call("admin-user", tenantA, http.MethodPost, "/api/v1/video/events", body)
+	require.Equal(t, http.StatusCreated, rec.Code)
+	var event videotelematics.VideoSafetyEvent
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &event))
+	require.NotNil(t, event.GazeZone)
+	assert.Equal(t, videotelematics.GazeZonePhone, *event.GazeZone)
+
+	// Detail API exposes the metadata.
+	rec = call("viewer-user", tenantA, http.MethodGet, "/api/v1/video/events/"+event.ID, nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var detail videotelematics.VideoSafetyEvent
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &detail))
+	require.NotNil(t, detail.GazeOffRoadSeconds)
+	assert.InDelta(t, 4.0, *detail.GazeOffRoadSeconds, 0.001)
+	require.NotNil(t, detail.DistractionConfidence)
+	assert.InDelta(t, 0.88, *detail.DistractionConfidence, 0.001)
+
+	// Cross-tenant probe gets 404, not the event.
+	rec = call("viewer-user", tenantB, http.MethodGet, "/api/v1/video/events/"+event.ID, nil)
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+
+	// Invalid gaze zone is rejected at the Go boundary (the DB column has no CHECK).
+	bad, _ := json.Marshal(videotelematics.IngestSafetyEventInput{
+		VehicleID: "veh-gaze-1",
+		GazeZone:  "SIDEWAYS",
+	})
+	rec = call("admin-user", tenantA, http.MethodPost, "/api/v1/video/events", bad)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "gaze_zone")
+}

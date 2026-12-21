@@ -249,9 +249,16 @@
                                 {{else}}
                                 <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-soft text-emerald-mid border border-emerald-500/20">LOW</span>
                                 {{end}}
+
+                                {{if .GazeZone}}
+                                <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-soft text-amber-mid border border-amber-500/20">GAZE {{upper (nullString .GazeZone)}}</span>
+                                {{end}}
+                                {{if .DistractionConfidence}}
+                                <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-zinc-soft text-zinc-mid border border-zinc-500/20">{{printf "%.0f" (mul (derefFloat .DistractionConfidence) 100)}}% DISTRACTED</span>
+                                {{end}}
                             </div>
                             <div class="font-semibold text-on-surface">{{.EventType}}</div>
-                            <div class="text-xs text-secondary">{{.EventTime.Format "02 Jan 15:04"}} &bull; {{.DurationSeconds}}s</div>
+                            <div class="text-xs text-secondary">{{.EventTime.Format "02 Jan 15:04"}} &bull; {{.DurationSeconds}}s{{if .GazeOffRoadSeconds}} &bull; {{printf "%.1f" (derefFloat .GazeOffRoadSeconds)}}s off-road{{end}}</div>
                         </td>
                         <td class="py-3.5 px-4">
                             <div class="font-medium text-on-surface">{{if .VehicleNumber}}{{.VehicleNumber}}{{else}}{{.VehicleID}}{{end}}</div>
