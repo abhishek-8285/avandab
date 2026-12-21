@@ -77,9 +77,44 @@ func (a *ApprovalService) GatedTool(t *RegisteredTool) *RegisteredTool {
 	}
 }
 
+// SubmitProposal queues an already-authorized proposal for a human decision.
+// It is the AI-assist seam: callers describe the action, the admin decides,
+// and only Approve executes the gated handler. A tool that is not gated is
+// refused so this path can never bypass the queue.
+func (a *ApprovalService) SubmitProposal(ctx context.Context, toolName, summary string, args json.RawMessage,
+	resource, permAction string) (string, error) {
+	if a == nil || a.rl == nil {
+		return "", fmt.Errorf("approval gate unavailable")
+	}
+	if !a.gated[toolName] {
+		return "", fmt.Errorf("tool %q is not approval-gated", toolName)
+	}
+	if summary == "" {
+		summary = toolName
+	}
+	requester := userNameFrom(ctx)
+	if requester == "" && a.env != nil {
+		requester = a.env.UserName
+	}
+	action := &rl.Action{
+		EpisodeID:   episodeIDFrom(ctx),
+		ToolName:    toolName,
+		ArgsJSON:    string(args),
+		Summary:     summary,
+		RequestedBy: requester,
+		TenantID:    string(shared.TenantIDFromContext(ctx)),
+		Resource:    resource,
+		Action:      permAction,
+	}
+	if err := a.rl.SubmitAction(action); err != nil {
+		return "", err
+	}
+	return action.ID, nil
+}
+
 // MutatingTools lists the tools that get approval-gated.
 func MutatingTools() []string {
-	return []string{"create_booking", "assign_driver", "assign_vehicle", "record_payment", "approve_kharcha", "reject_kharcha", "extend_ewaybill", "create_work_order", "transition_work_order"}
+	return []string{"create_booking", "assign_driver", "assign_vehicle", "record_payment", "approve_kharcha", "reject_kharcha", "extend_ewaybill", "create_work_order", "transition_work_order", "resolve_epod_exception"}
 }
 
 // Approve claims a pending action atomically, then executes it under the

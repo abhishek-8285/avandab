@@ -1245,6 +1245,47 @@ CREATE TABLE engine_state (
     updated_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
 );
+CREATE TABLE epod_exception_actions (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL REFERENCES tenants(id),
+    exception_id TEXT NOT NULL REFERENCES epod_exceptions(id) ON DELETE CASCADE,
+    action       TEXT NOT NULL CHECK (action IN (
+        'detected', 'acknowledged', 'request_repod', 'accept', 'dispute',
+        'write_off', 'dismiss', 'escalated', 'ai_summary', 'ai_proposal')),
+    reason       TEXT NOT NULL DEFAULT '',
+    actor        TEXT NOT NULL DEFAULT 'system',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE epod_exceptions (
+    id                TEXT PRIMARY KEY,
+    tenant_id         TEXT NOT NULL REFERENCES tenants(id),
+    trip_id           TEXT NOT NULL DEFAULT '',
+    stop_id           TEXT NOT NULL DEFAULT '',
+    exception_type    TEXT NOT NULL CHECK (exception_type IN (
+        'missing_signature', 'missing_photo', 'duplicate_photo', 'otp_mismatch',
+        'gps_mismatch', 'timestamp_before_arrival', 'timestamp_excessive_delay',
+        'quantity_shortfall', 'duplicate_pod', 'suspicious_attachment')),
+    severity          TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+    status            TEXT NOT NULL DEFAULT 'open'
+                      CHECK (status IN ('open', 'acknowledged', 'resolved', 'dismissed')),
+    -- responsible party: driver (location/time), consignee (signature/short),
+    -- ops (duplicates/integrity).
+    assigned_to       TEXT NOT NULL CHECK (assigned_to IN ('driver', 'consignee', 'ops')),
+    evidence_json     TEXT NOT NULL DEFAULT '{}',
+    dedupe_key        TEXT NOT NULL,
+    pod_sha256        TEXT NOT NULL DEFAULT '',
+    signature_sha256  TEXT NOT NULL DEFAULT '',
+    sla_hours         INTEGER NOT NULL DEFAULT 24 CHECK (sla_hours > 0),
+    due_at            DATETIME,
+    escalated_at      DATETIME,
+    alert_id          TEXT,
+    resolution_action TEXT NOT NULL DEFAULT '',
+    resolution_reason TEXT NOT NULL DEFAULT '',
+    resolved_by       TEXT NOT NULL DEFAULT '',
+    resolved_at       DATETIME,
+    created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at        DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE equipment_site_assignments (
     id          TEXT PRIMARY KEY,
     tenant_id   TEXT NOT NULL,
@@ -4577,6 +4618,14 @@ CREATE UNIQUE INDEX idx_engine_runtime_open_machine
 CREATE INDEX idx_engine_runtime_tenant_machine_time
     ON engine_runtime_sessions(tenant_id, machine_id, engine_on_at DESC);
 CREATE INDEX idx_engine_state_tenant ON engine_state(tenant_id);
+CREATE INDEX idx_epod_actions_exception
+    ON epod_exception_actions (tenant_id, exception_id, created_at);
+CREATE INDEX idx_epod_exceptions_due
+    ON epod_exceptions (tenant_id, due_at);
+CREATE INDEX idx_epod_exceptions_queue
+    ON epod_exceptions (tenant_id, status, severity, created_at DESC);
+CREATE INDEX idx_epod_exceptions_stop
+    ON epod_exceptions (tenant_id, stop_id);
 CREATE INDEX idx_equipment_site_assignments_facility
     ON equipment_site_assignments(facility_id) WHERE facility_id IS NOT NULL;
 CREATE INDEX idx_equipment_site_assignments_tenant_machine
@@ -5186,6 +5235,9 @@ CREATE UNIQUE INDEX uq_call_jobs_dispatch_live
 CREATE UNIQUE INDEX uq_coaching_assignments_trigger_event
     ON coaching_assignments (tenant_id, trigger_event_id, module_id)
     WHERE trigger_event_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_epod_exceptions_live
+    ON epod_exceptions (tenant_id, dedupe_key)
+    WHERE status IN ('open', 'acknowledged');
 CREATE UNIQUE INDEX uq_error_reports_fp_tenant ON error_reports (fingerprint, tenant_id);
 CREATE UNIQUE INDEX uq_journal_vouchers_reversal
     ON journal_vouchers (reversal_of_voucher_id) WHERE reversal_of_voucher_id IS NOT NULL;
@@ -5964,6 +6016,16 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for engine_state.tenant_id') END;
+END;
+CREATE TRIGGER trg_epod_actions_no_delete
+BEFORE DELETE ON epod_exception_actions
+BEGIN
+  SELECT RAISE(ABORT, 'epod exception actions are append-only');
+END;
+CREATE TRIGGER trg_epod_actions_no_update
+BEFORE UPDATE ON epod_exception_actions
+BEGIN
+  SELECT RAISE(ABORT, 'epod exception actions are append-only');
 END;
 CREATE TRIGGER trg_equipment_site_assignments_tenant_fk_insert
 BEFORE INSERT ON equipment_site_assignments

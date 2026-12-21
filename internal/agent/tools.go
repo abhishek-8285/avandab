@@ -14,6 +14,7 @@ import (
 	dashboardapp "transport-app/internal/dashboard/application"
 	dispatchapp "transport-app/internal/dispatch/application"
 	driverapp "transport-app/internal/driver/application"
+	"transport-app/internal/epod"
 	"transport-app/internal/ewaybill"
 	invoiceapp "transport-app/internal/invoice/application"
 	kharchaapp "transport-app/internal/kharcha/application"
@@ -33,6 +34,9 @@ type ToolEnv struct {
 	DB       *sql.DB
 	Dispatch *dispatchapp.Service
 	EWayBill *ewaybill.EWayBillService
+	// EPOD is the ePOD exception agent's application layer; nil keeps the
+	// resolve_epod_exception tool failing closed.
+	EPOD     *epod.Service
 	UserID   string
 	UserName string
 }
@@ -919,6 +923,43 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 					return fmt.Sprintf("Job card %s closed as done; service record written.", result.ID), nil
 				}
 				return fmt.Sprintf("Job card %s moved to %s.", in.ID, in.Status), nil
+			},
+		},
+		{
+			Name:        "resolve_epod_exception",
+			Description: "Record a resolution decision for an ePOD exception (request_repod, accept, dispute, write_off, dismiss). Requires admin approval.",
+			Resource:    "trips",
+			Action:      "update",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"exception_id": optStr("ePOD exception id"),
+					"action":       optStr("request_repod, accept, dispute, write_off or dismiss"),
+					"reason":       optStr("why; required for write_off"),
+				},
+				"required": []string{"exception_id", "action"},
+			},
+			Handler: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var in struct {
+					ExceptionID string `json:"exception_id"`
+					Action      string `json:"action"`
+					Reason      string `json:"reason"`
+				}
+				if err := json.Unmarshal(args, &in); err != nil {
+					return "", err
+				}
+				if env.EPOD == nil {
+					return "", fmt.Errorf("ePOD exception service not configured")
+				}
+				actor := userIDFrom(ctx)
+				if actor == "" {
+					actor = env.UserID
+				}
+				ex, err := env.EPOD.Resolve(ctx, in.ExceptionID, in.Action, in.Reason, actor)
+				if err != nil {
+					return "", err
+				}
+				return jsonString(ex)
 			},
 		},
 	}

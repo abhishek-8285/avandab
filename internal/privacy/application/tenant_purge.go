@@ -59,6 +59,7 @@ var purgeGlobalPreds = []struct{ table, pred string }{
 
 // purgeTenantTables deletes by direct tenant_id, children before parents.
 var purgeTenantTables = []string{
+	"epod_exception_actions", "epod_exceptions",
 	"stop_pod_attachments", "trip_stops", "trip_feedback", "trip_detentions",
 	"eta_history", "eta_history_monthly",
 	"invoice_line_items", "payments", "credit_debit_notes", "money_ledger",

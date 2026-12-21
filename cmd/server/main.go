@@ -44,6 +44,7 @@ import (
 	dispatchapp "transport-app/internal/dispatch/application"
 	dispatchweb "transport-app/internal/dispatch/presentation/web/handlers"
 	"transport-app/internal/domain"
+	"transport-app/internal/epod"
 	"transport-app/internal/ewaybill"
 	fastag "transport-app/internal/fastag"
 	fuel "transport-app/internal/fuel"
@@ -669,6 +670,11 @@ func run() error {
 	// alert pipeline is injected so high-value SUSPECT documents land in the
 	// existing inbox with dedupe/cooldown.
 	app.DocVerify = handlers.NewDocVerifyHandlers(app, alertEngine)
+	// ePOD exception agent is wired here rather than in NewApp to keep
+	// handlers/app.go under its architecture ratchet; it needs the alerts
+	// repository NewApp built.
+	app.EPODExceptions = handlers.NewEPODExceptionHandlers(app,
+		epod.NewService(database).WithAlerter(&epod.PipelineAlerter{Repo: app.AlertsRepo}))
 
 	// Automatic alert IVR: a newly created critical alert of a configured
 	// type opens an alert_ivr call job for the escalation schedule's
@@ -1588,6 +1594,9 @@ func run() error {
 		}
 
 		toolEnv := &agent.ToolEnv{DB: services.DB(), Dispatch: dispatchapp.NewService(assignDriver, assignVehicle), EWayBill: services.EWayBill}
+		if app.EPODExceptions != nil {
+			toolEnv.EPOD = app.EPODExceptions.Service()
+		}
 		toolsByName := make(map[string]*agent.RegisteredTool)
 		for _, t := range agent.RegisterTools(toolEnv) {
 			toolsByName[t.Name] = t
@@ -1602,6 +1611,25 @@ func run() error {
 			}
 			app.AgentAdmin = handlers.NewAgentAdminHandlers(app, approvalSvc)
 			logger.Info("agent approval gate enabled", "tools", len(agent.MutatingTools()))
+		}
+
+		// ePOD AI assist: summarize + queue proposals only. Without an API key
+		// or the approval gate it stays nil and the endpoints fail closed; the
+		// AI never gets a path to resolve an exception itself.
+		if approvalSvc != nil && app.EPODExceptions != nil && cfg.Agent.APIKey != "" {
+			app.EPODExceptions.SetAssist(epod.NewAssist(
+				epod.SummarizerFunc(func(ctx context.Context, prompt string) (string, error) {
+					msg, err := client.Complete(ctx, []agent.Message{{Role: "user", Content: prompt}}, nil)
+					if err != nil {
+						return "", err
+					}
+					return msg.Content, nil
+				}),
+				epod.ProposalGateFunc(func(ctx context.Context, p epod.Proposal) (string, error) {
+					return approvalSvc.SubmitProposal(ctx, p.ToolName, p.Summary, p.ArgsJSON,
+						p.PermissionScope, p.PermissionAction)
+				}),
+			))
 		}
 
 		orch := agent.NewOrchestrator(client, toolEnv, rlSvc, cfg.Agent.MaxTurns)
@@ -1939,6 +1967,10 @@ func run() error {
 
 			// Collections desk (dunning cases over overdue invoices)
 			r.Route("/collections", app.Collections.Routes)
+
+			// ePOD exception queue: POD integrity findings, accountability and
+			// the SLA resolution loop (alert escalation reuses the alerts pipeline).
+			r.Route("/epod-exceptions", app.EPODExceptions.Routes)
 
 			// Settlement/bank reconciliation queue
 			r.Route("/reconciliation", app.Reconciliation.Routes)

@@ -1323,6 +1323,41 @@ type EngineState struct {
 	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
+type EpodException struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	TripID           string         `json:"trip_id"`
+	StopID           string         `json:"stop_id"`
+	ExceptionType    string         `json:"exception_type"`
+	Severity         string         `json:"severity"`
+	Status           string         `json:"status"`
+	AssignedTo       string         `json:"assigned_to"`
+	EvidenceJson     string         `json:"evidence_json"`
+	DedupeKey        string         `json:"dedupe_key"`
+	PodSha256        string         `json:"pod_sha256"`
+	SignatureSha256  string         `json:"signature_sha256"`
+	SlaHours         int64          `json:"sla_hours"`
+	DueAt            sql.NullTime   `json:"due_at"`
+	EscalatedAt      sql.NullTime   `json:"escalated_at"`
+	AlertID          sql.NullString `json:"alert_id"`
+	ResolutionAction string         `json:"resolution_action"`
+	ResolutionReason string         `json:"resolution_reason"`
+	ResolvedBy       string         `json:"resolved_by"`
+	ResolvedAt       sql.NullTime   `json:"resolved_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+}
+
+type EpodExceptionAction struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	ExceptionID string    `json:"exception_id"`
+	Action      string    `json:"action"`
+	Reason      string    `json:"reason"`
+	Actor       string    `json:"actor"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type EquipmentSiteAssignment struct {
 	ID         string         `json:"id"`
 	TenantID   string         `json:"tenant_id"`
