@@ -81,6 +81,8 @@ type handlerGroups struct {
 	Backhaul *BackhaulHandlers
 	// AddressBook is the reusable pickup/drop/contact directory (customers RBAC).
 	AddressBook *AddressBookHandlers
+	// CallJobs is the AI dispatch caller queue (dispatch RBAC).
+	CallJobs *CallJobsHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).
 	STO *STOHandlers
 	// FuelCards powers commercial fuel cards and accounting sync (B10).

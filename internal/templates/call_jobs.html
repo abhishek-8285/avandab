@@ -1,0 +1,90 @@
+{{template "page_header.html" (dict "Title" "Dispatch Calls" "Subtitle" "AI voice calls to drivers for dispatch offers" )}}
+
+{{if .Error}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.Error}}</div>
+{{end}}
+{{if .Flash}}
+<div class="mb-5 p-4 rounded-xl bg-emerald-soft border border-emerald-500/20 text-emerald-strong text-sm font-medium">{{.Flash}}</div>
+{{end}}
+
+<form method="POST" action="/call-jobs" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 mb-5 flex flex-wrap items-end gap-3">
+    <div class="min-w-[240px] flex-1">
+        <label for="cj-offer" class="block text-xs font-semibold text-secondary mb-1">Dispatch offer</label>
+        <input id="cj-offer" name="offer_id" required placeholder="dispatch offer id" class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <div>
+        <label for="cj-phone" class="block text-xs font-semibold text-secondary mb-1">Phone override (optional)</label>
+        <input id="cj-phone" name="phone" placeholder="+919876543210" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <div>
+        <label for="cj-name" class="block text-xs font-semibold text-secondary mb-1">Recipient name (optional)</label>
+        <input id="cj-name" name="recipient_name" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Queue call</button>
+</form>
+
+<div class="flex items-center justify-between gap-3 mb-4">
+    <p class="text-sm text-secondary">{{len .Jobs}} call{{if ne (len .Jobs) 1}}s{{end}} in the queue</p>
+    <form method="GET" action="/call-jobs" class="flex items-center gap-2">
+        <select name="status" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+            <option value="">All statuses</option>
+            <option value="queued" {{if eq "queued" $.Status}}selected{{end}}>queued</option>
+            <option value="dialing" {{if eq "dialing" $.Status}}selected{{end}}>dialing</option>
+            <option value="in_progress" {{if eq "in_progress" $.Status}}selected{{end}}>in_progress</option>
+            <option value="completed" {{if eq "completed" $.Status}}selected{{end}}>completed</option>
+            <option value="failed" {{if eq "failed" $.Status}}selected{{end}}>failed</option>
+            <option value="no_answer" {{if eq "no_answer" $.Status}}selected{{end}}>no_answer</option>
+            <option value="cancelled" {{if eq "cancelled" $.Status}}selected{{end}}>cancelled</option>
+        </select>
+        <button type="submit" class="px-3 py-1.5 rounded-lg border border-border-subtle text-sm font-semibold text-secondary hover:bg-surface-container-low transition">Filter</button>
+    </form>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                    <th class="px-4 py-3 font-semibold">Recipient</th>
+                    <th class="px-4 py-3 font-semibold">Offer</th>
+                    <th class="px-4 py-3 font-semibold">Status</th>
+                    <th class="px-4 py-3 font-semibold text-right">Attempts</th>
+                    <th class="px-4 py-3 font-semibold">Effect</th>
+                    <th class="px-4 py-3 font-semibold">Created</th>
+                    <th class="px-4 py-3 font-semibold text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Jobs}}
+                <tr class="border-b border-border-subtle/60 last:border-0 align-top">
+                    <td class="px-4 py-3">
+                        <a href="/call-jobs/{{.ID}}" class="font-semibold text-on-surface hover:text-primary transition">{{if .RecipientName}}{{.RecipientName}}{{else}}{{.RecipientID}}{{end}}</a>
+                        <div class="text-xs text-text-muted">{{.RecipientPhone}} · {{.PhoneResolutionSource}}</div>
+                    </td>
+                    <td class="px-4 py-3 font-mono text-xs text-secondary">{{.DispatchOfferID}}</td>
+                    <td class="px-4 py-3">
+                        <span class="inline-flex items-center rounded-full bg-surface-container-high px-2 py-0.5 text-[11px] font-semibold text-on-surface">{{.Status}}</span>
+                        {{if .Outcome}}<div class="text-xs text-text-muted mt-0.5">{{.Outcome}}</div>{{end}}
+                    </td>
+                    <td class="px-4 py-3 text-right tabular-nums font-semibold text-on-surface">{{.Attempts}}</td>
+                    <td class="px-4 py-3 text-secondary text-xs">{{if .DispatchEffect}}{{.DispatchEffect}}{{else}}—{{end}}</td>
+                    <td class="px-4 py-3 text-secondary whitespace-nowrap">{{datetime .CreatedAt}}</td>
+                    <td class="px-4 py-3">
+                        <div class="flex items-center justify-end gap-2">
+                            <a href="/call-jobs/{{.ID}}" class="text-xs font-semibold text-primary hover:underline">View</a>
+                            {{if eq .Status "queued"}}
+                            <form method="POST" action="/call-jobs/{{.ID}}/dial"><button type="submit" class="text-xs font-semibold text-emerald-strong hover:underline">Dial</button></form>
+                            {{end}}
+                            {{if or (eq .Status "queued") (eq .Status "dialing") (eq .Status "in_progress")}}
+                            <form method="POST" action="/call-jobs/{{.ID}}/cancel" onsubmit="return confirm('Cancel this call?');"><button type="submit" class="text-xs font-semibold text-red-mid hover:underline">Cancel</button></form>
+                            {{end}}
+                        </div>
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="7" class="px-4 py-10 text-center text-secondary">No calls yet. Queue one from a dispatch offer above.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

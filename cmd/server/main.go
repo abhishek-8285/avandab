@@ -1140,6 +1140,10 @@ func run() error {
 	// fund_account.validation.*) — signature-verified inside the service, and
 	// deliberately outside RequireAPIAuth because providers cannot authenticate.
 	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/webhooks/payouts/razorpay", settlementAPIHandler.RazorpayPayoutWebhook)
+	// Public: voice provider callback for AI dispatch calls. Authenticated by
+	// the X-Twilio-Signature HMAC inside the handler (fail-closed when the
+	// provider has no auth token); providers cannot hold a session token.
+	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/call-jobs/webhook/twilio", app.CallJobs.TwilioWebhook)
 
 	// Public: Razorpay SUBSCRIPTION webhook — activates plan upgrades,
 	// downgrades on cancel/expiry, and PAST_DUE on payment failure. Dead
@@ -1773,6 +1777,8 @@ func run() error {
 			r.Route("/vendor-portal", app.VendorPortal.PortalRoutes)
 			// Reusable address directory (customer/depot pickup-drop contacts).
 			r.Route("/address-book", app.AddressBook.Routes)
+			// AI dispatch caller queue (voice calls, intents, attempts).
+			r.Route("/call-jobs", app.CallJobs.Routes)
 			r.Route("/routes", app.Routes.Routes)
 
 			// Dispatch planner (multi-route dispatch — Spec D2 §4)
@@ -2459,6 +2465,26 @@ func run() error {
 		logger,
 	)
 	runLeadered("report_scheduler", reportScheduler.Run)
+
+	// AI dispatch caller: drain due call jobs (retry/backoff via
+	// next_attempt_at). Only when a voice provider is actually configured;
+	// the stub fails closed and must not burn attempts on queued jobs.
+	if cfg.Notify.SMSTwilioAccountSID != "" && cfg.Notify.SMSTwilioAuthToken != "" && cfg.Notify.SMSTwilioFromNumber != "" {
+		runLeadered("calljobs_dialer", func(c context.Context) {
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for {
+				if _, err := app.CallJobs.Svc.RunDue(c, 50); err != nil {
+					logger.Error("call jobs dialer failed", "error", err)
+				}
+				select {
+				case <-c.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		})
+	}
 
 	go func() {
 		logger.Info("Server listening", "address", addr)
