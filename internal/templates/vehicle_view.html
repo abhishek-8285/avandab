@@ -185,6 +185,48 @@
             </div>
         </details>
 
+        {{if .AssetOps.AssetClass}}
+        <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="assetops" data-m-open="0" open>
+            <summary class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                    <h2 class="text-sm font-semibold text-on-surface">Asset Ops</h2>
+                    <p class="text-xs text-text-muted">Trailer coupling · machinery site · engine hours</p>
+                </div>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="vsec-chev w-4 h-4 shrink-0 text-text-muted"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="p-5">
+                <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                    <div>
+                        <dt class="text-eyebrow text-text-muted">ASSET CLASS</dt>
+                        <dd class="text-sm font-semibold text-on-surface mt-1">{{.AssetOps.AssetClass}}{{if .AssetOps.AssetSubtype}} · {{.AssetOps.AssetSubtype}}{{end}}</dd>
+                    </div>
+                    {{if .AssetOps.CoupledTo}}
+                    <div>
+                        <dt class="text-eyebrow text-text-muted">COUPLED TO</dt>
+                        <dd class="text-sm font-semibold text-on-surface mt-1 tabular-nums">{{.AssetOps.CoupledTo}} <span class="text-text-muted font-normal">since {{.AssetOps.CoupledAt}}</span></dd>
+                    </div>
+                    {{end}}
+                    {{if .AssetOps.SiteLabel}}
+                    <div>
+                        <dt class="text-eyebrow text-text-muted">SITE</dt>
+                        <dd class="text-sm font-semibold text-on-surface mt-1">{{.AssetOps.SiteLabel}} <span class="text-text-muted font-normal">from {{.AssetOps.SiteFrom}}</span></dd>
+                    </div>
+                    {{end}}
+                    {{if .AssetOps.SessionOn}}
+                    <div>
+                        <dt class="text-eyebrow text-text-muted">ENGINE SESSION</dt>
+                        <dd class="text-sm font-semibold text-status-warning mt-1">Open since {{.AssetOps.SessionOn}}</dd>
+                    </div>
+                    {{end}}
+                    <div>
+                        <dt class="text-eyebrow text-text-muted">ENGINE HOURS</dt>
+                        <dd class="text-sm font-semibold text-on-surface mt-1 tabular-nums">{{printf "%.1f" .AssetOps.EngineHours}} h</dd>
+                    </div>
+                </dl>
+            </div>
+        </details>
+        {{end}}
+
         <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="trips" data-m-open="0" open>
             <summary class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 cursor-pointer">
                 <h2 class="text-sm font-bold text-on-surface">{{t "fl.recent_trips"}}</h2>

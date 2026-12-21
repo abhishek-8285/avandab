@@ -96,6 +96,7 @@ import (
 	tripHandlers "transport-app/internal/trip/presentation/api/handlers"
 
 	vehicleApp "transport-app/internal/vehicle/application"
+	vehicleSQL "transport-app/internal/vehicle/infrastructure/persistence/sql"
 	vehicleAPIHandlers "transport-app/internal/vehicle/presentation/api/handlers"
 
 	"transport-app/internal/vendorportal"
@@ -803,6 +804,13 @@ func run() error {
 		createMeasPoint, recordMeasurement, listMeasurements,
 		authSvc,
 	)
+	assetOpsAPIHandler := vehicleAPIHandlers.NewAssetOpsAPIHandler(
+		vehicleApp.NewAssetOpsService(
+			vehicleSQL.NewAssetOpsRepository(database),
+			createVehicle, updateVehicle, deleteVehicle, getVehicle, idGen, realClock,
+		),
+		authSvc,
+	)
 	invoiceAPIHandler := invoiceHandlers.NewAPIInvoiceHandler(generateInvoice, getInvoice, listInvoices, voidInvoice, authSvc)
 
 	// Detention attach/waive endpoints (Spec 02 §6)
@@ -1236,6 +1244,7 @@ func run() error {
 		bookingAPIHandler.Register(r)
 		tripAPIHandler.Register(r)
 		vehicleAPIHandler.Register(r)
+		assetOpsAPIHandler.Register(r)
 		invoiceAPIHandler.Register(r)
 		paymentAPIHandler.Register(r)
 		integrationHandler.Register(r)
