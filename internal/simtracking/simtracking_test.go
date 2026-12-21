@@ -234,3 +234,24 @@ func TestDevice_MSISDNUniquePerTenant(t *testing.T) {
 	_, err = svc.CreateDevice(ctx, "t-sim-b", simtracking.DeviceInput{MSISDN: num})
 	require.NoError(t, err)
 }
+
+// TestDevice_ICCIDUniqueIndex: 00233 indexes (tenant_id, iccid). A direct
+// repository insert (bypassing the app check) maps the violation to
+// ErrConflict inside one tenant, while another tenant and NULL serials stay
+// legal.
+func TestDevice_ICCIDUniqueIndex(t *testing.T) {
+	db := newTestDB(t)
+	repo := simtracking.NewSQLRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	iccid := "8991002330000000001"
+	device := func(id, tenant string, serial *string) *simtracking.Device {
+		return &simtracking.Device{ID: id, TenantID: tenant, Kind: simtracking.KindSIM,
+			ICCID: serial, Status: simtracking.StatusInventory, CreatedAt: now, UpdatedAt: now}
+	}
+	require.NoError(t, repo.InsertDevice(ctx, device("idx-1", "t-sim-a", &iccid)))
+	require.ErrorIs(t, repo.InsertDevice(ctx, device("idx-2", "t-sim-a", &iccid)), simtracking.ErrConflict)
+	require.NoError(t, repo.InsertDevice(ctx, device("idx-3", "t-sim-b", &iccid)))
+	require.NoError(t, repo.InsertDevice(ctx, device("idx-4", "t-sim-a", nil)))
+	require.NoError(t, repo.InsertDevice(ctx, device("idx-5", "t-sim-a", nil)))
+}

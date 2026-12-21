@@ -335,11 +335,10 @@ func (r *SQLRepository) Stale(ctx context.Context, tenantID string, now time.Tim
 }
 
 // ICCIDExists reports whether another device already carries this SIM serial.
-// 00216 only indexes IMEI and (tenant, msisdn), so ICCID uniqueness is
-// enforced here at the application boundary.
-//
-// shortcut: app-level ICCID check, concurrent creates can still race; add a
-// partial unique index on iccid when a migration slot allows.
+// 00233 indexes (tenant_id, iccid), so same-tenant races lose at the database
+// (InsertDevice maps the violation to ErrConflict). This check stays global:
+// a physical SIM serial should not appear in another tenant either, which the
+// tenant-scoped index cannot enforce.
 func (r *SQLRepository) ICCIDExists(ctx context.Context, iccid, excludeID string) (bool, error) {
 	if strings.TrimSpace(iccid) == "" {
 		return false, nil
