@@ -74,13 +74,31 @@ func (h *FounderHandlers) PNLDashboardPage(w http.ResponseWriter, r *http.Reques
 	toTime, _ := time.Parse("2006-01-02", to)
 	snapshots, _ := pnlapp.NewSnapshotQueries(h.DB).Range(r.Context(), tenantID, fromTime, toTime)
 
+	// ?tab= switches the P&L view between daily snapshots, route rollups and
+	// vehicle rollups. Rollups are read from the materialized table (indexed)
+	// and refreshed through POST /api/v1/pnl/rollups/refresh.
+	tab := r.URL.Query().Get("tab")
+	if tab != "route" && tab != "vehicle" {
+		tab = "daily"
+	}
+	rollups := pnlapp.NewRollupService(h.DB)
+	routeRollups, _ := rollups.Totals(r.Context(), tenantID, pnlapp.DimensionRoute, fromTime, toTime)
+	vehicleRollups, _ := rollups.Totals(r.Context(), tenantID, pnlapp.DimensionVehicle, fromTime, toTime)
+	summary, _ := rollups.Summary(r.Context(), tenantID, fromTime, toTime)
+	savedReports, _ := pnlapp.NewAIService(h.DB, rollups).List(r.Context(), tenantID, "", 10, 0)
+
 	h.renderPage(w, r, "pnl_dashboard.html", PageData{
 		Title: "Profit & Loss",
 		User:  session,
 		Extra: map[string]interface{}{
-			"Snapshots": snapshots,
-			"From":      from,
-			"To":        to,
+			"Snapshots":      snapshots,
+			"From":           from,
+			"To":             to,
+			"Tab":            tab,
+			"RouteRollups":   routeRollups,
+			"VehicleRollups": vehicleRollups,
+			"Summary":        summary,
+			"AIReports":      savedReports,
 		},
 	})
 }

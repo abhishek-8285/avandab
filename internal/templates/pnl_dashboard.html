@@ -20,11 +20,20 @@
             </div>
             <button onclick="loadPNL()" class="inline-flex items-center px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 hover:-translate-y-px transition cursor-pointer border-0">{{t "mo.pnl.load"}}</button>
             {{if can .User "pnl" "write"}}
+            <button onclick="refreshRollups(this)" data-msg-fail="{{t "mo.pnl.js_fail"}}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-700 text-white text-sm font-semibold shadow-sm hover:bg-slate-800 hover:-translate-y-px transition cursor-pointer border-0">{{t "mo.pnl.rollup_refresh"}}</button>
             <button onclick="generatePNL(this)" data-msg-fail="{{t "mo.pnl.js_fail"}}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 text-white text-sm font-semibold shadow-sm hover:bg-emerald-700 hover:-translate-y-px transition cursor-pointer border-0">{{t "mo.pnl.generate"}}</button>
             {{end}}
         </div>
     </div>
 
+    <!-- Dimension tabs -->
+    <div class="flex items-center gap-1 p-1 rounded-xl bg-surface-container w-fit border border-border-subtle">
+        <a href="/pnl/dashboard?from={{.From}}&to={{.To}}&tab=daily" class="px-3 py-1.5 rounded-lg text-sm font-semibold no-underline {{if eq .Tab "daily"}}bg-surface-container-lowest text-on-surface shadow-sm{{else}}text-secondary hover:text-on-surface{{end}}">{{t "mo.pnl.tab_daily"}}</a>
+        <a href="/pnl/dashboard?from={{.From}}&to={{.To}}&tab=route" class="px-3 py-1.5 rounded-lg text-sm font-semibold no-underline {{if eq .Tab "route"}}bg-surface-container-lowest text-on-surface shadow-sm{{else}}text-secondary hover:text-on-surface{{end}}">{{t "mo.pnl.tab_route"}}</a>
+        <a href="/pnl/dashboard?from={{.From}}&to={{.To}}&tab=vehicle" class="px-3 py-1.5 rounded-lg text-sm font-semibold no-underline {{if eq .Tab "vehicle"}}bg-surface-container-lowest text-on-surface shadow-sm{{else}}text-secondary hover:text-on-surface{{end}}">{{t "mo.pnl.tab_vehicle"}}</a>
+    </div>
+
+    {{if eq .Tab "daily"}}
     <!-- KPI Hero — latest day snapshot -->
     {{if .Snapshots}}
     {{$latest := index .Snapshots (sub (len .Snapshots) 1)}}
@@ -141,6 +150,121 @@
             </table>
         </div>
     </div>
+    {{end}}
+
+    {{if ne .Tab "daily"}}
+    <!-- Route / vehicle rollups -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            <div class="text-eyebrow text-text-muted mb-1">{{t "mo.pnl.col_revenue"}}</div>
+            <div class="text-xl font-black tabular-nums text-status-success" data-numeric>₹{{printf "%.2f" .Summary.Revenue}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            <div class="text-eyebrow text-text-muted mb-1">{{t "mo.pnl.col_direct"}}</div>
+            <div class="text-xl font-black tabular-nums text-status-alert" data-numeric>₹{{printf "%.2f" .Summary.DirectCost}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            <div class="text-eyebrow text-text-muted mb-1">{{t "mo.pnl.col_margin"}}</div>
+            <div class="text-xl font-black tabular-nums {{if lt .Summary.Margin 0.0}}text-status-alert{{else}}text-status-success{{end}}" data-numeric>₹{{printf "%.2f" .Summary.Margin}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            <div class="text-eyebrow text-text-muted mb-1">{{t "mo.pnl.col_trips"}}</div>
+            <div class="text-xl font-black tabular-nums text-on-surface" data-numeric>{{.Summary.TripCount}}</div>
+        </div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-bold text-on-surface">{{if eq .Tab "vehicle"}}{{t "mo.pnl.tab_vehicle"}}{{else}}{{t "mo.pnl.tab_route"}}{{end}}</h2>
+                <p class="text-xs text-text-muted">{{t "mo.pnl.rollup_note"}}</p>
+            </div>
+            {{$rows := .RouteRollups}}{{if eq .Tab "vehicle"}}{{$rows = .VehicleRollups}}{{end}}
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{len $rows}}</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="th-cell">{{if eq .Tab "vehicle"}}{{t "mo.pnl.col_vehicle"}}{{else}}{{t "mo.pnl.col_route"}}{{end}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_revenue"}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_fuel"}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_kharcha"}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_settlement"}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_toll"}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_maint"}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_margin"}}</th>
+                        <th class="th-cell-right">{{t "mo.pnl.col_trips"}}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{if $rows}}
+                    {{range $rows}}
+                    <tr class="hover:bg-surface-container-low/50 transition-colors">
+                        <td data-label="{{t "mo.pnl.col_route"}}" class="px-3 py-2 text-sm font-semibold text-on-surface">{{.Label}}</td>
+                        <td class="px-3 py-2 text-sm text-right font-semibold tabular-nums text-status-success" data-numeric>₹{{printf "%.2f" .Revenue}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums text-secondary" data-numeric>₹{{printf "%.2f" .FuelCost}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums text-secondary" data-numeric>₹{{printf "%.2f" .KharchaCost}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums text-secondary" data-numeric>₹{{printf "%.2f" .SettlementCost}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums text-secondary" data-numeric>₹{{printf "%.2f" .TollCost}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums text-secondary" data-numeric>₹{{printf "%.2f" .MaintenanceCost}}</td>
+                        <td class="px-3 py-2 text-sm text-right font-black tabular-nums {{if lt .Margin 0.0}}text-red-500{{else}}text-emerald-500{{end}}" data-numeric>₹{{printf "%.2f" .Margin}} <span class="text-[11px] font-bold text-text-muted">({{printf "%.1f" .MarginPct}}%)</span></td>
+                        <td class="px-3 py-2 text-sm text-right font-bold tabular-nums text-on-surface" data-numeric>{{.TripCount}}</td>
+                    </tr>
+                    {{end}}
+                    {{else}}
+                    <tr><td colspan="9" class="px-4 py-12 text-center">
+                        <div class="flex flex-col items-center gap-2">
+                            <p class="text-sm font-medium text-on-surface">{{t "mo.pnl.rollup_empty"}}</p>
+                            <p class="text-xs text-text-muted">{{t "mo.pnl.rollup_hint"}}</p>
+                            {{if can .User "pnl" "write"}}
+                            <button type="button" onclick="refreshRollups(this)" data-msg-fail="{{t "mo.pnl.js_fail"}}" class="mt-1 inline-flex px-3 py-1.5 rounded-full bg-primary text-on-primary text-xs font-bold">{{t "mo.pnl.rollup_refresh"}}</button>
+                            {{end}}
+                        </div>
+                    </td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {{end}}
+
+    <!-- AI-drafted reports -->
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-bold text-on-surface">{{t "mo.pnl.ai_title"}}</h2>
+                <p class="text-xs text-text-muted">{{t "mo.pnl.ai_sub"}}</p>
+            </div>
+            {{if can .User "pnl" "write"}}
+            <button type="button" onclick="generateAIReport(this)" data-msg-fail="{{t "mo.pnl.ai_js_fail"}}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-violet-600 text-white text-xs font-bold shadow-sm hover:bg-violet-700 transition cursor-pointer border-0">{{t "mo.pnl.ai_generate"}}</button>
+            {{end}}
+        </div>
+        <div class="divide-y divide-border-subtle">
+            {{if .AIReports}}
+            {{range .AIReports}}
+            <div class="px-5 py-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-bold text-on-surface">{{.Title}}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border {{if eq .Status "approved"}}bg-emerald-soft text-emerald-mid border-emerald-line{{else if eq .Status "rejected"}}bg-rose-soft text-rose-mid border-rose-line{{else}}bg-amber-soft text-amber-mid border-amber-line{{end}}">{{.Status}}</span>
+                    {{if .AISummaryUnavailable}}<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-surface-container text-text-muted border border-border-subtle">{{t "mo.pnl.ai_unavailable"}}</span>{{end}}
+                    <span class="text-[11px] text-text-muted tabular-nums">{{.From}} → {{.To}}</span>
+                    {{if .Model}}<span class="text-[11px] text-text-muted">{{.Model}}</span>{{end}}
+                    <span class="text-[11px] text-text-muted font-mono" title="{{.SnapshotHash}}">{{printf "%.12s" .SnapshotHash}}</span>
+                </div>
+                {{if .Narrative}}<p class="mt-2 text-sm text-secondary whitespace-pre-line">{{.Narrative}}</p>{{end}}
+                {{if and (eq .Status "pending_approval") (can $.User "pnl" "write")}}
+                <div class="mt-2 flex items-center gap-2">
+                    <button type="button" onclick="decideAIReport('{{.ID}}','approve',this)" data-msg-fail="{{t "mo.pnl.ai_js_fail"}}" class="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-bold border-0 cursor-pointer">{{t "mo.pnl.ai_approve"}}</button>
+                    <button type="button" onclick="decideAIReport('{{.ID}}','reject',this)" data-msg-fail="{{t "mo.pnl.ai_js_fail"}}" class="px-3 py-1.5 rounded-full bg-surface-container text-on-surface text-xs font-bold border border-border-subtle cursor-pointer">{{t "mo.pnl.ai_reject"}}</button>
+                </div>
+                {{end}}
+            </div>
+            {{end}}
+            {{else}}
+            <div class="px-5 py-10 text-center text-sm text-text-muted">{{t "mo.pnl.ai_none"}}</div>
+            {{end}}
+        </div>
+    </div>
 </div>
 
 <script>
@@ -149,18 +273,50 @@ function loadPNL() {
     const to = document.getElementById('pnl-to').value;
     window.location.href = '/pnl/dashboard?from=' + from + '&to=' + to;
 }
-async function generatePNL(btn) {
-    const today = new Date().toISOString().split('T')[0];
-    const res = await fetch('/api/v1/pnl/generate', {
+async function postJSON(url, payload) {
+    const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: today })
+        body: JSON.stringify(payload)
     });
-    if (res.ok) { location.reload(); }
-    else { var failMsg = 'Failed to generate PNL';
-        var failBtn = (btn && btn.dataset && btn.dataset.msgFail) ? btn : document.querySelector('[data-msg-fail]');
-        if (failBtn && failBtn.dataset && failBtn.dataset.msgFail) { failMsg = failBtn.dataset.msgFail; }
-        alert(failMsg); }
+    return res;
+}
+function pnlRange() {
+    return {
+        from: document.getElementById('pnl-from').value,
+        to: document.getElementById('pnl-to').value
+    };
+}
+function failAlert(btn) {
+    var msg = 'P&L request failed';
+    if (btn && btn.dataset && btn.dataset.msgFail) { msg = btn.dataset.msgFail; }
+    alert(msg);
+}
+async function generatePNL(btn) {
+    const res = await postJSON('/api/v1/pnl/generate', { date: new Date().toISOString().split('T')[0] });
+    if (res.ok) { location.reload(); } else { failAlert(btn); }
+}
+async function refreshRollups(btn) {
+    const range = pnlRange();
+    const res = await postJSON('/api/v1/pnl/rollups/refresh', range);
+    if (res.ok) { location.reload(); } else { failAlert(btn); }
+}
+async function generateAIReport(btn) {
+    const range = pnlRange();
+    const tab = new URLSearchParams(window.location.search).get('tab') || 'all';
+    range.dimension = (tab === 'route' || tab === 'vehicle') ? tab : 'all';
+    const res = await postJSON('/api/v1/pnl/ai-reports', range);
+    if (res.ok) { location.reload(); } else { failAlert(btn); }
+}
+async function decideAIReport(id, action, btn) {
+    const payload = {};
+    if (action === 'reject') {
+        const reason = prompt('Rejection reason');
+        if (!reason) { return; }
+        payload.reason = reason;
+    }
+    const res = await postJSON('/api/v1/pnl/ai-reports/' + encodeURIComponent(id) + '/' + action, payload);
+    if (res.ok) { location.reload(); } else { failAlert(btn); }
 }
 </script>
 {{end}}

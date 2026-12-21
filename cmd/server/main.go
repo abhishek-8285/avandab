@@ -1298,6 +1298,12 @@ func run() error {
 	// low-accuracy map fallback.
 	simHandlers := handlers.NewSimTrackingHandlers(app, database)
 
+	// Dimension P&L rollups + AI report drafts. The LLM completer is attached
+	// later, once the agent client exists; without it reports fail closed to
+	// the deterministic numbers with an explicit unavailable flag.
+	pnlRollups := pnl.NewRollupService(database)
+	pnlAIReports := pnl.NewAIService(database, pnlRollups)
+
 	// Protected: Telemetry, and all /api/v1/* routes require a valid session or Bearer token
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireAPIAuth(authStore, apiSecret, tenantResolver))
@@ -1318,6 +1324,7 @@ func run() error {
 		app.Tracking.RegisterAPIRoutes(r)
 		r.With(featureGate("pnl")).Group(func(r chi.Router) {
 			pnl.RegisterRoutes(r, pnl.NewService(database), authSvc)
+			pnl.RegisterRollupAIRoutes(r, pnlRollups, pnlAIReports, authSvc)
 			if app.PNL != nil {
 				app.PNL.RegisterRoutes(r)
 			}
@@ -1582,6 +1589,19 @@ func run() error {
 	// ── AI Agent: multi-agent orchestrator + RL learning + approvals ────
 	if cfg.Agent.Enabled {
 		client := agent.NewClient(cfg.Agent.APIKey, cfg.Agent.BaseURL, cfg.Agent.Model)
+		// P&L report narration reuses the same model client. A missing key
+		// makes Complete fail, which the report service records as
+		// ai_available=false instead of inventing text.
+		pnlAIReports.SetCompleter(pnl.CompleterFunc(func(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+			msg, err := client.Complete(ctx, []agent.Message{
+				{Role: "system", Content: systemPrompt},
+				{Role: "user", Content: userPrompt},
+			}, nil)
+			if err != nil {
+				return "", err
+			}
+			return msg.Content, nil
+		}), client.Model())
 		if cfg.Agent.APIKey == "" {
 			// Keyless mode: routes fall back to keywords and chats return a
 			// clear "not configured" answer — the assistant stays reachable.

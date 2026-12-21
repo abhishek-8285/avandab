@@ -2758,6 +2758,28 @@ type PlannerRun struct {
 	CommittedAt sql.NullTime   `json:"committed_at"`
 }
 
+type PnlAiReport struct {
+	ID             string       `json:"id"`
+	TenantID       string       `json:"tenant_id"`
+	Title          string       `json:"title"`
+	Dimension      string       `json:"dimension"`
+	FromDate       time.Time    `json:"from_date"`
+	ToDate         time.Time    `json:"to_date"`
+	FiltersJson    string       `json:"filters_json"`
+	SnapshotJson   string       `json:"snapshot_json"`
+	SnapshotHash   string       `json:"snapshot_hash"`
+	Model          string       `json:"model"`
+	AiAvailable    int64        `json:"ai_available"`
+	Narrative      string       `json:"narrative"`
+	Status         string       `json:"status"`
+	RequestedBy    string       `json:"requested_by"`
+	ApprovedBy     string       `json:"approved_by"`
+	ApprovedAt     sql.NullTime `json:"approved_at"`
+	RejectedReason string       `json:"rejected_reason"`
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+}
+
 type PnlDaily struct {
 	ID            string    `json:"id"`
 	TenantID      string    `json:"tenant_id"`
@@ -2773,6 +2795,26 @@ type PnlDaily struct {
 	TripCount     int64     `json:"trip_count"`
 	VehicleCount  int64     `json:"vehicle_count"`
 	CreatedAt     time.Time `json:"created_at"`
+}
+
+type PnlDimensionDaily struct {
+	ID              string    `json:"id"`
+	TenantID        string    `json:"tenant_id"`
+	SnapshotDate    time.Time `json:"snapshot_date"`
+	Dimension       string    `json:"dimension"`
+	DimensionID     string    `json:"dimension_id"`
+	DimensionLabel  string    `json:"dimension_label"`
+	Revenue         float64   `json:"revenue"`
+	FuelCost        float64   `json:"fuel_cost"`
+	KharchaCost     float64   `json:"kharcha_cost"`
+	SettlementCost  float64   `json:"settlement_cost"`
+	TollCost        float64   `json:"toll_cost"`
+	MaintenanceCost float64   `json:"maintenance_cost"`
+	DirectCost      float64   `json:"direct_cost"`
+	Margin          float64   `json:"margin"`
+	TripCount       int64     `json:"trip_count"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type PrivacyDsarRequest struct {

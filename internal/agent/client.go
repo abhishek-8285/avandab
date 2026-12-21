@@ -86,6 +86,9 @@ func NewClient(apiKey, baseURL, model string) *Client {
 	}
 }
 
+// Model returns the configured model name (metadata for AI-generated records).
+func (c *Client) Model() string { return c.model }
+
 // Complete sends messages + tools and returns the model's reply.
 func (c *Client) Complete(ctx context.Context, messages []Message, tools []Tool) (Message, error) {
 	if c.apiKey == "" {
