@@ -22,6 +22,9 @@ type Target struct {
 	Table      string
 	TimeColumn string
 	MaxAge     time.Duration
+	// KeepSQL is an optional predicate (bare table columns allowed) that must
+	// also hold before a row is purged. Used for legal holds on evidence.
+	KeepSQL string
 }
 
 // DefaultTargets mirror the published DPDP retention schedule. Tax invoices /
@@ -29,7 +32,11 @@ type Target struct {
 // enforced by the DSAR layer, never by a blanket purge.
 func DefaultTargets() []Target {
 	return []Target{
-		{Label: "video_safety_events", Table: "video_safety_events", TimeColumn: "event_time", MaxAge: 90 * 24 * time.Hour},
+		// A legal hold on an archived evidence snapshot blocks the 90-day
+		// video purge: court/authority material must outlive the default
+		// retention window (migration 00235).
+		{Label: "video_safety_events", Table: "video_safety_events", TimeColumn: "event_time", MaxAge: 90 * 24 * time.Hour,
+			KeepSQL: `NOT EXISTS (SELECT 1 FROM video_evidence ve WHERE ve.event_id = video_safety_events.id AND ve.legal_hold = 1)`},
 		{Label: "video_livestream_sessions", Table: "video_livestream_sessions", TimeColumn: "started_at", MaxAge: 90 * 24 * time.Hour},
 		{Label: "audit_logs", Table: "audit_logs", TimeColumn: "created_at", MaxAge: 3 * 365 * 24 * time.Hour},
 		{Label: "breach_incidents", Table: "breach_incidents", TimeColumn: "detected_at", MaxAge: 3 * 365 * 24 * time.Hour},
@@ -136,10 +143,14 @@ func (w *Worker) PurgeOnce(ctx context.Context) (map[string]int64, error) {
 
 func (w *Worker) purgeTable(ctx context.Context, t Target, cutoff time.Time) (int64, error) {
 	var total int64
+	predicate := fmt.Sprintf("%s < $1", t.TimeColumn)
+	if t.KeepSQL != "" {
+		predicate += " AND (" + t.KeepSQL + ")"
+	}
 	for {
 		res, err := w.db.ExecContext(ctx,
 			fmt.Sprintf(`DELETE FROM %s WHERE id IN (
-				SELECT id FROM %s WHERE %s < $1 LIMIT $2)`, t.Table, t.Table, t.TimeColumn),
+				SELECT id FROM %s WHERE %s LIMIT $2)`, t.Table, t.Table, predicate),
 			cutoff, w.batch)
 		if err != nil {
 			return total, err

@@ -33,6 +33,21 @@ type Repository interface {
 
 	GetFleetMetrics(ctx context.Context, tenantID string) (*VideoFleetMetrics, error)
 	GetDriverEventCounts(ctx context.Context, tenantID, driverID string, start, end time.Time) (adasCount, dmsCount, criticalCount, coachedCount int, err error)
+
+	// Evidence archive & custody chain (migration 00235).
+	CreateEvidenceWithChain(ctx context.Context, ev *VideoEvidence, detail string, at time.Time) error
+	GetEvidence(ctx context.Context, tenantID, evidenceID string) (*VideoEvidence, error)
+	GetEvidenceByEvent(ctx context.Context, tenantID, eventID string) (*VideoEvidence, error)
+	ListEvidence(ctx context.Context, tenantID string, filter EvidenceFilter) ([]VideoEvidence, int, error)
+	AppendEvidenceChain(ctx context.Context, tenantID, evidenceID, action, actor, detail string, at time.Time) (*EvidenceChainEntry, error)
+	ListEvidenceChain(ctx context.Context, tenantID, evidenceID string) ([]EvidenceChainEntry, error)
+	SetEvidenceHold(ctx context.Context, tenantID, evidenceID string, hold bool, reason, actor string, at time.Time) (*VideoEvidence, error)
+	CreateEvidenceExport(ctx context.Context, export *EvidenceExport) error
+
+	// Face-match accountability (migration 00235): driver/trip comparison only.
+	GetTripAssignedDriver(ctx context.Context, tenantID, tripID string) (driverID *string, found bool, err error)
+	UpsertFaceMatchAssessment(ctx context.Context, assessment *FaceMatchAssessment) error
+	GetFaceMatchAssessment(ctx context.Context, tenantID, eventID string) (*FaceMatchAssessment, error)
 }
 
 // SQLRepository implements Repository using standard sql.DB.

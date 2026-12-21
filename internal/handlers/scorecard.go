@@ -161,7 +161,7 @@ func (h *VideoTelematicsHandlers) service() *videotelematics.Service {
 	if h.Config != nil {
 		mediaServerURL = h.Config.Video.MediaServerURL
 	}
-	return videotelematics.NewService(videotelematics.NewSQLRepository(h.DB), mediaServerURL)
+	return videotelematics.NewService(videotelematics.NewSQLRepository(h.DB), mediaServerURL, h.mismatchAlerter())
 }
 
 func writeVideoJSON(w http.ResponseWriter, code int, v interface{}) {
@@ -180,6 +180,12 @@ func (h *VideoTelematicsHandlers) RegisterAPIRoutes(r chi.Router) {
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/events", h.APIListEvents)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/events/{id}", h.APIGetEvent)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/events/{id}/review", h.APIReviewEvent)
+		r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/events/{id}/evidence", h.APIArchiveEvidence)
+		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/events/{id}/face-match", h.APIGetFaceMatch)
+		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence", h.APIListEvidence)
+		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence/{id}", h.APIGetEvidence)
+		r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/evidence/{id}/hold", h.APIHoldEvidence)
+		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence/{id}/export", h.APIExportEvidence)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/start", h.APIStartLivestream)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/livestream/{id}/confirm", h.APIConfirmLivestream)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/{id}/stop", h.APIEndLivestream)
@@ -194,6 +200,8 @@ func (h *VideoTelematicsHandlers) Routes(r chi.Router) {
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/", h.WebVideoDashboard)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/cameras", h.WebConfigureProfile)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/events/{id}/review", h.WebReviewEvent)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence/{id}/export", h.WebExportEvidence)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/evidence/{id}/hold", h.WebHoldEvidence)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/start", h.WebStartLivestream)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/{id}/stop", h.WebEndLivestream)
 }
@@ -486,6 +494,12 @@ func (h *VideoTelematicsHandlers) WebVideoDashboard(w http.ResponseWriter, r *ht
 		return
 	}
 
+	evidence, _, err := h.service().ListEvidence(r.Context(), tenantID, videotelematics.EvidenceFilter{Limit: 25})
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, "Failed to load evidence archive", err.Error(), user)
+		return
+	}
+
 	scorecards, _, err := h.service().ListDriverScorecards(r.Context(), tenantID, 10, 0)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, "Failed to load safety scorecards", err.Error(), user)
@@ -509,6 +523,7 @@ func (h *VideoTelematicsHandlers) WebVideoDashboard(w http.ResponseWriter, r *ht
 			"Metrics":     metrics,
 			"Vehicles":    vehicles,
 			"Events":      events,
+			"Evidence":    evidence,
 			"Scorecards":  scorecards,
 			"AllVehicles": allVehicles,
 		},
