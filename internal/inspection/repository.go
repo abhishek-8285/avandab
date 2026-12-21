@@ -20,6 +20,8 @@ type Repository interface {
 	ListTemplates(ctx context.Context, tenantID, assetClass, inspectionType string, activeOnly bool) ([]Template, error)
 	TemplateUsed(ctx context.Context, tenantID, templateID string) (bool, error)
 	VehicleExists(ctx context.Context, tenantID, vehicleID string) (bool, error)
+	DriverExists(ctx context.Context, tenantID, driverID string) (bool, error)
+	TripExists(ctx context.Context, tenantID, tripID string) (bool, error)
 	VehicleOptions(ctx context.Context, tenantID string) ([]Option, error)
 	DriverOptions(ctx context.Context, tenantID string) ([]Option, error)
 
@@ -231,6 +233,28 @@ func (r *SQLRepository) VehicleExists(ctx context.Context, tenantID, vehicleID s
 	if err := r.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM vehicles WHERE tenant_id = $1 AND id = $2`,
 		tenantID, vehicleID).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// DriverExists checks the driver belongs to the caller's tenant.
+func (r *SQLRepository) DriverExists(ctx context.Context, tenantID, driverID string) (bool, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM drivers WHERE tenant_id = $1 AND id = $2`,
+		tenantID, driverID).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// TripExists checks the trip belongs to the caller's tenant.
+func (r *SQLRepository) TripExists(ctx context.Context, tenantID, tripID string) (bool, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM trips WHERE tenant_id = $1 AND id = $2`,
+		tenantID, tripID).Scan(&n); err != nil {
 		return false, err
 	}
 	return n > 0, nil

@@ -102,6 +102,34 @@ func fullAnswers(insp *Inspection, passed bool) []ItemInput {
 	return out
 }
 
+// Driver/trip ids on a run must belong to the caller's tenant, mirroring the
+// vehicle check; a bare FK would accept another tenant's id.
+func TestStartInspection_RejectsForeignDriverAndTrip(t *testing.T) {
+	svc, db := newTestService(t)
+	ctx := context.Background()
+	seedOrg(t, db, "tenant-A")
+	seedOrg(t, db, "tenant-B")
+	seedVehicle(t, db, "tenant-A", "veh-a", "REG-A")
+	seedDriver(t, db, "tenant-A", "drv-a")
+	seedDriver(t, db, "tenant-B", "drv-b")
+	_, err := db.Exec(`INSERT INTO trips (id, trip_number, route_id, departure_time, status, tenant_id)
+		VALUES ('trip-a','TR-A','r-1','2026-01-01 08:00:00','draft','tenant-A'),
+		       ('trip-b','TR-B','r-1','2026-01-01 08:00:00','draft','tenant-B')`)
+	require.NoError(t, err)
+	tpl := seedTemplate(t, svc, "tenant-A", TemplateItemInput{Label: "Brakes", Mandatory: true})
+
+	_, err = svc.StartInspection(ctx, "tenant-A", StartInput{TemplateID: tpl.ID, VehicleID: "veh-a", DriverID: "drv-b"})
+	require.ErrorIs(t, err, ErrNotFound, "foreign driver")
+
+	_, err = svc.StartInspection(ctx, "tenant-A", StartInput{TemplateID: tpl.ID, VehicleID: "veh-a", TripID: "trip-b"})
+	require.ErrorIs(t, err, ErrNotFound, "foreign trip")
+
+	insp, err := svc.StartInspection(ctx, "tenant-A", StartInput{TemplateID: tpl.ID, VehicleID: "veh-a", DriverID: "drv-a", TripID: "trip-a"})
+	require.NoError(t, err)
+	require.NotNil(t, insp.DriverID)
+	require.NotNil(t, insp.TripID)
+}
+
 func TestTemplateVersioning_ImmutableOnceUsed(t *testing.T) {
 	svc, db := newTestService(t)
 	ctx := context.Background()

@@ -238,9 +238,23 @@ func (s *Service) StartInspection(ctx context.Context, tenantID string, in Start
 		GPSLng:      in.GPSLng,
 	}
 	if in.DriverID != "" {
+		ok, err := s.repo.DriverExists(ctx, tenantID, in.DriverID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrNotFound
+		}
 		insp.DriverID = &in.DriverID
 	}
 	if in.TripID != "" {
+		ok, err := s.repo.TripExists(ctx, tenantID, in.TripID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrNotFound
+		}
 		insp.TripID = &in.TripID
 	}
 	if err := validateReadings(insp); err != nil {
