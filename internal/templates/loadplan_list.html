@@ -6,7 +6,7 @@
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-        <h2 class="text-sm font-bold text-on-surface mb-1">Create from trip</h2>
+        <h2 class="text-sm font-semibold text-on-surface mb-1">Create from trip</h2>
         <p class="text-xs text-text-muted mb-4">Snapshots the vehicle bay profile and seeds the trip booking cargo.</p>
         <form method="POST" action="/load-plans/from-trip" class="space-y-3">
             <div>
@@ -38,7 +38,7 @@
                             <a href="/load-plans/{{.ID}}" class="font-semibold text-on-surface hover:text-primary transition">{{.PlanNumber}}</a>
                             <div class="text-xs text-text-muted mt-0.5">{{if .TripID}}Trip {{.TripID}}{{else}}No trip{{end}}{{if .VehicleID}} · {{.VehicleID}}{{end}}</div>
                         </td>
-                        <td class="px-4 py-3"><span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold {{statusBadge .Status}}">{{.Status}}</span></td>
+                        <td class="px-4 py-3"><span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold {{statusBadge .Status}}">{{.Status}}</span></td>
                         <td class="px-4 py-3 text-right tabular-nums font-semibold text-on-surface">{{printf "%.1f" .UtilizationPct}}%</td>
                         <td class="px-4 py-3 text-right tabular-nums text-secondary">{{printf "%.0f" .PayloadWeightKG}} kg</td>
                         <td class="px-4 py-3 text-secondary whitespace-nowrap">{{date_only .CreatedAt}}</td>

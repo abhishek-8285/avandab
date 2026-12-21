@@ -10,7 +10,7 @@
         <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
             <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
                 <div>
-                    <h2 class="text-sm font-bold text-on-surface">Bay top view</h2>
+                    <h2 class="text-sm font-semibold text-on-surface">Bay top view</h2>
                     <p class="text-xs text-text-muted">{{.BayLabel}}{{if not .HasBay}} · no bay snapshot, scaled to cargo{{end}}</p>
                 </div>
                 <div class="flex items-center gap-2 text-[11px] text-text-muted">
@@ -20,7 +20,7 @@
             <div class="relative w-full rounded-xl border border-border-subtle bg-surface-container-low overflow-hidden" style="height:420px">
                 <div class="absolute inset-0 opacity-40" style="background-image:linear-gradient(to right, var(--color-border-subtle) 1px, transparent 1px), linear-gradient(to bottom, var(--color-border-subtle) 1px, transparent 1px); background-size:10% 10%;"></div>
                 {{range .Items}}
-                <div class="absolute rounded-md text-[10px] font-semibold text-on-surface overflow-hidden p-1" style="{{.Style}}" title="{{.Label}}">
+                <div class="absolute rounded-md text-[11px] font-semibold text-on-surface overflow-hidden p-1" style="{{.Style}}" title="{{.Label}}">
                     {{.Label}}
                 </div>
                 {{end}}
@@ -32,7 +32,7 @@
 
         <!-- Items + placement -->
         <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-            <h2 class="text-sm font-bold text-on-surface mb-3">Placed items</h2>
+            <h2 class="text-sm font-semibold text-on-surface mb-3">Placed items</h2>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead>
@@ -81,7 +81,7 @@
                 </table>
             </div>
 
-            <h3 class="text-sm font-bold text-on-surface mt-6 mb-3">Add cargo item</h3>
+            <h3 class="text-sm font-semibold text-on-surface mt-6 mb-3">Add cargo item</h3>
             <form method="POST" action="/load-plans/{{.Plan.ID}}/items" class="grid grid-cols-2 md:grid-cols-4 gap-2">
                 <select name="source_type" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm" aria-label="Source">
                     <option value="MANUAL">Manual</option>
@@ -110,7 +110,7 @@
         <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
             <div class="flex items-center justify-between gap-3 mb-3">
                 <div>
-                    <h2 class="text-sm font-bold text-on-surface">Unload sequence</h2>
+                    <h2 class="text-sm font-semibold text-on-surface">Unload sequence</h2>
                     <p class="text-xs text-text-muted">Trip stop order, LIFO within each stop.</p>
                 </div>
                 <form method="POST" action="/load-plans/{{.Plan.ID}}/sequence">
@@ -119,7 +119,7 @@
             </div>
             {{range .Groups}}
             <div class="mb-3 last:mb-0">
-                <div class="flex items-center gap-2 text-xs font-bold text-on-surface">
+                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface">
                     <span class="inline-flex items-center rounded-full bg-surface-container-high px-2 py-0.5">Stop {{.StopSequence}}</span>
                     {{.StopName}} <span class="text-text-muted font-normal">{{.StopType}}</span>
                 </div>
@@ -141,9 +141,9 @@
     <aside class="space-y-4">
         <!-- Utilization -->
         <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-            <h2 class="text-sm font-bold text-on-surface mb-3">Utilization</h2>
+            <h2 class="text-sm font-semibold text-on-surface mb-3">Utilization</h2>
             {{if .Util.Overload}}
-            <div class="mb-3 rounded-lg bg-red-soft px-3 py-2 text-xs font-bold text-red-strong">Overload: {{printf "%.1f" .Util.RawPct}}% of capacity</div>
+            <div class="mb-3 rounded-lg bg-red-soft px-3 py-2 text-xs font-semibold text-red-strong">Overload: {{printf "%.1f" .Util.RawPct}}% of capacity</div>
             {{end}}
             <div class="space-y-3">
                 <div>
@@ -161,8 +161,8 @@
 
         <!-- Lifecycle -->
         <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-            <h2 class="text-sm font-bold text-on-surface mb-1">Lifecycle</h2>
-            <p class="text-xs text-text-muted mb-3">Current status: <span class="font-bold text-on-surface">{{.Plan.Status}}</span></p>
+            <h2 class="text-sm font-semibold text-on-surface mb-1">Lifecycle</h2>
+            <p class="text-xs text-text-muted mb-3">Current status: <span class="font-semibold text-on-surface">{{.Plan.Status}}</span></p>
             <div class="flex flex-wrap gap-2">
                 {{range .NextStatuses}}
                 <form method="POST" action="/load-plans/{{$.Plan.ID}}/status">
