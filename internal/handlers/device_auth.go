@@ -32,14 +32,7 @@ func (h *App) authenticateDevice(r *http.Request, ref string) (*devicePrincipal,
 	if tenant == "" || ref == "" || token == "" {
 		return nil, errDeviceAuth
 	}
-	var (
-		p             devicePrincipal
-		vehicle, hash sql.NullString
-	)
-	err := h.DB.QueryRowContext(r.Context(), `SELECT id, imei, vehicle_id, device_secret_hash
-		FROM telemetry_devices
-		WHERE (id = $1 OR imei = $1 OR vehicle_id = $1 OR sim_number = $1 OR iccid = $1)
-		  AND tenant_id = $2`, ref, tenant).Scan(&p.ID, &p.IMEI, &vehicle, &hash)
+	identity, err := telemetry.LookupDeviceAuth(r.Context(), h.DB, tenant, ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errDeviceAuth
 	}
@@ -47,13 +40,13 @@ func (h *App) authenticateDevice(r *http.Request, ref string) (*devicePrincipal,
 		return nil, err
 	}
 	var stored *string
-	if hash.Valid {
-		stored = &hash.String
+	if identity.SecretHash != "" {
+		stored = &identity.SecretHash
 	}
 	if !telemetry.ValidateDeviceToken(h.Config.Telemetry.DeviceSecretPepper, token, stored) {
 		return nil, errDeviceAuth
 	}
-	p.VehicleID = vehicle.String
+	p := devicePrincipal{ID: identity.ID, IMEI: identity.IMEI, VehicleID: identity.VehicleID}
 	return &p, nil
 }
 

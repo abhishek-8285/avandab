@@ -170,10 +170,6 @@ func writeVideoJSON(w http.ResponseWriter, code int, v interface{}) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func writeVideoError(w http.ResponseWriter, code int, msg string) {
-	writeVideoJSON(w, code, map[string]string{"error": msg})
-}
-
 // RegisterAPIRoutes mounts the RESTful Video Telematics endpoints at /api/v1/video.
 func (h *VideoTelematicsHandlers) RegisterAPIRoutes(r chi.Router) {
 	r.Route("/api/v1/video", func(r chi.Router) {
