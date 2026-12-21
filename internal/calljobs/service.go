@@ -3,6 +3,7 @@ package calljobs
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -170,6 +171,158 @@ func (s *Service) CreateFromOffer(ctx context.Context, in CreateFromOfferInput) 
 		return nil, err
 	}
 	return s.Get(ctx, tenantID, id)
+}
+
+// CreateFromAlertInput opens an IVR call for one alert.
+type CreateFromAlertInput struct {
+	TenantID      string
+	AlertID       string
+	ManualPhone   string
+	RecipientName string
+	RecipientType string
+}
+
+// CreateFromAlert resolves the on-call phone (manual -> alert metadata ->
+// user profile -> driver profile), rejects a second live call for the same
+// alert and queues a purpose='alert_ivr' job. It never writes alert state:
+// the DTMF callback is the only path that acknowledges an alert.
+func (s *Service) CreateFromAlert(ctx context.Context, in CreateFromAlertInput) (*Job, error) {
+	tenantID := strings.TrimSpace(in.TenantID)
+	if tenantID == "" {
+		return nil, ErrTenantRequired
+	}
+	alertID := strings.TrimSpace(in.AlertID)
+	if alertID == "" {
+		return nil, fmt.Errorf("%w: alert id required", ErrValidation)
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var (
+		title, status, metadata sql.NullString
+		entityType, entityID    sql.NullString
+		userID                  sql.NullString
+	)
+	err = tx.QueryRowContext(ctx, `
+		SELECT title, status, COALESCE(metadata, ''), entity_type, entity_id, user_id
+		FROM alerts WHERE id = $1 AND tenant_id = $2`, alertID, tenantID).
+		Scan(&title, &status, &metadata, &entityType, &entityID, &userID)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load alert: %w", err)
+	}
+	switch status.String {
+	case "resolved", "closed":
+		return nil, fmt.Errorf("%w: alert is %s", ErrValidation, status.String)
+	}
+
+	var live int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM call_jobs
+		WHERE tenant_id = $1 AND alert_id = $2
+		  AND status IN ('queued', 'dialing', 'in_progress')`, tenantID, alertID).Scan(&live); err != nil {
+		return nil, fmt.Errorf("check live call: %w", err)
+	}
+	if live > 0 {
+		return nil, ErrLiveCallExists
+	}
+
+	// Phone resolution, most specific first. Every miss is recorded in
+	// phone_resolution_source so a wrong number stays traceable.
+	var metaPhone string
+	if metadata.String != "" {
+		var meta map[string]any
+		if json.Unmarshal([]byte(metadata.String), &meta) == nil {
+			for _, key := range []string{"phone", "recipient_phone", "contact_phone"} {
+				if v, ok := meta[key].(string); ok && strings.TrimSpace(v) != "" {
+					metaPhone = strings.TrimSpace(v)
+					break
+				}
+			}
+		}
+	}
+	userPhone, userName := "", ""
+	if userID.String != "" {
+		var phone sql.NullString
+		var name sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT phone, name FROM users WHERE id = $1`, userID.String).
+			Scan(&phone, &name); err != nil && err != sql.ErrNoRows {
+			return nil, fmt.Errorf("load alert target: %w", err)
+		}
+		userPhone, userName = phone.String, name.String
+	}
+	driverPhone, driverName := "", ""
+	if entityType.String == "driver" && entityID.String != "" {
+		var phone, first, last sql.NullString
+		if err := tx.QueryRowContext(ctx, `
+			SELECT phone, first_name, last_name FROM drivers
+			WHERE id = $1 AND tenant_id = $2`, entityID.String, tenantID).
+			Scan(&phone, &first, &last); err != nil && err != sql.ErrNoRows {
+			return nil, fmt.Errorf("load alert driver: %w", err)
+		}
+		driverPhone = phone.String
+		driverName = strings.TrimSpace(first.String + " " + last.String)
+	}
+
+	phone, source := resolveAlertPhone(in.ManualPhone, metaPhone, userPhone, driverPhone)
+	if phone == "" {
+		return nil, ErrNoPhone
+	}
+	name := strings.TrimSpace(in.RecipientName)
+	if name == "" {
+		for _, cand := range []string{userName, driverName, title.String} {
+			if strings.TrimSpace(cand) != "" {
+				name = strings.TrimSpace(cand)
+				break
+			}
+		}
+	}
+	recipientType := strings.TrimSpace(in.RecipientType)
+	if recipientType == "" {
+		recipientType = RecipientDispatcher
+	}
+	recipientID := userID.String
+	if recipientID == "" {
+		recipientID = entityID.String
+	}
+
+	id := "cj_" + uuid.NewString()
+	now := s.now().UTC()
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO call_jobs (id, tenant_id, purpose, alert_id, recipient_type,
+			recipient_id, recipient_name, recipient_role, recipient_phone,
+			phone_resolution_source, provider, status, next_attempt_at, created_at, updated_at)
+		VALUES ($1, $2, 'alert_ivr', $3, $4, NULLIF($5, ''), $6, 'on_call', $7, $8, $9, 'queued', $10, $10, $10)`,
+		id, tenantID, alertID, recipientType, recipientID, name, phone, source, s.provider.Name(), now)
+	if err != nil {
+		return nil, fmt.Errorf("create call job: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, tenantID, id)
+}
+
+func resolveAlertPhone(manual, meta, user, driver string) (phone, source string) {
+	if m := strings.TrimSpace(manual); m != "" {
+		return m, "manual"
+	}
+	if m := strings.TrimSpace(meta); m != "" {
+		return m, "alert_target"
+	}
+	if u := strings.TrimSpace(user); u != "" {
+		return u, "alert_target"
+	}
+	if d := strings.TrimSpace(driver); d != "" {
+		return d, "driver_profile"
+	}
+	return "", ""
 }
 
 // Get returns one tenant-scoped job; foreign ids read as ErrNotFound.
@@ -389,6 +542,24 @@ func (s *Service) RunDue(ctx context.Context, limit int) (int, error) {
 	return dialed, firstErr
 }
 
+// PurposeForProviderCall returns the job purpose behind a provider call id so
+// the webhook can serve the right IVR script. Unknown ids read as
+// ErrAttemptNotFound.
+func (s *Service) PurposeForProviderCall(ctx context.Context, providerCallID string) (string, error) {
+	if strings.TrimSpace(providerCallID) == "" {
+		return "", ErrAttemptNotFound
+	}
+	var purpose string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT j.purpose FROM call_attempts a
+		JOIN call_jobs j ON j.id = a.job_id
+		WHERE a.provider_call_id = $1`, providerCallID).Scan(&purpose)
+	if err == sql.ErrNoRows {
+		return "", ErrAttemptNotFound
+	}
+	return purpose, err
+}
+
 // CallbackEvent is a normalized provider callback (status, DTMF or speech).
 type CallbackEvent struct {
 	ProviderCallID string
@@ -440,6 +611,9 @@ func (s *Service) HandleCallback(ctx context.Context, ev CallbackEvent) (*Attemp
 	// Intent capture is claimed exactly once. A cancelled job ignores late
 	// answers: the operator already ended the call.
 	intent := ParseIntent(ev.DTMF, ev.Speech)
+	if job.Purpose == PurposeAlertIVR {
+		intent = ParseAlertIntent(ev.DTMF, ev.Speech)
+	}
 	if intent.Kind != "" && att.Intent == "" && job.Status != JobCancelled {
 		res, err := s.db.ExecContext(ctx, `
 			UPDATE call_attempts SET intent = $2, ack_status = $2, ack_at = $3
@@ -448,7 +622,13 @@ func (s *Service) HandleCallback(ctx context.Context, ev CallbackEvent) (*Attemp
 			return nil, fmt.Errorf("claim intent: %w", err)
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
-			effect, applyErr := s.applyIntent(ctx, job, intent)
+			var effect string
+			var applyErr error
+			if job.Purpose == PurposeAlertIVR {
+				effect, applyErr = s.applyAlertIntent(ctx, job, intent, now)
+			} else {
+				effect, applyErr = s.applyIntent(ctx, job, intent)
+			}
 			if applyErr != nil {
 				// Release the claim: the driver command is idempotent by
 				// command id, so a provider retry can safely re-apply.
@@ -582,6 +762,44 @@ func (s *Service) applyIntent(ctx context.Context, job *Job, in Intent) (string,
 		effect += ":trip=" + resp.TripID
 	}
 	return effect, nil
+}
+
+// applyAlertIntent applies the IVR answer to the originating alert. The
+// guarded UPDATEs make replays harmless: a resolved alert is never reopened.
+func (s *Service) applyAlertIntent(ctx context.Context, job *Job, in Intent, now time.Time) (string, error) {
+	if job.AlertID == "" {
+		return "", fmt.Errorf("%w: no alert on call job", ErrValidation)
+	}
+	actor := "ivr:" + job.RecipientPhone
+	switch in.Kind {
+	case IntentAck:
+		if _, err := s.db.ExecContext(ctx, `
+			UPDATE alerts
+			SET status = 'acknowledged', ack_status = 'acked', next_escalation_at = NULL,
+			    acked_by = $3, acked_at = $4, updated_at = $4
+			WHERE id = $1 AND tenant_id = $2 AND status IN ('open', 'escalated')`,
+			job.AlertID, job.TenantID, actor, now); err != nil {
+			return "", fmt.Errorf("ack alert: %w", err)
+		}
+		return "alert:acknowledged", nil
+	case IntentEscalate:
+		if _, err := s.db.ExecContext(ctx, `
+			UPDATE alerts SET status = 'escalated', next_escalation_at = $3, updated_at = $3
+			WHERE id = $1 AND tenant_id = $2 AND status IN ('open', 'escalated')`,
+			job.AlertID, job.TenantID, now); err != nil {
+			return "", fmt.Errorf("escalate alert: %w", err)
+		}
+		return "alert:escalated", nil
+	case IntentCallback:
+		if _, err := s.db.ExecContext(ctx, `
+			UPDATE alerts SET updated_at = $3
+			WHERE id = $1 AND tenant_id = $2 AND status NOT IN ('resolved', 'closed')`,
+			job.AlertID, job.TenantID, now); err != nil {
+			return "", fmt.Errorf("record callback request: %w", err)
+		}
+		return "alert:callback_requested", nil
+	}
+	return "", fmt.Errorf("%w: unknown alert intent %q", ErrValidation, in.Kind)
 }
 
 // Cancel closes a live job; an already-cancelled job is returned as-is.

@@ -37,8 +37,10 @@ var (
 )
 
 const (
-	PurposeDispatchAI = "dispatch_ai"
-	RecipientDriver   = "driver"
+	PurposeDispatchAI   = "dispatch_ai"
+	PurposeAlertIVR     = "alert_ivr"
+	RecipientDriver     = "driver"
+	RecipientDispatcher = "dispatcher"
 
 	JobQueued     = "queued"
 	JobDialing    = "dialing"
@@ -61,6 +63,10 @@ const (
 	IntentDecline  = "decline"
 	IntentETA      = "eta"
 	IntentCallback = "callback"
+
+	// Alert IVR intents: acknowledge, escalate now, request a callback.
+	IntentAck      = "ack"
+	IntentEscalate = "escalate"
 )
 
 var etaPattern = regexp.MustCompile(`(?i)(\d{1,3})\s*(?:min|mins|minutes?)`)
@@ -170,8 +176,41 @@ func (in Intent) outcome() string {
 		return "callback_requested"
 	case IntentETA:
 		return "eta_confirmed"
+	case IntentAck:
+		return "alert_acked"
+	case IntentEscalate:
+		return "alert_escalated"
 	}
 	return ""
+}
+
+// ParseAlertIntent maps the alert IVR keypad onto an alert action:
+// 1 acknowledge, 2 escalate now, 3 request a callback. Speech is matched
+// with the same conservative keywords as dispatch intents.
+func ParseAlertIntent(dtmf, speech string) Intent {
+	digits := strings.TrimSpace(dtmf)
+	if digits != "" {
+		switch digits[0] {
+		case '1':
+			return Intent{Kind: IntentAck, Raw: digits}
+		case '2':
+			return Intent{Kind: IntentEscalate, Raw: digits}
+		case '3':
+			return Intent{Kind: IntentCallback, Raw: digits}
+		}
+	}
+	text := strings.ToLower(strings.TrimSpace(speech))
+	switch {
+	case text == "":
+		return Intent{}
+	case strings.Contains(text, "acknowledge") || strings.Contains(text, "ack") || strings.Contains(text, "yes"):
+		return Intent{Kind: IntentAck, Raw: speech}
+	case strings.Contains(text, "escalate") || strings.Contains(text, "urgent") || strings.Contains(text, "help"):
+		return Intent{Kind: IntentEscalate, Raw: speech}
+	case strings.Contains(text, "callback") || strings.Contains(text, "call back") || strings.Contains(text, "later"):
+		return Intent{Kind: IntentCallback, Raw: speech}
+	}
+	return Intent{}
 }
 
 func (in Intent) effect() string {
