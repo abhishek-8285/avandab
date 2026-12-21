@@ -23,7 +23,7 @@
     <div class="grid lg:grid-cols-3 gap-5">
         <div class="lg:col-span-2 space-y-5">
             <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-                <h2 class="text-sm font-bold text-on-surface">POD detail</h2>
+                <h2 class="text-sm font-semibold text-on-surface">POD detail</h2>
                 <dl class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
                     <div><dt class="text-eyebrow text-text-muted">POD content hash</dt><dd class="font-data-mono break-all text-on-surface">{{if .Exception.PODSHA256}}{{.Exception.PODSHA256}}{{else}}—{{end}}</dd></div>
                     <div><dt class="text-eyebrow text-text-muted">Signature content hash</dt><dd class="font-data-mono break-all text-on-surface">{{if .Exception.SignatureSHA256}}{{.Exception.SignatureSHA256}}{{else}}—{{end}}</dd></div>
@@ -32,7 +32,7 @@
                     {{if .Exception.ResolutionAction}}<div><dt class="text-eyebrow text-text-muted">Resolution</dt><dd class="text-on-surface">{{.Exception.ResolutionAction}}{{if .Exception.ResolutionReason}} · {{.Exception.ResolutionReason}}{{end}}</dd></div>{{end}}
                 </dl>
 
-                <h3 class="mt-5 text-xs font-bold uppercase tracking-wide text-text-muted">Evidence</h3>
+                <h3 class="mt-5 text-xs font-semibold uppercase tracking-wide text-text-muted">Evidence</h3>
                 <dl class="mt-2 divide-y divide-border-subtle rounded-xl border border-border-subtle overflow-hidden">
                     {{range $k, $v := .Evidence}}
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 px-3 py-2 text-sm odd:bg-surface-container-low">
@@ -46,7 +46,7 @@
             </section>
 
             <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-                <h2 class="text-sm font-bold text-on-surface">Audit trail</h2>
+                <h2 class="text-sm font-semibold text-on-surface">Audit trail</h2>
                 <ol class="mt-3 space-y-2">
                     {{range .Actions}}
                     <li class="flex items-start gap-3 text-sm">
@@ -66,7 +66,7 @@
         <div class="space-y-5">
             {{if can .User "trips" "update"}}
             <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-                <h2 class="text-sm font-bold text-on-surface">Resolution</h2>
+                <h2 class="text-sm font-semibold text-on-surface">Resolution</h2>
                 {{if eq .Exception.Status "open"}}
                 <form method="POST" action="/epod-exceptions/{{.Exception.ID}}/ack" class="mt-3">
                     <button type="submit" class="w-full px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Acknowledge</button>
@@ -92,7 +92,7 @@
             </section>
 
             <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
-                <h2 class="text-sm font-bold text-on-surface">AI assist</h2>
+                <h2 class="text-sm font-semibold text-on-surface">AI assist</h2>
                 {{if .AIEnabled}}
                 <p class="text-xs text-text-muted mt-1">Summaries and proposals only. A proposal waits for an admin in the approval queue; the AI can never resolve an exception.</p>
                 <form method="POST" action="/epod-exceptions/{{.Exception.ID}}/assist/summarize" class="mt-3">

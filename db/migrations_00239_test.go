@@ -60,7 +60,7 @@ func TestMigration00239EPODExceptionAgent(t *testing.T) {
 	require.NoError(t, database.QueryRow(`SELECT COUNT(*) FROM alert_rules WHERE source = 'epod'`).Scan(&rules))
 	require.Equal(t, 2, rules)
 
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 238)
 	require.NoError(t, err)
 	for _, table := range []string{"epod_exceptions", "epod_exception_actions"} {
 		var n int

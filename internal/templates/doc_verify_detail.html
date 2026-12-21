@@ -7,7 +7,7 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 lg:col-span-2">
         <div class="flex items-center gap-3 mb-4">
-            <span class="inline-flex px-3 py-1 text-xs rounded-full font-bold border
+            <span class="inline-flex px-3 py-1 text-xs rounded-full font-semibold border
                 {{if eq .Run.Verdict "PASS"}}bg-green-soft border-green-line text-green-mid
                 {{else if eq .Run.Verdict "SUSPECT"}}bg-red-soft border-red-line text-red-mid
                 {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">{{.Run.Verdict}}</span>
