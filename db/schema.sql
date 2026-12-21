@@ -3950,6 +3950,68 @@ CREATE TABLE verification_attempts (
     failure_code TEXT,
     failure_reason TEXT
 );
+CREATE TABLE video_evidence (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    event_id            TEXT NOT NULL,
+    vehicle_id          TEXT NOT NULL DEFAULT '',
+    driver_id           TEXT,
+    trip_id             TEXT,
+    event_type          TEXT NOT NULL DEFAULT '',
+    severity            TEXT NOT NULL DEFAULT '',
+    event_time          DATETIME,
+    clip_url            TEXT NOT NULL DEFAULT '',
+    thumbnail_url       TEXT NOT NULL DEFAULT '',
+    clip_sha256         TEXT NOT NULL DEFAULT '',
+    thumbnail_sha256    TEXT NOT NULL DEFAULT '',
+    snapshot_sha256     TEXT NOT NULL DEFAULT '',
+    hash_scope          TEXT NOT NULL DEFAULT 'REFERENCE' CHECK (hash_scope IN ('REFERENCE')),
+    retention_class     TEXT NOT NULL DEFAULT 'EVIDENCE' CHECK (retention_class IN ('EVIDENCE', 'LEGAL_HOLD', 'INSURANCE', 'AUTHORITY')),
+    legal_hold          INTEGER NOT NULL DEFAULT 0 CHECK (legal_hold IN (0, 1)),
+    legal_hold_reason   TEXT NOT NULL DEFAULT '',
+    legal_hold_by       TEXT NOT NULL DEFAULT '',
+    legal_hold_at       DATETIME,
+    chain_head_hash     TEXT NOT NULL DEFAULT '',
+    created_by          TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (event_id)
+);
+CREATE TABLE video_evidence_chain (
+    id                  TEXT PRIMARY KEY,
+    evidence_id         TEXT NOT NULL REFERENCES video_evidence(id) ON DELETE CASCADE,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    seq                 INTEGER NOT NULL CHECK (seq > 0),
+    action              TEXT NOT NULL,
+    actor               TEXT NOT NULL DEFAULT '',
+    detail              TEXT NOT NULL DEFAULT '',
+    prev_hash           TEXT NOT NULL,
+    hash                TEXT NOT NULL,
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (evidence_id, seq)
+);
+CREATE TABLE video_evidence_exports (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    evidence_ids        TEXT NOT NULL,
+    format              TEXT NOT NULL DEFAULT 'ZIP' CHECK (format IN ('ZIP')),
+    manifest_sha256     TEXT NOT NULL,
+    archive_sha256      TEXT NOT NULL,
+    exported_by         TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE video_face_match_assessments (
+    event_id            TEXT PRIMARY KEY REFERENCES video_safety_events(id) ON DELETE CASCADE,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    driver_id           TEXT,
+    trip_id             TEXT,
+    trip_driver_id      TEXT,
+    driver_mismatch     INTEGER NOT NULL DEFAULT 0 CHECK (driver_mismatch IN (0, 1)),
+    reason              TEXT NOT NULL DEFAULT '',
+    face_embedding      TEXT,
+    face_embedding_dim  INTEGER NOT NULL DEFAULT 0 CHECK (face_embedding_dim >= 0),
+    face_embedding_model TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE video_livestream_sessions (
     id                        TEXT PRIMARY KEY,
     tenant_id                 TEXT NOT NULL,
@@ -4942,6 +5004,16 @@ CREATE INDEX idx_video_events_tenant_review_sev
     ON video_safety_events(tenant_id, review_status, severity);
 CREATE INDEX idx_video_events_tenant_veh_time
     ON video_safety_events(tenant_id, vehicle_id, event_time);
+CREATE INDEX idx_video_evidence_chain_tenant
+    ON video_evidence_chain(tenant_id, evidence_id, seq);
+CREATE INDEX idx_video_evidence_exports_tenant
+    ON video_evidence_exports(tenant_id, created_at DESC);
+CREATE INDEX idx_video_evidence_tenant_created
+    ON video_evidence(tenant_id, created_at DESC);
+CREATE INDEX idx_video_evidence_tenant_hold
+    ON video_evidence(tenant_id, legal_hold);
+CREATE INDEX idx_video_face_match_tenant
+    ON video_face_match_assessments(tenant_id, driver_mismatch);
 CREATE INDEX idx_video_livestream_created_at ON video_livestream_sessions(started_at);
 CREATE INDEX idx_video_livestream_tenant_veh
     ON video_livestream_sessions(tenant_id, vehicle_id, status);
@@ -7571,6 +7643,16 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vendors.tenant_id') END;
+END;
+CREATE TRIGGER trg_video_evidence_chain_no_delete
+BEFORE DELETE ON video_evidence_chain
+BEGIN
+  SELECT RAISE(ABORT, 'video evidence custody chain is append-only');
+END;
+CREATE TRIGGER trg_video_evidence_chain_no_update
+BEFORE UPDATE ON video_evidence_chain
+BEGIN
+  SELECT RAISE(ABORT, 'video evidence custody chain is append-only');
 END;
 CREATE TRIGGER trg_video_livestream_sessions_tenant_fk_insert
 BEFORE INSERT ON video_livestream_sessions

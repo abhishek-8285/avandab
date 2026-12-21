@@ -4078,6 +4078,70 @@ type VerificationAttempt struct {
 	FailureReason     sql.NullString `json:"failure_reason"`
 }
 
+type VideoEvidence struct {
+	ID              string         `json:"id"`
+	TenantID        string         `json:"tenant_id"`
+	EventID         string         `json:"event_id"`
+	VehicleID       string         `json:"vehicle_id"`
+	DriverID        sql.NullString `json:"driver_id"`
+	TripID          sql.NullString `json:"trip_id"`
+	EventType       string         `json:"event_type"`
+	Severity        string         `json:"severity"`
+	EventTime       sql.NullTime   `json:"event_time"`
+	ClipUrl         string         `json:"clip_url"`
+	ThumbnailUrl    string         `json:"thumbnail_url"`
+	ClipSha256      string         `json:"clip_sha256"`
+	ThumbnailSha256 string         `json:"thumbnail_sha256"`
+	SnapshotSha256  string         `json:"snapshot_sha256"`
+	HashScope       string         `json:"hash_scope"`
+	RetentionClass  string         `json:"retention_class"`
+	LegalHold       int64          `json:"legal_hold"`
+	LegalHoldReason string         `json:"legal_hold_reason"`
+	LegalHoldBy     string         `json:"legal_hold_by"`
+	LegalHoldAt     sql.NullTime   `json:"legal_hold_at"`
+	ChainHeadHash   string         `json:"chain_head_hash"`
+	CreatedBy       string         `json:"created_by"`
+	CreatedAt       time.Time      `json:"created_at"`
+}
+
+type VideoEvidenceChain struct {
+	ID         string    `json:"id"`
+	EvidenceID string    `json:"evidence_id"`
+	TenantID   string    `json:"tenant_id"`
+	Seq        int64     `json:"seq"`
+	Action     string    `json:"action"`
+	Actor      string    `json:"actor"`
+	Detail     string    `json:"detail"`
+	PrevHash   string    `json:"prev_hash"`
+	Hash       string    `json:"hash"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type VideoEvidenceExport struct {
+	ID             string    `json:"id"`
+	TenantID       string    `json:"tenant_id"`
+	EvidenceIds    string    `json:"evidence_ids"`
+	Format         string    `json:"format"`
+	ManifestSha256 string    `json:"manifest_sha256"`
+	ArchiveSha256  string    `json:"archive_sha256"`
+	ExportedBy     string    `json:"exported_by"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type VideoFaceMatchAssessment struct {
+	EventID            string         `json:"event_id"`
+	TenantID           string         `json:"tenant_id"`
+	DriverID           sql.NullString `json:"driver_id"`
+	TripID             sql.NullString `json:"trip_id"`
+	TripDriverID       sql.NullString `json:"trip_driver_id"`
+	DriverMismatch     int64          `json:"driver_mismatch"`
+	Reason             string         `json:"reason"`
+	FaceEmbedding      sql.NullString `json:"face_embedding"`
+	FaceEmbeddingDim   int64          `json:"face_embedding_dim"`
+	FaceEmbeddingModel string         `json:"face_embedding_model"`
+	CreatedAt          time.Time      `json:"created_at"`
+}
+
 type VideoLivestreamSession struct {
 	ID             string       `json:"id"`
 	TenantID       string       `json:"tenant_id"`

@@ -319,6 +319,11 @@ type IngestSafetyEventInput struct {
 	HeadRollDeg           *float64 `json:"head_roll_deg,omitempty"`
 	GazeOffRoadSeconds    *float64 `json:"gaze_off_road_seconds,omitempty"`
 	DistractionConfidence *float64 `json:"distraction_confidence,omitempty"`
+	// Optional opaque face embedding from the camera (migration 00235). It is
+	// stored for a future separately-authorized comparison; this platform does
+	// no biometric matching and asserts no identity from it.
+	FaceEmbedding      []float64 `json:"face_embedding,omitempty"`
+	FaceEmbeddingModel string    `json:"face_embedding_model,omitempty"`
 }
 
 func (in *IngestSafetyEventInput) Validate() error {
@@ -367,6 +372,9 @@ func (in *IngestSafetyEventInput) Validate() error {
 		return err
 	}
 	if err := validateBoundedFloat("distraction_confidence", in.DistractionConfidence, 0, 1); err != nil {
+		return err
+	}
+	if err := validateFaceEmbedding(in.FaceEmbedding); err != nil {
 		return err
 	}
 	return nil
