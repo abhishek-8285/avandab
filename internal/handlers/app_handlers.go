@@ -86,6 +86,9 @@ type handlerGroups struct {
 	// FOTA powers firmware releases, rollout campaigns and device update jobs
 	// (telemetry RBAC).
 	FOTA *FOTAHandlers
+	// VoiceAlerts powers in-cab TTS templates and the playback queue
+	// (alerts RBAC).
+	VoiceAlerts *VoiceAlertHandlers
 	// LoadPlan builds and sequences vehicle loads (trips RBAC).
 	LoadPlan *LoadPlanHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).
@@ -125,6 +128,7 @@ func (a *App) initWaveHandlers() {
 	a.AddressBook = NewAddressBookHandlers(a)
 	a.CallJobs = NewCallJobsHandlers(a)
 	a.FOTA = NewFOTAHandlers(a)
+	a.VoiceAlerts = NewVoiceAlertHandlers(a)
 	a.LoadPlan = NewLoadPlanHandlers(a)
 	a.CoachingReports = NewCoachingReportHandlers(a)
 }
