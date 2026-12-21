@@ -473,3 +473,9 @@ func isDuplicateErr(err error) bool {
 		strings.Contains(msg, "duplicate key") ||
 		strings.Contains(msg, "23505")
 }
+
+// RegisterUploadedFile records a stored coaching asset blob in the shared
+// files table (the handler owns the bytes, the repository owns the SQL).
+func (s *Service) RegisterUploadedFile(ctx context.Context, tenantID, moduleID, name, originalName, relPath, mime string, size int64) error {
+	return s.repo.RegisterUploadedFile(ctx, tenantID, moduleID, name, originalName, relPath, mime, size)
+}

@@ -516,14 +516,9 @@ func (h *CoachingHandlers) saveCoachingAsset(r *http.Request, tenantID, moduleID
 		return "", "", 0, err
 	}
 	rel := filepath.ToSlash(filepath.Join("coaching", segment, name))
-	if h.DB != nil {
-		if _, err := h.DB.ExecContext(r.Context(), `
-			INSERT INTO files (id, filename, original_name, path, size, mime_type, uploadable_type, uploadable_id, tenant_id)
-			VALUES ($1,$2,$3,$4,$5,$6,'general',$7,$8)`,
-			uuid.NewString(), name, header.Filename, rel, header.Size, detected, moduleID, tenantID); err != nil {
-			_ = os.Remove(target)
-			return "", "", 0, err
-		}
+	if err := h.service().RegisterUploadedFile(r.Context(), tenantID, moduleID, name, header.Filename, rel, detected, header.Size); err != nil {
+		_ = os.Remove(target)
+		return "", "", 0, err
 	}
 	return rel, detected, header.Size, nil
 }

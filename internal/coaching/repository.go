@@ -24,6 +24,7 @@ type Repository interface {
 	GetModule(ctx context.Context, tenantID, moduleID string) (*Module, error)
 	ListModules(ctx context.Context, tenantID string) ([]Module, error)
 	GetLocalization(ctx context.Context, tenantID, moduleID, locale string) (*Localization, error)
+	RegisterUploadedFile(ctx context.Context, tenantID, moduleID, name, originalName, relPath, mime string, size int64) error
 
 	GetDriver(ctx context.Context, tenantID, driverID string) (*Driver, error)
 	ListDrivers(ctx context.Context, tenantID string) ([]Driver, error)

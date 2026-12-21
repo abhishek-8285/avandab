@@ -277,3 +277,13 @@ func (r *SQLRepository) DeleteAsset(ctx context.Context, tenantID, moduleID, ass
 	n, _ := res.RowsAffected()
 	return n > 0, nil
 }
+
+// RegisterUploadedFile records a stored coaching asset blob in the shared
+// files table so the tenant-scoped /uploads ACL can serve it back.
+func (r *SQLRepository) RegisterUploadedFile(ctx context.Context, tenantID, moduleID, name, originalName, relPath, mime string, size int64) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO files (id, filename, original_name, path, size, mime_type, uploadable_type, uploadable_id, tenant_id)
+		VALUES ($1,$2,$3,$4,$5,$6,'general',$7,$8)`,
+		uuid.NewString(), name, originalName, relPath, size, mime, moduleID, tenantID)
+	return err
+}
