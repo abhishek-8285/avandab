@@ -251,3 +251,94 @@ func TestAssetOpsAPI_TenantIsolation(t *testing.T) {
 	}, "t2", user)
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 }
+
+func TestAssetOpsAPI_MachineryLifecycle(t *testing.T) {
+	h, _, dbConn := newAssetOpsTestAPI(t, stubAuthSvc{})
+	router := newAssetRouter(h)
+	user := &auth.SessionData{UserID: "u1", Role: "admin"}
+
+	// Registry create rejects unknown subtypes.
+	w := assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery", map[string]any{
+		"registration_number": "EXC-0", "vehicle_number": "V-EXC-0", "vehicle_type": "truck",
+		"fuel_type": "diesel", "insurance_expiry": futureDateStr(), "fitness_expiry": futureDateStr(),
+		"permit_expiry": futureDateStr(), "asset_subtype": "bulldozer",
+	}, "t1", user)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery", map[string]any{
+		"registration_number": "EXC-1", "vehicle_number": "V-EXC-1", "vehicle_type": "truck",
+		"fuel_type": "diesel", "insurance_expiry": futureDateStr(), "fitness_expiry": futureDateStr(),
+		"permit_expiry": futureDateStr(), "asset_subtype": "excavator",
+	}, "t1", user)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created map[string]string
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+	machineID := created["id"]
+
+	// One active site: a second assignment closes the first.
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/site-assignment", map[string]any{"site_label": "Site A"}, "t1", user)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/site-assignment", map[string]any{"site_label": "Site B"}, "t1", user)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	w = assetAPIRequest(t, router, http.MethodGet, "/api/v1/machinery/"+machineID+"/site-assignment", nil, "t1", user)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), "Site B")
+	var activeSites int
+	require.NoError(t, dbConn.QueryRow(`SELECT COUNT(*) FROM equipment_site_assignments WHERE machine_id=$1 AND active_to IS NULL`, machineID).Scan(&activeSites))
+	require.Equal(t, 1, activeSites)
+
+	// One open session per machine.
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-sessions/start", map[string]any{"source": "manual"}, "t1", user)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-sessions/start", map[string]any{}, "t1", user)
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+
+	// Hour delta from the meter: 0 -> 10.
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-sessions/close", map[string]any{
+		"engine_hours_reading": 10, "idle_hours": 2, "fuel_consumed_litres": 5,
+	}, "t1", user)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var closed map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &closed))
+	require.Equal(t, float64(10), closed["EngineHoursDelta"])
+
+	// Closing again has no open session.
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-sessions/close", map[string]any{"engine_hours_reading": 12}, "t1", user)
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+
+	// Meter update is monotonic.
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-hours", map[string]any{"engine_hours": 40}, "t1", user)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-hours", map[string]any{"engine_hours": 35}, "t1", user)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+
+	// Idle may never exceed the booked engine delta (meter 40 -> 45 = 5).
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-sessions/start", map[string]any{}, "t1", user)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-sessions/close", map[string]any{
+		"engine_hours_reading": 45, "idle_hours": 6,
+	}, "t1", user)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/engine-sessions/close", map[string]any{
+		"engine_hours_reading": 50, "idle_hours": 1, "fuel_consumed_litres": 8,
+	}, "t1", user)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	// Hour-based maintenance projection hooks maintenance_plans.
+	_, err := dbConn.Exec(`INSERT INTO maintenance_plans (id, tenant_id, vehicle_id, plan_number, service_type, cycle_interval_hours, last_scheduled_hours, call_horizon_percent)
+		VALUES ('mp1','t1',$1,'MP-1','oil_change',250,0,100)`, machineID)
+	require.NoError(t, err)
+	w = assetAPIRequest(t, router, http.MethodGet, "/api/v1/machinery/"+machineID+"/maintenance-due?hours=250", nil, "t1", user)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var due map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &due))
+	plans := due["plans"].([]any)
+	require.Len(t, plans, 1)
+	require.Equal(t, true, plans[0].(map[string]any)["Due"])
+
+	// Cross-tenant machinery is a 404 everywhere.
+	w = assetAPIRequest(t, router, http.MethodGet, "/api/v1/machinery/"+machineID, nil, "t2", user)
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+	w = assetAPIRequest(t, router, http.MethodPost, "/api/v1/machinery/"+machineID+"/site-assignment", map[string]any{"site_label": "X"}, "t2", user)
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+}

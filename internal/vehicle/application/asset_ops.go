@@ -167,9 +167,6 @@ func (s *AssetOpsService) UpdateAsset(ctx context.Context, cmd UpdateVehicleComm
 	if err != nil {
 		return err
 	}
-	if err := s.update.Execute(ctx, cmd); err != nil {
-		return err
-	}
 	if subtype != nil {
 		sub := *subtype
 		if class == assetops.AssetClassMachinery {
@@ -177,11 +174,16 @@ func (s *AssetOpsService) UpdateAsset(ctx context.Context, cmd UpdateVehicleComm
 				return err
 			}
 		}
+	}
+	if err := s.update.Execute(ctx, cmd); err != nil {
+		return err
+	}
+	if subtype != nil {
 		return s.repo.UpsertProfile(ctx, assetops.Profile{
 			VehicleID:    detail.Vehicle.ID,
 			TenantID:     string(cmd.TenantID),
 			AssetClass:   class,
-			AssetSubtype: sub,
+			AssetSubtype: *subtype,
 			EngineHours:  detail.EngineHours,
 		})
 	}
@@ -381,4 +383,222 @@ func (s *AssetOpsService) ListCouplings(ctx context.Context, tenantID shared.Ten
 		limit = 20
 	}
 	return s.repo.ListCouplings(ctx, string(tenantID), trailerID, limit)
+}
+
+// AssignSiteCommand posts a machine to a site/facility.
+type AssignSiteCommand struct {
+	TenantID   shared.TenantID
+	MachineID  string
+	FacilityID string
+	SiteLabel  string
+	Notes      string
+	AssignedBy string
+}
+
+// AssignSite closes the previous posting and opens a new one atomically, so a
+// machine always has at most one active site.
+func (s *AssetOpsService) AssignSite(ctx context.Context, cmd AssignSiteCommand) (assetops.SiteAssignment, error) {
+	detail, err := s.GetAsset(ctx, cmd.TenantID, assetops.AssetClassMachinery, cmd.MachineID)
+	if err != nil {
+		return assetops.SiteAssignment{}, err
+	}
+	if err := assetops.GuardMachinery(detail.AssetClass, detail.AssetSubtype); err != nil {
+		return assetops.SiteAssignment{}, err
+	}
+	a := assetops.SiteAssignment{
+		ID:         s.idGen.GenerateUUID(),
+		TenantID:   string(cmd.TenantID),
+		MachineID:  cmd.MachineID,
+		FacilityID: cmd.FacilityID,
+		SiteLabel:  cmd.SiteLabel,
+		ActiveFrom: s.clock.Now(),
+		AssignedBy: cmd.AssignedBy,
+		Notes:      cmd.Notes,
+	}
+	if err := s.repo.AssignSite(ctx, a); err != nil {
+		return assetops.SiteAssignment{}, err
+	}
+	return a, nil
+}
+
+// StartEngineSessionCommand opens a runtime session for a machine.
+type StartEngineSessionCommand struct {
+	TenantID   shared.TenantID
+	MachineID  string
+	DriverID   string
+	FacilityID string
+	Source     string
+	At         time.Time
+}
+
+// StartEngineSession enforces one open session per machine.
+func (s *AssetOpsService) StartEngineSession(ctx context.Context, cmd StartEngineSessionCommand) (assetops.EngineSession, error) {
+	detail, err := s.GetAsset(ctx, cmd.TenantID, assetops.AssetClassMachinery, cmd.MachineID)
+	if err != nil {
+		return assetops.EngineSession{}, err
+	}
+	if err := assetops.GuardMachinery(detail.AssetClass, detail.AssetSubtype); err != nil {
+		return assetops.EngineSession{}, err
+	}
+	open, err := s.repo.OpenSession(ctx, string(cmd.TenantID), cmd.MachineID)
+	if err != nil {
+		return assetops.EngineSession{}, err
+	}
+	if open != nil {
+		return assetops.EngineSession{}, assetops.ErrSessionOpen
+	}
+	at := cmd.At
+	if at.IsZero() {
+		at = s.clock.Now()
+	}
+	source := cmd.Source
+	if source == "" {
+		source = "manual"
+	}
+	session := assetops.EngineSession{
+		ID:         s.idGen.GenerateUUID(),
+		TenantID:   string(cmd.TenantID),
+		MachineID:  cmd.MachineID,
+		DriverID:   cmd.DriverID,
+		FacilityID: cmd.FacilityID,
+		EngineOnAt: at,
+		Source:     source,
+	}
+	if err := s.repo.InsertSession(ctx, session); err != nil {
+		return assetops.EngineSession{}, err
+	}
+	return session, nil
+}
+
+// CloseEngineSessionCommand records the meter reading at engine off.
+type CloseEngineSessionCommand struct {
+	TenantID           shared.TenantID
+	MachineID          string
+	EngineHoursReading float64
+	IdleHours          float64
+	FuelConsumedLitres float64
+	At                 time.Time
+}
+
+// MaintenanceDue is one hour-based plan projection.
+type MaintenanceDue struct {
+	PlanID       string
+	PlanNumber   string
+	ServiceType  string
+	NextDueHours float64
+	CurrentHours float64
+	Due          bool
+}
+
+// EngineSessionResult reports the deltas booked on close.
+type EngineSessionResult struct {
+	EngineHoursDelta float64
+	IdleHours        float64
+	FuelLitres       float64
+	EngineHoursMeter float64
+	MaintenanceDue   []MaintenanceDue
+}
+
+// CloseEngineSession computes the hour delta from the machine meter, validates
+// idle/fuel, books the session and updates the meter in one transaction.
+func (s *AssetOpsService) CloseEngineSession(ctx context.Context, cmd CloseEngineSessionCommand) (EngineSessionResult, error) {
+	detail, err := s.GetAsset(ctx, cmd.TenantID, assetops.AssetClassMachinery, cmd.MachineID)
+	if err != nil {
+		return EngineSessionResult{}, err
+	}
+	if err := assetops.GuardMachinery(detail.AssetClass, detail.AssetSubtype); err != nil {
+		return EngineSessionResult{}, err
+	}
+	open, err := s.repo.OpenSession(ctx, string(cmd.TenantID), cmd.MachineID)
+	if err != nil {
+		return EngineSessionResult{}, err
+	}
+	if open == nil {
+		return EngineSessionResult{}, assetops.ErrNoOpenSession
+	}
+	delta, err := assetops.EngineDelta(detail.EngineHours, cmd.EngineHoursReading)
+	if err != nil {
+		return EngineSessionResult{}, err
+	}
+	if err := assetops.ValidateSessionMetrics(delta, cmd.IdleHours, cmd.FuelConsumedLitres); err != nil {
+		return EngineSessionResult{}, err
+	}
+	at := cmd.At
+	if at.IsZero() {
+		at = s.clock.Now()
+	}
+	if err := s.repo.CloseSession(ctx, string(cmd.TenantID), open.ID, cmd.MachineID, at, delta, cmd.IdleHours, cmd.FuelConsumedLitres, cmd.EngineHoursReading); err != nil {
+		return EngineSessionResult{}, err
+	}
+	result := EngineSessionResult{
+		EngineHoursDelta: delta,
+		IdleHours:        cmd.IdleHours,
+		FuelLitres:       cmd.FuelConsumedLitres,
+		EngineHoursMeter: cmd.EngineHoursReading,
+	}
+	result.MaintenanceDue, err = s.MaintenanceDue(ctx, cmd.TenantID, cmd.MachineID, cmd.EngineHoursReading)
+	if err != nil {
+		return result, err
+	}
+	return result, nil
+}
+
+// SetEngineHours updates the machine meter (telemetry/manual) and re-projects
+// hour-based maintenance. Regressions are rejected.
+func (s *AssetOpsService) SetEngineHours(ctx context.Context, tenantID shared.TenantID, machineID string, reading float64) ([]MaintenanceDue, error) {
+	detail, err := s.GetAsset(ctx, tenantID, assetops.AssetClassMachinery, machineID)
+	if err != nil {
+		return nil, err
+	}
+	if err := assetops.GuardMachinery(detail.AssetClass, detail.AssetSubtype); err != nil {
+		return nil, err
+	}
+	if _, err := assetops.EngineDelta(detail.EngineHours, reading); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpsertProfile(ctx, assetops.Profile{
+		VehicleID:    machineID,
+		TenantID:     string(tenantID),
+		AssetClass:   detail.AssetClass,
+		AssetSubtype: detail.AssetSubtype,
+		EngineHours:  reading,
+	}); err != nil {
+		return nil, err
+	}
+	return s.MaintenanceDue(ctx, tenantID, machineID, reading)
+}
+
+// MaintenanceDue projects every active hour-based plan for a machine and
+// persists the projected next due on the existing maintenance plan rows.
+func (s *AssetOpsService) MaintenanceDue(ctx context.Context, tenantID shared.TenantID, machineID string, currentHours float64) ([]MaintenanceDue, error) {
+	plans, err := s.repo.HourPlans(ctx, string(tenantID), machineID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MaintenanceDue, 0, len(plans))
+	for _, p := range plans {
+		last := 0.0
+		if p.LastScheduledHours != nil {
+			last = *p.LastScheduledHours
+		}
+		next, due := assetops.NextHourDue(p.CycleIntervalHours, last, currentHours, p.CallHorizonPercent)
+		if next > 0 {
+			if err := s.repo.UpdatePlanNextDue(ctx, string(tenantID), p.ID, next); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, MaintenanceDue{
+			PlanID: p.ID, PlanNumber: p.PlanNumber, ServiceType: p.ServiceType,
+			NextDueHours: next, CurrentHours: currentHours, Due: due,
+		})
+	}
+	return out, nil
+}
+
+// ListEngineSessions returns runtime history for a machine.
+func (s *AssetOpsService) ListEngineSessions(ctx context.Context, tenantID shared.TenantID, machineID string, limit int) ([]assetops.EngineSession, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	return s.repo.ListSessions(ctx, string(tenantID), machineID, limit)
 }

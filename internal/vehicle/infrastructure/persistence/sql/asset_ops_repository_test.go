@@ -162,12 +162,12 @@ func TestAssetOpsRepository_CouplingInvariantsAndUncouple(t *testing.T) {
 	}))
 
 	// One active coupling per trailer and per tractor.
-	require.Error(t, repo.InsertCoupling(ctx, assetops.Coupling{
+	require.ErrorIs(t, repo.InsertCoupling(ctx, assetops.Coupling{
 		ID: "c2", TenantID: "t1", TrailerID: "tr1", PrimeMoverID: "pm2", Status: "coupled", CoupledAt: now,
-	}))
-	require.Error(t, repo.InsertCoupling(ctx, assetops.Coupling{
+	}), assetops.ErrAlreadyCoupled)
+	require.ErrorIs(t, repo.InsertCoupling(ctx, assetops.Coupling{
 		ID: "c3", TenantID: "t1", TrailerID: "tr2", PrimeMoverID: "pm1", Status: "coupled", CoupledAt: now,
-	}))
+	}), assetops.ErrAlreadyCoupled)
 
 	active, err := repo.ActiveCouplingByTrailer(ctx, "t1", "tr1")
 	require.NoError(t, err)
@@ -219,17 +219,17 @@ func TestAssetOpsRepository_MachinerySatellites(t *testing.T) {
 	require.NoError(t, repo.InsertSession(ctx, assetops.EngineSession{
 		ID: "s1", TenantID: "t1", MachineID: "m1", EngineOnAt: now, Source: "manual",
 	}))
-	require.Error(t, repo.InsertSession(ctx, assetops.EngineSession{
+	require.ErrorIs(t, repo.InsertSession(ctx, assetops.EngineSession{
 		ID: "s2", TenantID: "t1", MachineID: "m1", EngineOnAt: now.Add(time.Minute), Source: "manual",
-	}))
+	}), assetops.ErrSessionOpen)
 	open, err := repo.OpenSession(ctx, "t1", "m1")
 	require.NoError(t, err)
 	require.NotNil(t, open)
 	assert.Equal(t, "s1", open.ID)
 
 	// Close once, never twice.
-	require.NoError(t, repo.CloseSession(ctx, "t1", "s1", now.Add(2*time.Hour), 10, 2, 5))
-	require.ErrorIs(t, repo.CloseSession(ctx, "t1", "s1", now.Add(3*time.Hour), 12, 2, 6), assetops.ErrNoOpenSession)
+	require.NoError(t, repo.CloseSession(ctx, "t1", "s1", "m1", now.Add(2*time.Hour), 10, 2, 5, 110))
+	require.ErrorIs(t, repo.CloseSession(ctx, "t1", "s1", "m1", now.Add(3*time.Hour), 12, 2, 6, 112), assetops.ErrNoOpenSession)
 	open, err = repo.OpenSession(ctx, "t1", "m1")
 	require.NoError(t, err)
 	assert.Nil(t, open)

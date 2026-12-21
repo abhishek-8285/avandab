@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"transport-app/internal/repository"
@@ -199,6 +200,9 @@ func (r *AssetOpsRepository) InsertCoupling(ctx context.Context, c assetops.Coup
 		VALUES ($1,$2,$3,$4,'coupled',$5,$6,$7,$8,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
 		c.ID, c.TenantID, c.TrailerID, c.PrimeMoverID, c.CoupledAt,
 		nullFloat(c.PrimeMoverOdometerKM), nullFloat(c.TrailerOdometerKM), c.Remarks)
+	if err != nil && isUniqueViolation(err) {
+		return assetops.ErrAlreadyCoupled
+	}
 	return err
 }
 
@@ -310,26 +314,35 @@ func (r *AssetOpsRepository) InsertSession(ctx context.Context, s assetops.Engin
 			engine_on_at, source, created_at, updated_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
 		s.ID, s.TenantID, s.MachineID, nullString(s.DriverID), nullString(s.FacilityID), s.EngineOnAt, s.Source)
+	if err != nil && isUniqueViolation(err) {
+		return assetops.ErrSessionOpen
+	}
 	return err
 }
 
-func (r *AssetOpsRepository) CloseSession(ctx context.Context, tenantID, sessionID string, at time.Time, engineHours, idleHours, fuelLitres float64) error {
-	res, err := r.db(ctx).ExecContext(ctx, `
-		UPDATE engine_runtime_sessions
-		SET engine_off_at = $1, engine_hours = $2, idle_hours = $3, fuel_consumed_litres = $4, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $5 AND tenant_id = $6 AND engine_off_at IS NULL`,
-		at, engineHours, idleHours, fuelLitres, sessionID, tenantID)
-	if err != nil {
+func (r *AssetOpsRepository) CloseSession(ctx context.Context, tenantID, sessionID, machineID string, at time.Time, engineHours, idleHours, fuelLitres, newMeter float64) error {
+	return r.withTx(ctx, func(ctx context.Context) error {
+		res, err := r.db(ctx).ExecContext(ctx, `
+			UPDATE engine_runtime_sessions
+			SET engine_off_at = $1, engine_hours = $2, idle_hours = $3, fuel_consumed_litres = $4, updated_at = CURRENT_TIMESTAMP
+			WHERE id = $5 AND tenant_id = $6 AND engine_off_at IS NULL`,
+			at, engineHours, idleHours, fuelLitres, sessionID, tenantID)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return assetops.ErrNoOpenSession
+		}
+		// The meter only moves forward, even if a stale caller arrives late.
+		_, err = r.db(ctx).ExecContext(ctx, `
+			UPDATE vehicle_ops_profiles SET engine_hours = MAX(engine_hours, $1), updated_at = CURRENT_TIMESTAMP
+			WHERE vehicle_id = $2 AND tenant_id = $3`, newMeter, machineID, tenantID)
 		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return assetops.ErrNoOpenSession
-	}
-	return nil
+	})
 }
 
 func (r *AssetOpsRepository) ListSessions(ctx context.Context, tenantID, machineID string, limit int) ([]assetops.EngineSession, error) {
@@ -405,4 +418,11 @@ func nullFloat(f *float64) any {
 		return nil
 	}
 	return *f
+}
+
+// isUniqueViolation maps SQLite's partial unique index failures onto the
+// domain conflict so handlers can answer 409 instead of 500.
+func isUniqueViolation(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "UNIQUE constraint failed") ||
+		strings.Contains(err.Error(), "constraint failed: UNIQUE"))
 }

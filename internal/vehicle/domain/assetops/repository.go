@@ -101,7 +101,7 @@ type Repository interface {
 
 	OpenSession(ctx context.Context, tenantID, machineID string) (*EngineSession, error)
 	InsertSession(ctx context.Context, s EngineSession) error
-	CloseSession(ctx context.Context, tenantID, sessionID string, at time.Time, engineHours, idleHours, fuelLitres float64) error
+	CloseSession(ctx context.Context, tenantID, sessionID, machineID string, at time.Time, engineHours, idleHours, fuelLitres, newMeter float64) error
 	ListSessions(ctx context.Context, tenantID, machineID string, limit int) ([]EngineSession, error)
 
 	HourPlans(ctx context.Context, tenantID, machineID string) ([]HourPlan, error)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -34,14 +35,38 @@ func NewAssetOpsAPIHandler(svc *application.AssetOpsService, authSrv auth.Author
 // Register mounts trailer and machinery routes under the vehicles RBAC.
 func (h *AssetOpsAPIHandler) Register(r chi.Router) {
 	r.Route("/api/v1/trailers", func(r chi.Router) {
-		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/", h.ListTrailers)
-		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "create")).Post("/", h.CreateTrailer)
-		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/{id}", h.GetTrailer)
-		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Put("/{id}", h.UpdateTrailer)
-		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "delete")).Delete("/{id}", h.DeleteTrailer)
+		h.registryRoutes(r, assetops.AssetClassTrailer, "trailers")
 		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Post("/{id}/couple", h.CoupleTrailer)
 		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Post("/{id}/uncouple", h.UncoupleTrailer)
 		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/{id}/couplings", h.ListTrailerCouplings)
+	})
+	r.Route("/api/v1/machinery", func(r chi.Router) {
+		h.registryRoutes(r, assetops.AssetClassMachinery, "machinery")
+		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Post("/{id}/site-assignment", h.AssignSite)
+		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/{id}/site-assignment", h.GetActiveSite)
+		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Post("/{id}/engine-sessions/start", h.StartEngineSession)
+		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Post("/{id}/engine-sessions/close", h.CloseEngineSession)
+		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/{id}/engine-sessions", h.ListEngineSessions)
+		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Post("/{id}/engine-hours", h.SetEngineHours)
+		r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/{id}/maintenance-due", h.MaintenanceDue)
+	})
+}
+
+func (h *AssetOpsAPIHandler) registryRoutes(r chi.Router, class assetops.AssetClass, key string) {
+	r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/", func(w http.ResponseWriter, req *http.Request) {
+		h.listAssets(w, req, class, key)
+	})
+	r.With(middleware.RequirePermission(h.authSrv, "vehicles", "create")).Post("/", func(w http.ResponseWriter, req *http.Request) {
+		h.createAsset(w, req, class)
+	})
+	r.With(middleware.RequirePermission(h.authSrv, "vehicles", "read")).Get("/{id}", func(w http.ResponseWriter, req *http.Request) {
+		h.getAsset(w, req, class)
+	})
+	r.With(middleware.RequirePermission(h.authSrv, "vehicles", "update")).Put("/{id}", func(w http.ResponseWriter, req *http.Request) {
+		h.updateAsset(w, req, class)
+	})
+	r.With(middleware.RequirePermission(h.authSrv, "vehicles", "delete")).Delete("/{id}", func(w http.ResponseWriter, req *http.Request) {
+		h.deleteAsset(w, req, class)
 	})
 }
 
@@ -121,24 +146,24 @@ func writeAssetError(w http.ResponseWriter, err error) {
 	}
 }
 
-func (h *AssetOpsAPIHandler) ListTrailers(w http.ResponseWriter, r *http.Request) {
+func (h *AssetOpsAPIHandler) listAssets(w http.ResponseWriter, r *http.Request, class assetops.AssetClass, key string) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	rows, total, err := h.svc.ListAssets(r.Context(), shared.TenantIDFromContext(r.Context()), assetops.AssetClassTrailer, limit, offset)
+	rows, total, err := h.svc.ListAssets(r.Context(), shared.TenantIDFromContext(r.Context()), class, limit, offset)
 	if err != nil {
 		writeAssetError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"trailers": rows, "total": total})
+	writeJSON(w, http.StatusOK, map[string]any{key: rows, "total": total})
 }
 
-func (h *AssetOpsAPIHandler) CreateTrailer(w http.ResponseWriter, r *http.Request) {
+func (h *AssetOpsAPIHandler) createAsset(w http.ResponseWriter, r *http.Request, class assetops.AssetClass) {
 	var req assetRegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	cmd, err := req.command(shared.TenantIDFromContext(r.Context()), assetops.AssetClassTrailer)
+	cmd, err := req.command(shared.TenantIDFromContext(r.Context()), class)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
@@ -151,8 +176,8 @@ func (h *AssetOpsAPIHandler) CreateTrailer(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
-func (h *AssetOpsAPIHandler) GetTrailer(w http.ResponseWriter, r *http.Request) {
-	detail, err := h.svc.GetAsset(r.Context(), shared.TenantIDFromContext(r.Context()), assetops.AssetClassTrailer, chi.URLParam(r, "id"))
+func (h *AssetOpsAPIHandler) getAsset(w http.ResponseWriter, r *http.Request, class assetops.AssetClass) {
+	detail, err := h.svc.GetAsset(r.Context(), shared.TenantIDFromContext(r.Context()), class, chi.URLParam(r, "id"))
 	if err != nil {
 		writeAssetError(w, err)
 		return
@@ -230,12 +255,8 @@ func (h *AssetOpsAPIHandler) updateAsset(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }
 
-func (h *AssetOpsAPIHandler) UpdateTrailer(w http.ResponseWriter, r *http.Request) {
-	h.updateAsset(w, r, assetops.AssetClassTrailer)
-}
-
-func (h *AssetOpsAPIHandler) DeleteTrailer(w http.ResponseWriter, r *http.Request) {
-	err := h.svc.DeleteAsset(r.Context(), shared.TenantIDFromContext(r.Context()), assetops.AssetClassTrailer, chi.URLParam(r, "id"))
+func (h *AssetOpsAPIHandler) deleteAsset(w http.ResponseWriter, r *http.Request, class assetops.AssetClass) {
+	err := h.svc.DeleteAsset(r.Context(), shared.TenantIDFromContext(r.Context()), class, chi.URLParam(r, "id"))
 	if err != nil {
 		writeAssetError(w, err)
 		return
@@ -299,4 +320,159 @@ func (h *AssetOpsAPIHandler) ListTrailerCouplings(w http.ResponseWriter, r *http
 		return
 	}
 	writeJSON(w, http.StatusOK, rows)
+}
+
+func (h *AssetOpsAPIHandler) AssignSite(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FacilityID string `json:"facility_id"`
+		SiteLabel  string `json:"site_label"`
+		Notes      string `json:"notes"`
+		AssignedBy string `json:"assigned_by"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a, err := h.svc.AssignSite(r.Context(), application.AssignSiteCommand{
+		TenantID:   shared.TenantIDFromContext(r.Context()),
+		MachineID:  chi.URLParam(r, "id"),
+		FacilityID: req.FacilityID,
+		SiteLabel:  req.SiteLabel,
+		Notes:      req.Notes,
+		AssignedBy: req.AssignedBy,
+	})
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, a)
+}
+
+func (h *AssetOpsAPIHandler) GetActiveSite(w http.ResponseWriter, r *http.Request) {
+	a, err := h.svc.ActiveSite(r.Context(), shared.TenantIDFromContext(r.Context()), chi.URLParam(r, "id"))
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	if a == nil {
+		writeAPIError(w, http.StatusNotFound, "no active site assignment")
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+func (h *AssetOpsAPIHandler) StartEngineSession(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DriverID   string `json:"driver_id"`
+		FacilityID string `json:"facility_id"`
+		Source     string `json:"source"`
+		EngineOnAt string `json:"engine_on_at"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var at time.Time
+	if req.EngineOnAt != "" {
+		t, err := time.Parse(time.RFC3339, req.EngineOnAt)
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, "engine_on_at must be RFC3339")
+			return
+		}
+		at = t
+	}
+	s, err := h.svc.StartEngineSession(r.Context(), application.StartEngineSessionCommand{
+		TenantID:   shared.TenantIDFromContext(r.Context()),
+		MachineID:  chi.URLParam(r, "id"),
+		DriverID:   req.DriverID,
+		FacilityID: req.FacilityID,
+		Source:     req.Source,
+		At:         at,
+	})
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, s)
+}
+
+func (h *AssetOpsAPIHandler) CloseEngineSession(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		EngineHoursReading float64 `json:"engine_hours_reading"`
+		IdleHours          float64 `json:"idle_hours"`
+		FuelConsumedLitres float64 `json:"fuel_consumed_litres"`
+		EngineOffAt        string  `json:"engine_off_at"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var at time.Time
+	if req.EngineOffAt != "" {
+		t, err := time.Parse(time.RFC3339, req.EngineOffAt)
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, "engine_off_at must be RFC3339")
+			return
+		}
+		at = t
+	}
+	res, err := h.svc.CloseEngineSession(r.Context(), application.CloseEngineSessionCommand{
+		TenantID:           shared.TenantIDFromContext(r.Context()),
+		MachineID:          chi.URLParam(r, "id"),
+		EngineHoursReading: req.EngineHoursReading,
+		IdleHours:          req.IdleHours,
+		FuelConsumedLitres: req.FuelConsumedLitres,
+		At:                 at,
+	})
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *AssetOpsAPIHandler) ListEngineSessions(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	rows, err := h.svc.ListEngineSessions(r.Context(), shared.TenantIDFromContext(r.Context()), chi.URLParam(r, "id"), limit)
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (h *AssetOpsAPIHandler) SetEngineHours(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		EngineHours float64 `json:"engine_hours"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	due, err := h.svc.SetEngineHours(r.Context(), shared.TenantIDFromContext(r.Context()), chi.URLParam(r, "id"), req.EngineHours)
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"engine_hours": req.EngineHours, "maintenance_due": due})
+}
+
+func (h *AssetOpsAPIHandler) MaintenanceDue(w http.ResponseWriter, r *http.Request) {
+	tenant := shared.TenantIDFromContext(r.Context())
+	id := chi.URLParam(r, "id")
+	hours, err := strconv.ParseFloat(r.URL.Query().Get("hours"), 64)
+	if err != nil || r.URL.Query().Get("hours") == "" {
+		p, perr := h.svc.AssetProfile(r.Context(), tenant, id)
+		if perr != nil {
+			writeAssetError(w, perr)
+			return
+		}
+		hours = p.EngineHours
+	}
+	due, err := h.svc.MaintenanceDue(r.Context(), tenant, id, hours)
+	if err != nil {
+		writeAssetError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"engine_hours": hours, "plans": due})
 }
