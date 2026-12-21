@@ -152,6 +152,7 @@ LEFT JOIN drivers d ON t.driver_id = d.id
 LEFT JOIN vehicles v ON t.vehicle_id = v.id
 LEFT JOIN routes r ON t.route_id = r.id
 WHERE substr(CAST(t.departure_time AS TEXT), 1, 10) = CAST(sqlc.arg(departure_date) AS TEXT) AND t.tenant_id = sqlc.arg(tenant_id)
+  AND t.leg_type = 'primary'
 ORDER BY t.departure_time ASC;
 
 -- name: CountTripsByStatus :many

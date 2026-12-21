@@ -102,6 +102,12 @@ func TestKmplReport_TenantScoped(t *testing.T) {
 		('fe-a', 'veh-a', 'refill_detected', 20.0, '2026-08-19 09:00:00'),
 		('fe-b', 'veh-b', 'refill_detected', 20.0, '2026-08-19 09:00:00')`)
 	require.NoError(t, err)
+	// A secondary leg is the same job: TripCount must count primaries only.
+	_, err = db.Exec(`INSERT INTO trips
+		(id, trip_number, vehicle_id, route_id, departure_time, status, tenant_id, leg_type, leg_sequence, parent_trip_id) VALUES
+		('trip-a', 'TR-A', 'veh-a', 'r-1', '2026-08-19 10:00:00', 'completed', 'tenant-a', 'primary', 1, NULL),
+		('trip-a-leg', 'TR-A-L', 'veh-a', 'r-1', '2026-08-19 11:00:00', 'completed', 'tenant-a', 'feeder', 1, 'trip-a')`)
+	require.NoError(t, err)
 
 	from := time.Date(2026, 8, 19, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 8, 20, 0, 0, 0, 0, time.UTC)
@@ -109,6 +115,7 @@ func TestKmplReport_TenantScoped(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "only caller-tenant vehicles may appear")
 	assert.Equal(t, "veh-a", rows[0].VehicleID)
+	assert.Equal(t, 1, rows[0].TripCount, "a leg must not inflate the trip count")
 }
 
 // #17c: ReviewClaim updated the audit row by expense_id alone; a tenant could

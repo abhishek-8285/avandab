@@ -875,7 +875,7 @@ func (s *FuelAuditService) KmplReport(ctx context.Context, from, to time.Time) (
 			`SELECT registration_number, current_mileage FROM vehicles WHERE id = $1`,
 			vr.vehicleID).Scan(&reg, &configKmpl)
 		_ = db.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM trips WHERE vehicle_id = $1 AND substr(CAST(departure_time AS TEXT), 1, 19) >= substr(CAST($2 AS TEXT), 1, 19) AND substr(CAST(departure_time AS TEXT), 1, 19) <= substr(CAST($3 AS TEXT), 1, 19)`,
+			`SELECT COUNT(*) FROM trips WHERE vehicle_id = $1 AND substr(CAST(departure_time AS TEXT), 1, 19) >= substr(CAST($2 AS TEXT), 1, 19) AND substr(CAST(departure_time AS TEXT), 1, 19) <= substr(CAST($3 AS TEXT), 1, 19) AND leg_type = 'primary'`,
 			vr.vehicleID, fuelTimeStr(from), fuelTimeStr(to)).Scan(&tripCount)
 
 		configuredKmpl := cfg.kmplDefault

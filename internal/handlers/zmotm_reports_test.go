@@ -247,6 +247,15 @@ INSERT INTO trips (
 )`, startOdo, closeOdo, depTime, arrTime, depTime, arrTime)
 	require.NoError(t, err)
 
+	// A leg of the same job must not appear as a second gate-register row.
+	_, err = app.DB.Exec(`
+INSERT INTO trips (
+    id, tenant_id, trip_number, route_id, departure_time, status, leg_type, leg_sequence, parent_trip_id
+) VALUES (
+    'trip-alpha-leg', 'tenant-alpha', 'TRIP-2026-001-LEG', 'route-alpha-1', ?, 'completed', 'feeder', 1, 'trip-alpha-g1'
+)`, depTime)
+	require.NoError(t, err)
+
 	// Seed trip for tenant-beta
 	_, err = app.DB.Exec(`
 INSERT INTO trips (
