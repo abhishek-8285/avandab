@@ -883,6 +883,9 @@ func run() error {
 		createBookingUC, confirmBookingUC, cancelBookingUC, updateBookingUC, completeBookingUC, deleteBookingUC, getBookingUC, listBookingsUC,
 		authSvc,
 	)
+	// Multi-source order intake stages API/CSV/email orders and converts them
+	// through createBookingUC (never a raw booking insert).
+	app.OrderIntake = handlers.NewOrderIntakeHandlers(app, createBookingUC, os.Getenv("ORDER_INTAKE_WEBHOOK_TOKEN"))
 	tripAPIHandler := tripHandlers.NewAPITripHandler(
 		createTrip, assignDriver, assignVehicle, scheduleTrip, startTrip, reachPickup, startTransit, deliver, completeTrip, cancelTrip, getTrip, listTrips,
 		services.OpsAlerts,
@@ -1243,6 +1246,11 @@ func run() error {
 	// provider has no auth token); providers cannot hold a session token.
 	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/call-jobs/webhook/twilio", app.CallJobs.TwilioWebhook)
 
+	// Public: inbound email order intake. A mail provider posts raw email JSON
+	// (from/subject/body/attachments) here; the handler verifies the shared
+	// X-Intake-Token and scopes the row by X-Tenant-ID. No IMAP dependency.
+	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/webhooks/order-intake/email", app.OrderIntake.EmailWebhook)
+
 	// Public: Razorpay SUBSCRIPTION webhook — activates plan upgrades,
 	// downgrades on cancel/expiry, and PAST_DUE on payment failure. Dead
 	// route before P4: paid events never reached the entitlement service.
@@ -1339,6 +1347,8 @@ func run() error {
 		// Client-side error capture (breadcrumbs + window.onerror reports).
 		r.Post("/api/v1/errors/client", app.OpsErrors.APIClientReport)
 		bookingAPIHandler.Register(r)
+		// Multi-source order intake JSON API (API/CSV ingest, inbox, convert).
+		app.OrderIntake.RegisterAPIRoutes(r)
 		tripAPIHandler.Register(r)
 		vehicleAPIHandler.Register(r)
 		assetOpsAPIHandler.Register(r)
@@ -2012,6 +2022,8 @@ func run() error {
 			r.Route("/freight-audit", app.FreightAudit.Routes)
 			r.Route("/doc-verify", app.DocVerify.Routes)
 			r.Route("/imports", app.MasterImport.Routes)
+			// Multi-source order intake inbox (API/CSV/email staging).
+			r.Route("/order-intake", app.OrderIntake.Routes)
 			r.Route("/report-builder", app.ReportBuilder.Routes)
 			r.Route("/rfq", app.RFQ.Routes)
 

@@ -41,6 +41,7 @@ import (
 	"transport-app/internal/loadplan"
 	maintenancedomain "transport-app/internal/maintenance/domain"
 	opserrors "transport-app/internal/operations/errors"
+	"transport-app/internal/orderintake"
 	"transport-app/internal/reconciliation"
 	"transport-app/internal/reportbuilder"
 	"transport-app/internal/repository"
@@ -212,6 +213,20 @@ func TestAllTemplatesRender(t *testing.T) {
 		template string
 		data     interface{}
 	}{
+		{"order_intake_inbox", "order_intake.html", map[string]interface{}{
+			"Title": "Order Intake", "User": user,
+			"Orders": []*orderintake.StagingOrder{{
+				ID: "oi-1", TenantID: "tenant-1", Channel: orderintake.ChannelAPI,
+				ExternalReference: "PO-1", Status: orderintake.StatusValidated, ReceivedAt: now,
+				Normalized: &orderintake.Envelope{
+					Customer: "Acme", PickupAddress: "Mumbai", DropAddress: "Pune", CargoDescription: "Steel",
+				},
+			}},
+			"Counts":   map[string]int{orderintake.StatusValidated: 1},
+			"Statuses": orderintake.Statuses,
+			"Status":   "",
+			"Channels": orderintake.Channels,
+		}},
 		// ---- Auth flows ----
 		{"login_form", "login_form.html", map[string]interface{}{
 			"Email": "", "Error": "", "FlashSuccess": "", "Redirect": "",
