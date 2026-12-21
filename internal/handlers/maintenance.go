@@ -433,6 +433,8 @@ func (h *TyreHandlers) RegisterAPIRoutes(r chi.Router) {
 	})
 
 	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/api/v1/vehicles/{id}/tyres", h.APIGetVehicleTyres)
+
+	h.registerRFIDAPIRoutes(r)
 }
 
 // Routes mounts the Tyre Management web UI handlers at /tyres.
@@ -480,14 +482,22 @@ func (h *TyreHandlers) WebTyresDashboard(w http.ResponseWriter, r *http.Request)
 		})
 	}
 
+	// RFID reader registry + mismatch exception queue (00222). Read-only on
+	// the dashboard; a query failure must not take down the tyre cockpit.
+	readers, _ := h.rfidService().ListReaders(r.Context(), tenantID)
+	exceptions, exceptionTotal, _ := h.rfidService().ListExceptions(r.Context(), tenantID, 10, 0)
+
 	data := PageData{
 		Title: "Tyre Management",
 		User:  user,
 		Extra: map[string]interface{}{
-			"Summary":     summary,
-			"Tyres":       tyres,
-			"AllVehicles": allVehicles,
-			"Status":      statusFilter,
+			"Summary":            summary,
+			"Tyres":              tyres,
+			"AllVehicles":        allVehicles,
+			"Status":             statusFilter,
+			"RFIDReaders":        readers,
+			"RFIDExceptions":     exceptions,
+			"RFIDExceptionTotal": exceptionTotal,
 		},
 	}
 

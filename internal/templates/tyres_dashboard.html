@@ -8,6 +8,12 @@
 {{if and (not $tyres) .Extra}}{{$tyres = .Extra.Tyres}}{{end}}
 {{if and (not $allVehicles) .Extra}}{{$allVehicles = .Extra.AllVehicles}}{{end}}
 {{if and (not $status) .Extra}}{{$status = .Extra.Status}}{{end}}
+{{$rfidReaders := .RFIDReaders}}
+{{$rfidExceptions := .RFIDExceptions}}
+{{$rfidExceptionTotal := .RFIDExceptionTotal}}
+{{if and (not $rfidReaders) .Extra}}{{$rfidReaders = .Extra.RFIDReaders}}{{end}}
+{{if and (not $rfidExceptions) .Extra}}{{$rfidExceptions = .Extra.RFIDExceptions}}{{end}}
+{{if and (not $rfidExceptionTotal) .Extra}}{{$rfidExceptionTotal = .Extra.RFIDExceptionTotal}}{{end}}
 
 <!-- KPI Stats Grid -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
@@ -192,6 +198,59 @@
                 {{end}}
             </tbody>
         </table>
+    </div>
+</div>
+
+<!-- RFID Tagging & Mismatch Exceptions (00222) -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="bg-surface-container-lowest border border-border-subtle rounded-xl p-5">
+        <h3 class="text-base font-semibold text-on-surface mb-1">RFID Readers</h3>
+        <p class="text-xs text-secondary mb-3">Registered fixed, gate, handheld and mobile readers.</p>
+        {{if $rfidReaders}}
+        <ul class="space-y-2">
+            {{range $rfidReaders}}
+            <li class="flex items-center justify-between text-sm">
+                <span class="font-medium text-on-surface">{{.Code}}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs bg-surface-container-high text-secondary">{{.ReaderType}} &bull; {{.Status}}</span>
+            </li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="text-sm text-secondary">No RFID readers registered yet.</p>
+        {{end}}
+    </div>
+    <div class="lg:col-span-2 bg-surface-container-lowest border border-border-subtle rounded-xl p-5">
+        <div class="flex items-center justify-between mb-1">
+            <h3 class="text-base font-semibold text-on-surface">RFID Exception Queue</h3>
+            <span class="text-xs font-semibold text-secondary">{{$rfidExceptionTotal}} pending</span>
+        </div>
+        <p class="text-xs text-secondary mb-3">Reads that did not match the active tag binding: unknown, retired, scrapped, wrong vehicle or wrong tyre.</p>
+        {{if $rfidExceptions}}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-xs text-secondary border-b border-border-subtle">
+                        <th class="py-2 pr-3 font-semibold">EPC</th>
+                        <th class="py-2 pr-3 font-semibold">Reason</th>
+                        <th class="py-2 pr-3 font-semibold">Reader</th>
+                        <th class="py-2 font-semibold">Read At</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{range $rfidExceptions}}
+                    <tr class="border-b border-border-subtle/60 last:border-0">
+                        <td class="py-2 pr-3 font-mono text-xs text-on-surface">{{.EPC}}</td>
+                        <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded-full text-xs font-medium bg-rose-soft text-rose-mid border border-rose-500/20">{{.MismatchReason}}</span></td>
+                        <td class="py-2 pr-3 text-secondary">{{.ReaderCode}}</td>
+                        <td class="py-2 text-secondary tabular-nums">{{.ReadAt.Format "02 Jan 15:04"}}</td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <p class="text-sm text-secondary">No mismatched reads. Tag bindings and vehicle context agree.</p>
+        {{end}}
     </div>
 </div>
 
