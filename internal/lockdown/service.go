@@ -118,7 +118,7 @@ func (s *Service) RequestLockdown(ctx context.Context, in RequestInput) (*Comman
 		expires := now.Add(ttl(in.TTL))
 		cmd := Command{
 			ID: "vc_" + uuid.NewString(), TenantID: tenantID, VehicleID: vehicleID,
-			CommandType: LegacyLockCommandType, ParametersJSON: string(payload),
+			CommandType: CommandTypeLockdown, ParametersJSON: string(payload),
 			Status: StatusPending, IssuedBy: defaultActor(in.IssuedBy), ApprovalStatus: approval,
 			ReasonCode: reasonCode, SourceAlertID: strings.TrimSpace(in.SourceAlertID),
 			RequestMode: ModeLockdown, ExpiresAt: &expires, CreatedAt: now,
@@ -210,7 +210,7 @@ func (s *Service) RequestUnlock(ctx context.Context, in UnlockInput) (*Command, 
 		expires := now.Add(ttl(in.TTL))
 		cmd := Command{
 			ID: "vc_" + uuid.NewString(), TenantID: tenantID, VehicleID: vehicleID,
-			CommandType: LegacyUnlockCommandType, ParametersJSON: string(payload),
+			CommandType: CommandTypeUnlock, ParametersJSON: string(payload),
 			Status: StatusPending, IssuedBy: defaultActor(in.IssuedBy), ApprovalStatus: approval,
 			ReasonCode: ReasonManualOverride, RequestMode: ModeUnlock,
 			OverrideOfCommandID: overrideID, ExpiresAt: &expires, CreatedAt: now,

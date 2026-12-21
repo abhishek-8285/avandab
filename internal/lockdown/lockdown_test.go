@@ -92,7 +92,7 @@ func TestApprovalGateOneInFlightAndOverride(t *testing.T) {
 	assert.Equal(t, lockdown.ApprovalPending, lock.ApprovalStatus)
 	assert.Equal(t, lockdown.StatusPending, lock.Status)
 	assert.Equal(t, lockdown.ModeLockdown, lock.RequestMode)
-	assert.Equal(t, lockdown.LegacyLockCommandType, lock.CommandType)
+	assert.Equal(t, lockdown.CommandTypeLockdown, lock.CommandType)
 	assert.Contains(t, lock.ParametersJSON, `"safe_stop":true`)
 	assert.NotNil(t, lock.ExpiresAt)
 	assert.Equal(t, "al-tamper", lock.SourceAlertID)
@@ -131,7 +131,7 @@ func TestApprovalGateOneInFlightAndOverride(t *testing.T) {
 	unlock, err := svc.RequestUnlock(ctx, lockdown.UnlockInput{TenantID: "tenant-a", VehicleID: "veh-a", IssuedBy: "ops"})
 	require.NoError(t, err)
 	assert.Equal(t, lockdown.ModeUnlock, unlock.RequestMode)
-	assert.Equal(t, lockdown.LegacyUnlockCommandType, unlock.CommandType)
+	assert.Equal(t, lockdown.CommandTypeUnlock, unlock.CommandType)
 	assert.Equal(t, lock.ID, unlock.OverrideOfCommandID)
 
 	_, err = svc.RequestUnlock(ctx, lockdown.UnlockInput{TenantID: "tenant-a", VehicleID: "veh-a"})
@@ -433,4 +433,24 @@ func TestLateAckDoesNotReleaseRelockedVehicle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, lockdown.StateLocked, state.Status, "late unlock ack must not release the re-locked vehicle")
 	assert.Equal(t, lock.ID, state.ActiveCommandID)
+}
+
+// 00230: the real intent is persisted in command_type and the partial unique
+// index enforces one in-flight command per vehicle and type at the DB level.
+func TestLockdownCommandTypePersistedAndInflightIndex(t *testing.T) {
+	db := openTestDB(t)
+	seedVehicle(t, db, "veh-idx", "tenant-a")
+	svc := newService(t, db, nil)
+	ctx := context.Background()
+
+	lock, err := svc.RequestLockdown(ctx, lockdown.RequestInput{TenantID: "tenant-a", VehicleID: "veh-idx"})
+	require.NoError(t, err)
+	var stored string
+	require.NoError(t, db.QueryRow(`SELECT command_type FROM vehicle_commands WHERE id = ?`, lock.ID).Scan(&stored))
+	assert.Equal(t, "LOCKDOWN", stored, "no E_STOP mapping: the row carries the real type")
+
+	_, err = db.Exec(`INSERT INTO vehicle_commands
+		(id, tenant_id, vehicle_id, command_type, status, issued_by, request_mode)
+		VALUES ('vc-dup', 'tenant-a', 'veh-idx', 'LOCKDOWN', 'pending', 'ops', 'LOCKDOWN')`)
+	assert.Error(t, err, "the partial unique index must reject a second in-flight lockdown")
 }

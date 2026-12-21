@@ -3,13 +3,10 @@
 // transitions are audited append-only, and a per-vehicle projection tracks
 // whether the vehicle is locked. Schema: migration 00223.
 //
-// LIMITATION (documented, not worked around): migration 00137's
-// vehicle_commands.command_type CHECK only accepts the legacy AV command set,
-// so LOCKDOWN is persisted as E_STOP and UNLOCK as RESUME_MISSION while
-// request_mode ('LOCKDOWN'/'UNLOCK') carries the real intent. The partial
-// unique index uq_vehicle_commands_inflight_lockdown keys on the CHECK values
-// and therefore never fires for these rows; one-in-flight is enforced
-// transactionally here. Widen the CHECK (table rebuild) to switch.
+// vehicle_commands.command_type accepts LOCKDOWN/UNLOCK directly since 00230,
+// so the real intent is persisted in command_type (request_mode carries the
+// same value) and the partial unique index
+// uq_vehicle_commands_inflight_lockdown actually matches these rows.
 package lockdown
 
 import (
@@ -40,10 +37,10 @@ const (
 	ModeUnlock   = "UNLOCK"
 )
 
-// Legacy physical command types (00137 CHECK). See the package comment.
+// Physical command types stored in vehicle_commands.command_type (00230).
 const (
-	LegacyLockCommandType   = "E_STOP"
-	LegacyUnlockCommandType = "RESUME_MISSION"
+	CommandTypeLockdown = "LOCKDOWN"
+	CommandTypeUnlock   = "UNLOCK"
 )
 
 // Approval gate values (app-enforced text, no DB enum).

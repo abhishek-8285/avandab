@@ -3513,18 +3513,32 @@ CREATE TABLE vehicle_command_events (
     occurred_at  DATETIME NOT NULL DEFAULT (datetime('now')),
     created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE vehicle_commands (
+CREATE TABLE "vehicle_commands" (
     id                TEXT PRIMARY KEY,
     tenant_id         TEXT NOT NULL DEFAULT '1',
     vehicle_id        TEXT NOT NULL,
-    command_type      TEXT NOT NULL CHECK (command_type IN ('E_STOP', 'HOLD_POSITION', 'RESUME_MISSION', 'SET_SPEED_LIMIT', 'REROUTE', 'RETURN_TO_BASE')),
+    command_type      TEXT NOT NULL CHECK (command_type IN ('E_STOP', 'HOLD_POSITION', 'RESUME_MISSION', 'SET_SPEED_LIMIT', 'REROUTE', 'RETURN_TO_BASE', 'LOCKDOWN', 'UNLOCK')),
     parameters_json   TEXT NOT NULL DEFAULT '{}',
     status            TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'transmitted', 'acknowledged', 'executed', 'failed', 'cancelled')),
     issued_by         TEXT NOT NULL,
     created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
     acknowledged_at   DATETIME,
     executed_at       DATETIME,
-    error_message     TEXT, reason_code TEXT, source_alert_id TEXT, request_mode TEXT, approval_status TEXT, approved_by TEXT, approved_at DATETIME, approval_note TEXT, dispatched_at DATETIME, attempt_count INTEGER, last_attempt_at DATETIME, device_command_id TEXT, result_code TEXT, override_of_command_id TEXT, expires_at DATETIME,
+    error_message     TEXT,
+    reason_code       TEXT,
+    source_alert_id   TEXT,
+    request_mode      TEXT,
+    approval_status   TEXT,
+    approved_by       TEXT,
+    approved_at       DATETIME,
+    approval_note     TEXT,
+    dispatched_at     DATETIME,
+    attempt_count     INTEGER,
+    last_attempt_at   DATETIME,
+    device_command_id TEXT,
+    result_code       TEXT,
+    override_of_command_id TEXT,
+    expires_at        DATETIME,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
 );
 CREATE TABLE vehicle_compliance_documents (
@@ -4980,7 +4994,7 @@ CREATE UNIQUE INDEX uq_tyre_rfid_tags_active_epc
 CREATE UNIQUE INDEX uq_tyre_rfid_tags_active_tyre
     ON tyre_rfid_tags (tyre_id) WHERE status = 'active';
 CREATE UNIQUE INDEX uq_vehicle_commands_inflight_lockdown
-    ON vehicle_commands (vehicle_id)
+    ON vehicle_commands (vehicle_id, command_type)
     WHERE command_type IN ('LOCKDOWN', 'UNLOCK')
       AND status IN ('pending', 'transmitted', 'acknowledged');
 
