@@ -157,6 +157,117 @@ func TestMakerChecker_RejectsMakerOnMakerStep(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// The maker-checker split must not depend on the step being flagged: a maker
+// who holds the approver role could otherwise approve their own submission.
+func TestMakerChecker_RejectsMakerOnUnflaggedStep(t *testing.T) {
+	db := newWorkflowTestDB(t)
+	svc := NewService(db)
+	ctx := context.Background()
+	mustDefinition(t, svc, "t1", DocumentTypePayment, nil, []StepInput{
+		{Name: "plain review", ApproverRole: "admin", RequiredApprovals: 1},
+	}, true)
+	inst, err := svc.SubmitDocument(ctx, SubmitDocumentCommand{
+		TenantID: "t1", DocumentType: DocumentTypePayment, DocumentID: "pay-2", MakerUserID: "u-maker",
+	})
+	require.NoError(t, err)
+
+	_, err = svc.Decide(ctx, DecideCommand{
+		TenantID: "t1", InstanceID: inst.ID, UserID: "u-maker", Decision: DecisionApprove,
+	})
+	require.ErrorIs(t, err, ErrMakerChecker)
+
+	_, err = svc.Decide(ctx, DecideCommand{
+		TenantID: "t1", InstanceID: inst.ID, UserID: "u-checker", Decision: DecisionApprove,
+	})
+	require.NoError(t, err)
+}
+
+// A makerless submission would silently disable maker-checker, so it is
+// rejected at submit time.
+func TestSubmitDocument_RequiresMaker(t *testing.T) {
+	db := newWorkflowTestDB(t)
+	svc := NewService(db)
+	mustDefinition(t, svc, "t1", DocumentTypeVendor, nil, []StepInput{adminStep("review")}, true)
+
+	_, err := svc.SubmitDocument(context.Background(), SubmitDocumentCommand{
+		TenantID: "t1", DocumentType: DocumentTypeVendor, DocumentID: "vend-nomaker",
+	})
+	require.ErrorIs(t, err, ErrInvalid)
+}
+
+// Inbox overdue must follow the current step's entry time, not the instance
+// start: an old instance sitting on a fresh step is not overdue yet.
+func TestInbox_OverdueMeasuredFromStepEntry(t *testing.T) {
+	db := newWorkflowTestDB(t)
+	clock := &fixedClock{t: time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)}
+	svc := NewService(db, WithClock(clock))
+	ctx := context.Background()
+	sla := 2
+	mustDefinition(t, svc, "t1", DocumentTypePurchaseOrder, nil, []StepInput{
+		adminStep("first"),
+		{Name: "second", ApproverRole: "admin", RequiredApprovals: 1, SLAHours: &sla},
+	}, true)
+	inst, err := svc.SubmitDocument(ctx, SubmitDocumentCommand{
+		TenantID: "t1", DocumentType: DocumentTypePurchaseOrder, DocumentID: "po-2", MakerUserID: "u-maker",
+	})
+	require.NoError(t, err)
+
+	// Step 1 took 3h; step 2 starts at 12:00.
+	clock.advance(3 * time.Hour)
+	_, err = svc.Decide(ctx, DecideCommand{
+		TenantID: "t1", InstanceID: inst.ID, UserID: "u-checker", Decision: DecisionApprove,
+	})
+	require.NoError(t, err)
+
+	// 12:30: 3.5h from instance start but only 30m into step 2.
+	clock.advance(30 * time.Minute)
+	inbox, err := svc.ListInbox(ctx, "t1", "u-checker", "all", 50)
+	require.NoError(t, err)
+	require.Len(t, inbox, 1)
+	assert.False(t, inbox[0].Overdue, "overdue is measured from step entry")
+	assert.Zero(t, inbox[0].HoursOverdue)
+
+	clock.advance(2 * time.Hour)
+	inbox, err = svc.ListInbox(ctx, "t1", "u-checker", "all", 50)
+	require.NoError(t, err)
+	require.Len(t, inbox, 1)
+	assert.True(t, inbox[0].Overdue)
+}
+
+// lockInstanceRow must serialize two writers on the same instance row.
+func TestLockInstanceRow_SerializesWriters(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", "file:"+t.TempDir()+"/lock.db?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	_, err = db.Exec(`CREATE TABLE workflow_instances (id TEXT, tenant_id TEXT, updated_at DATETIME);
+		INSERT INTO workflow_instances VALUES ('i-1', 't1', CURRENT_TIMESTAMP)`)
+	require.NoError(t, err)
+
+	tx1, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, lockInstanceRow(ctx, tx1, db, "t1", "i-1"))
+
+	done := make(chan error, 1)
+	go func() {
+		tx2, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer func() { _ = tx2.Rollback() }()
+		done <- lockInstanceRow(ctx, tx2, db, "t1", "i-1")
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("second lock acquired while first tx held it: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	require.NoError(t, tx1.Commit())
+	require.NoError(t, <-done)
+}
+
 func TestQuorum_CountsDistinctApproversAndAdvances(t *testing.T) {
 	db := newWorkflowTestDB(t)
 	svc := NewService(db)
@@ -270,7 +381,7 @@ func TestSLABreach_DetectsAndEmitsThroughAlertEmitter(t *testing.T) {
 		{Name: "PO review", ApproverRole: "admin", RequiredApprovals: 1, SLAHours: &sla},
 	}, true)
 	_, err := svc.SubmitDocument(ctx, SubmitDocumentCommand{
-		TenantID: "t1", DocumentType: DocumentTypePurchaseOrder, DocumentID: "po-1",
+		TenantID: "t1", DocumentType: DocumentTypePurchaseOrder, DocumentID: "po-1", MakerUserID: "u-maker",
 	})
 	require.NoError(t, err)
 

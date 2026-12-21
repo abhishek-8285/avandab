@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"transport-app/internal/database"
 	"transport-app/internal/shared"
 )
 
@@ -198,7 +199,10 @@ func (s *Service) ListInbox(ctx context.Context, tenantID, userID, scope string,
 	}
 	q := `SELECT i.id, i.document_type, i.document_id, COALESCE(d.name, ''),
 		       COALESCE(st.name, ''), COALESCE(st.step_order, 0), i.status,
-		       i.maker_user_id, i.started_at, st.sla_hours
+		       i.maker_user_id, i.started_at, st.sla_hours,
+		       COALESCE((SELECT MAX(wd.decided_at) FROM workflow_decisions wd
+		                 WHERE wd.instance_id = i.id AND wd.step_id != i.current_step_id),
+		                i.started_at) AS step_started_at
 		FROM workflow_instances i
 		JOIN workflow_definitions d ON d.id = i.workflow_definition_id
 		LEFT JOIN workflow_steps st ON st.id = i.current_step_id
@@ -224,15 +228,32 @@ func (s *Service) ListInbox(ctx context.Context, tenantID, userID, scope string,
 		var it InboxItem
 		var maker sql.NullString
 		var sla sql.NullInt64
+		var stepStarted any
 		if err := rows.Scan(&it.InstanceID, &it.DocumentType, &it.DocumentID,
 			&it.DefinitionName, &it.StepName, &it.StepOrder, &it.Status,
-			&maker, &it.StartedAt, &sla); err != nil {
+			&maker, &it.StartedAt, &sla, &stepStarted); err != nil {
 			return nil, err
 		}
 		it.MakerUserID = nullableString(maker)
 		it.SLAHours = nullableInt(sla)
 		if it.SLAHours != nil {
-			deadline := it.StartedAt.Add(time.Duration(*it.SLAHours) * time.Hour)
+			// Overdue is measured from when the current step was entered,
+			// not from instance start: an old instance on a fresh step is
+			// not overdue yet.
+			entered := it.StartedAt
+			switch v := stepStarted.(type) {
+			case time.Time:
+				entered = v
+			case string:
+				if ts, perr := parseWorkflowTime(v); perr == nil {
+					entered = ts
+				}
+			case []byte:
+				if ts, perr := parseWorkflowTime(string(v)); perr == nil {
+					entered = ts
+				}
+			}
+			deadline := entered.Add(time.Duration(*it.SLAHours) * time.Hour)
 			if now.After(deadline) {
 				it.Overdue = true
 				it.HoursOverdue = int64(now.Sub(deadline).Hours())
@@ -262,6 +283,11 @@ func (s *Service) Decide(ctx context.Context, cmd DecideCommand) (*InstanceDetai
 		return nil, fmt.Errorf("%w: unknown decision %q", ErrInvalid, cmd.Decision)
 	}
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		// Serialize concurrent votes on this instance: without the lock two
+		// approvals can each count only themselves and neither reaches quorum.
+		if err := lockInstanceRow(ctx, tx, s.db, string(tenant), cmd.InstanceID); err != nil {
+			return err
+		}
 		inst, err := getInstanceRow(ctx, tx, string(tenant), cmd.InstanceID)
 		if err != nil {
 			return err
@@ -365,6 +391,26 @@ func transitionInstance(ctx context.Context, tx *sql.Tx, tenantID string, inst *
 	return nil
 }
 
+// lockInstanceRow serializes decisions on one instance. Postgres takes a row
+// lock; SQLite has no FOR UPDATE, so a no-op write upgrades the transaction to
+// a write lock and the peer waits instead of counting a stale quorum.
+func lockInstanceRow(ctx context.Context, tx *sql.Tx, db *sql.DB, tenantID, instanceID string) error {
+	if database.IsPostgres(db) {
+		var id string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM workflow_instances WHERE tenant_id = ? AND id = ? FOR UPDATE`,
+			tenantID, instanceID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	_, err := tx.ExecContext(ctx,
+		`UPDATE workflow_instances SET updated_at = updated_at WHERE tenant_id = ? AND id = ?`,
+		tenantID, instanceID)
+	return err
+}
+
 // authorizeStep enforces approver identity plus maker-checker separation.
 func authorizeStep(ctx context.Context, q queryer, userID string, step *Step, makerUserID *string) error {
 	if step == nil {
@@ -384,7 +430,10 @@ func authorizeStep(ctx context.Context, q queryer, userID string, step *Step, ma
 	if !authorized {
 		return ErrNotApprover
 	}
-	if step.IsMakerStep && makerUserID != nil && *makerUserID != "" && *makerUserID == userID {
+	// Maker-checker applies on every step, not only flagged ones: a maker
+	// who happens to hold the approver role must never approve their own
+	// submission.
+	if makerUserID != nil && *makerUserID != "" && *makerUserID == userID {
 		return ErrMakerChecker
 	}
 	return nil

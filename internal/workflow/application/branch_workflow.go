@@ -681,6 +681,11 @@ func (s *Service) SubmitDocument(ctx context.Context, cmd SubmitDocumentCommand)
 	if !cmd.DocumentType.Valid() || strings.TrimSpace(cmd.DocumentID) == "" {
 		return nil, fmt.Errorf("%w: document type and document id are required", ErrInvalid)
 	}
+	// Maker-checker needs the maker identity on every instance; without it
+	// the separation check silently disappears.
+	if strings.TrimSpace(cmd.MakerUserID) == "" {
+		return nil, fmt.Errorf("%w: maker user is required", ErrInvalid)
+	}
 	facility := normalizeFacility(cmd.FacilityID)
 	var out *Instance
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
