@@ -251,7 +251,7 @@ func (s *Service) CreateFromAlert(ctx context.Context, in CreateFromAlertInput) 
 	if userID.String != "" {
 		var phone sql.NullString
 		var name sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT phone, name FROM users WHERE id = $1`, userID.String).
+		if err := tx.QueryRowContext(ctx, `SELECT phone, name FROM users WHERE id = $1 AND tenant_id = $2`, userID.String, tenantID).
 			Scan(&phone, &name); err != nil && err != sql.ErrNoRows {
 			return nil, fmt.Errorf("load alert target: %w", err)
 		}
@@ -494,18 +494,29 @@ func (s *Service) Trigger(ctx context.Context, tenantID, jobID string) (*Attempt
 	return s.attemptByID(ctx, tenantID, attemptID)
 }
 
+// staleDialAfter is how long a 'dialing' claim may sit before a crashed
+// attempt is reclaimed: RunDue only picks 'queued', so without this a crash
+// between the CAS and the provider call strands the job forever.
+const staleDialAfter = 5 * time.Minute
+
 // RunDue dials queued jobs whose next_attempt_at has passed. It is the worker
 // entry point and the deterministic hook the retry tests drive.
 func (s *Service) RunDue(ctx context.Context, limit int) (int, error) {
 	if limit <= 0 {
 		limit = 50
 	}
+	now := s.now().UTC()
+	if _, err := s.db.ExecContext(ctx, `UPDATE call_jobs
+		SET status = 'queued', next_attempt_at = $1, updated_at = $1
+		WHERE status = 'dialing' AND updated_at < $2`, now, now.Add(-staleDialAfter)); err != nil {
+		return 0, fmt.Errorf("reclaim stale dialing: %w", err)
+	}
 	type due struct{ id, tenant string }
 	jobs, err := func() ([]due, error) {
 		rows, err := s.db.QueryContext(ctx, `
 			SELECT id, tenant_id FROM call_jobs
 			WHERE status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= $1)
-			ORDER BY created_at LIMIT $2`, s.now().UTC(), limit)
+			ORDER BY created_at LIMIT $2`, now, limit)
 		if err != nil {
 			return nil, err
 		}

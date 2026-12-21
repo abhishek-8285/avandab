@@ -191,3 +191,19 @@ func TestPurposeForProviderCall(t *testing.T) {
 	_, err = svc.PurposeForProviderCall(ctx, "CA-unknown")
 	assert.ErrorIs(t, err, calljobs.ErrAttemptNotFound)
 }
+
+// The on-call user phone must come from the alert's tenant: a user row in
+// another tenant can never supply the number.
+func TestCreateFromAlertUserPhoneIsTenantScoped(t *testing.T) {
+	db := openTestDB(t)
+	svc := newTestService(t, db, &fakeProvider{}, nil)
+	ctx := context.Background()
+
+	seedAlert(t, db, "al-user", "tenant-a", "open", `{}`)
+	mustExec(t, db, `INSERT INTO users (id, tenant_id, email, phone, password_hash, name, role_id, status)
+		VALUES ('u-other', 'tenant-b', 'other@example.com', '+919899999999', 'x', 'Other', (SELECT id FROM roles LIMIT 1), 'active')`)
+	mustExec(t, db, `UPDATE alerts SET user_id = 'u-other' WHERE id = 'al-user'`)
+
+	_, err := svc.CreateFromAlert(ctx, calljobs.CreateFromAlertInput{TenantID: "tenant-a", AlertID: "al-user"})
+	assert.ErrorIs(t, err, calljobs.ErrNoPhone, "foreign tenant user phone must not be used")
+}
