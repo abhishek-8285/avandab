@@ -123,8 +123,8 @@ func (s *Service) CreateFromOffer(ctx context.Context, in CreateFromOfferInput) 
 	}
 
 	var live int
-	// shortcut: one-live-call is a transactional check, not a unique index
-	// (00225 owns the schema); concurrent creators on PG could still race.
+	// Fast typed answer; uq_call_jobs_dispatch_live (00233) is the
+	// authoritative guard against concurrent creators.
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM call_jobs
 		WHERE tenant_id = $1 AND dispatch_offer_id = $2
@@ -165,6 +165,11 @@ func (s *Service) CreateFromOffer(ctx context.Context, in CreateFromOfferInput) 
 		VALUES ($1, $2, 'dispatch_ai', $3, $4, 'driver', $5, $6, 'driver', $7, $8, $9, 'queued', $10, $10, $10)`,
 		id, tenantID, bookingID, offerID, driverID, name, resolved, source, s.provider.Name(), now)
 	if err != nil {
+		// uq_call_jobs_dispatch_live: a concurrent creator opened a live
+		// dispatch call for this offer between the check and this insert.
+		if isUniqueViolation(err) {
+			return nil, ErrLiveCallExists
+		}
 		return nil, fmt.Errorf("create call job: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -450,6 +455,10 @@ func (s *Service) Trigger(ctx context.Context, tenantID, jobID string) (*Attempt
 		       next_attempt_at = NULL, updated_at = $3
 		WHERE id = $1 AND tenant_id = $2 AND status = 'queued'`, jobID, tenantID, now)
 	if err != nil {
+		// A racing live call for the same offer won the index.
+		if isUniqueViolation(err) {
+			return nil, ErrLiveCallExists
+		}
 		return nil, fmt.Errorf("claim call job: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
@@ -1002,4 +1011,15 @@ func parseDBTime(ns sql.NullString) *time.Time {
 		}
 	}
 	return nil
+}
+
+// isUniqueViolation normalizes SQLite and Postgres unique errors.
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unique constraint failed") ||
+		strings.Contains(msg, "duplicate key") ||
+		strings.Contains(msg, "23505")
 }

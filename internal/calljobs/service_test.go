@@ -151,15 +151,21 @@ func TestCreateFromOffer_PhoneResolutionOneLiveCallAndTenantScope(t *testing.T) 
 	_, err = svc.CreateFromOffer(ctx, calljobs.CreateFromOfferInput{TenantID: "tenant-a", OfferID: offerID})
 	assert.ErrorIs(t, err, calljobs.ErrLiveCallExists)
 
-	// The trigger path enforces it too, even for a row inserted behind the
-	// service's back (concurrent creator / manual DB fix).
-	_, err = svc.Trigger(ctx, "tenant-a", job.ID)
-	require.NoError(t, err)
+	// The partial unique index now owns dispatch_ai uniqueness: a second live
+	// dispatch call cannot even be inserted behind the service's back.
+	_, err = db.Exec(`INSERT INTO call_jobs (id, tenant_id, purpose, dispatch_offer_id, recipient_type,
+		recipient_id, recipient_phone, provider, status, next_attempt_at)
+		VALUES ('cj-dup', 'tenant-a', 'dispatch_ai', $1, 'driver', $2, '+919876543210', 'fake', 'queued', datetime('now'))`,
+		offerID, driverID)
+	require.Error(t, err, "uq_call_jobs_dispatch_live rejects a second live dispatch call")
+
+	// The trigger path still guards any live call for the offer, including a
+	// purpose outside the index predicate.
 	mustExec(t, db, `INSERT INTO call_jobs (id, tenant_id, purpose, dispatch_offer_id, recipient_type,
 		recipient_id, recipient_phone, provider, status, next_attempt_at)
-		VALUES ('cj-racer', 'tenant-a', 'dispatch_ai', $1, 'driver', $2, '+919876543210', 'fake', 'queued', datetime('now'))`,
+		VALUES ('cj-racer', 'tenant-a', 'alert_ivr', $1, 'driver', $2, '+919876543210', 'fake', 'queued', datetime('now'))`,
 		offerID, driverID)
-	_, err = svc.Trigger(ctx, "tenant-a", "cj-racer")
+	_, err = svc.Trigger(ctx, "tenant-a", job.ID)
 	assert.ErrorIs(t, err, calljobs.ErrLiveCallExists)
 
 	// Cross-tenant read looks like a missing row.
