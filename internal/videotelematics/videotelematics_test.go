@@ -459,6 +459,17 @@ func TestVideoTelematics_TenantIsolation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	// Tenant B cannot write Tenant A's dashcam profile through a foreign
+	// vehicle id, and the upsert never crosses the tenant boundary.
+	_, err = svc.ConfigureProfile(ctx, "tenant-vid-b", "veh-cam-1", videotelematics.ConfigureDashcamProfileInput{
+		CameraSerial: "HIJACKED",
+	})
+	assert.ErrorIs(t, err, videotelematics.ErrVehicleNotFound)
+	profA, err := svc.GetProfile(ctx, "tenant-vid-a", "veh-cam-1")
+	require.NoError(t, err)
+	require.NotNil(t, profA)
+	assert.Equal(t, "CAM-A-01", profA.CameraSerial)
+
 	// Tenant A should only see veh-cam-1
 	listA, err := svc.ListDashcamVehicles(ctx, "tenant-vid-a")
 	require.NoError(t, err)

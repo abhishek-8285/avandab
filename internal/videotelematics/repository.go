@@ -11,6 +11,7 @@ import (
 
 // Repository defines data access operations for video telematics.
 type Repository interface {
+	VehicleExists(ctx context.Context, tenantID, vehicleID string) (bool, error)
 	UpsertDashcamProfile(ctx context.Context, p *DashcamProfile) error
 	GetDashcamProfile(ctx context.Context, tenantID, vehicleID string) (*DashcamProfile, error)
 	ListDashcamVehicles(ctx context.Context, tenantID string) ([]VideoVehicleStatus, error)
@@ -42,6 +43,16 @@ type SQLRepository struct {
 // NewSQLRepository creates a new video telematics SQL repository.
 func NewSQLRepository(db *sql.DB) *SQLRepository {
 	return &SQLRepository{db: db}
+}
+
+// VehicleExists is the tenant-scoped ownership check before a profile write.
+func (r *SQLRepository) VehicleExists(ctx context.Context, tenantID, vehicleID string) (bool, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM vehicles
+		WHERE id = $1 AND tenant_id = $2`, vehicleID, tenantID).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func (r *SQLRepository) UpsertDashcamProfile(ctx context.Context, p *DashcamProfile) error {
@@ -82,7 +93,8 @@ func (r *SQLRepository) UpsertDashcamProfile(ctx context.Context, p *DashcamProf
 		live_stream_supported = EXCLUDED.live_stream_supported,
 		firmware_version = EXCLUDED.firmware_version,
 		status = EXCLUDED.status,
-		updated_at = EXCLUDED.updated_at`
+		updated_at = EXCLUDED.updated_at
+	WHERE vehicle_dashcam_profiles.tenant_id = EXCLUDED.tenant_id`
 
 	_, err := r.db.ExecContext(ctx, query,
 		p.VehicleID, p.TenantID, p.CameraMakeModel, p.CameraSerial,

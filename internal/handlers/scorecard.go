@@ -249,6 +249,10 @@ func (h *VideoTelematicsHandlers) APIConfigureProfile(w http.ResponseWriter, r *
 
 	profile, err := h.service().ConfigureProfile(r.Context(), tenantID, vehicleID, in)
 	if err != nil {
+		if errors.Is(err, videotelematics.ErrVehicleNotFound) {
+			writeVideoError(w, http.StatusNotFound, "vehicle not found")
+			return
+		}
 		writeVideoError(w, http.StatusBadRequest, err.Error())
 		return
 	}
