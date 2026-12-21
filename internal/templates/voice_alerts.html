@@ -1,0 +1,95 @@
+{{template "page_header.html" (dict "Title" "In-Cab Voice Alerts" "Subtitle" "Localized spoken alerts and the playback queue" )}}
+
+{{if .Error}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.Error}}</div>
+{{end}}
+{{if .Flash}}
+<div class="mb-5 p-4 rounded-xl bg-emerald-soft border border-emerald-500/20 text-emerald-strong text-sm font-medium">{{.Flash}}</div>
+{{end}}
+
+<div class="grid gap-5 lg:grid-cols-2 mb-5">
+    <form method="POST" action="/voice-alerts/templates" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Save template</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <input name="alert_code" required placeholder="alert code" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="language" placeholder="language (en-IN)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="title" placeholder="title" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+            <input name="tts_voice" placeholder="tts voice" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <select name="priority" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <option value="NORMAL">NORMAL</option><option value="LOW">LOW</option>
+                <option value="HIGH">HIGH</option><option value="CRITICAL">CRITICAL</option>
+            </select>
+            <textarea name="body_template" required placeholder="body template, e.g. Vehicle {{"{{"}}.reg{{"}}"}} is overspeeding" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2"></textarea>
+            <label class="flex items-center gap-2 text-sm text-secondary"><input type="checkbox" name="enabled" value="1" checked> enabled</label>
+        </div>
+        <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Save template</button>
+    </form>
+
+    <form method="POST" action="/voice-alerts/queue" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Queue an alert</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <input name="vehicle_id" required placeholder="vehicle id" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="driver_id" placeholder="driver id (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="alert_code" required placeholder="alert code" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="priority" placeholder="priority (template default)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="dedupe_key" placeholder="dedupe key (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+        </div>
+        <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Queue alert</button>
+    </form>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden mb-5">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Templates</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Code</th><th class="px-4 py-3">Language</th><th class="px-4 py-3">Priority</th><th class="px-4 py-3">Body</th><th class="px-4 py-3">Enabled</th>
+            </tr></thead>
+            <tbody>
+            {{range .Templates}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3 font-mono text-xs">{{.AlertCode}}</td>
+                    <td class="px-4 py-3">{{.Language}}</td>
+                    <td class="px-4 py-3">{{.Priority}}</td>
+                    <td class="px-4 py-3 text-text-muted">{{.BodyTemplate}}</td>
+                    <td class="px-4 py-3">{{if .Enabled}}yes{{else}}no{{end}}</td>
+                </tr>
+            {{else}}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-text-muted">No templates yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Playback queue</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Vehicle</th><th class="px-4 py-3">Language</th><th class="px-4 py-3">Priority</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Text</th><th class="px-4 py-3 text-right">Ack</th>
+            </tr></thead>
+            <tbody>
+            {{range .Queue}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3 font-mono text-xs">{{.VehicleID}}</td>
+                    <td class="px-4 py-3">{{.Language}}</td>
+                    <td class="px-4 py-3">{{.Priority}}</td>
+                    <td class="px-4 py-3">{{.Status}}</td>
+                    <td class="px-4 py-3 text-text-muted">{{.RenderedText}}</td>
+                    <td class="px-4 py-3 text-right">
+                        <form method="POST" action="/voice-alerts/queue/{{.ID}}/ack" class="flex gap-2 justify-end">
+                            <select name="status" class="px-2 py-1 rounded-lg border border-border-subtle bg-surface text-xs">
+                                <option value="ACKED">ACKED</option><option value="PLAYED">PLAYED</option><option value="FAILED">FAILED</option>
+                            </select>
+                            <button class="px-3 py-1 rounded-lg border border-border-subtle text-xs font-semibold">Record</button>
+                        </form>
+                    </td>
+                </tr>
+            {{else}}
+                <tr><td colspan="6" class="px-4 py-6 text-center text-text-muted">Queue is empty.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
