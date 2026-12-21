@@ -207,3 +207,44 @@ func TestTenantIsolation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, list)
 }
+
+// 00231: the retry cap lives on the row, not in the caller.
+func TestRetryCapIsPersisted(t *testing.T) {
+	db := openTestDB(t)
+	svc := ptt.NewService(db, ptt.Options{MaxAttempts: 1})
+	ctx := context.Background()
+	_, _, err := svc.Send(ctx, ptt.SendInput{
+		TenantID: "tenant-a", VehicleID: "veh-1", Direction: ptt.DispatchToDriver,
+		AudioURL: "https://audio.example/out.m4a",
+	})
+	require.NoError(t, err)
+	m, err := svc.FetchNext(ctx, "tenant-a", "veh-1")
+	require.NoError(t, err)
+	assert.Equal(t, 1, m.Attempts, "claiming counts an attempt")
+	_, err = svc.Ack(ctx, "tenant-a", m.ID, ptt.StatusFailed)
+	require.NoError(t, err)
+	_, err = svc.Retry(ctx, "tenant-a", m.ID)
+	require.ErrorIs(t, err, ptt.ErrRetriesExhausted)
+}
+
+// 00231: Ack/Retry honor the persisted deadline and close the row.
+func TestExpiryUsesRowDeadline(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	svc := ptt.NewService(db, ptt.Options{Now: func() time.Time { return now }})
+	m, _, err := svc.Send(ctx, ptt.SendInput{
+		TenantID: "tenant-a", VehicleID: "veh-1", Direction: ptt.DispatchToDriver,
+		AudioURL: "https://audio.example/out.m4a",
+	})
+	require.NoError(t, err)
+	assert.NotEmpty(t, m.EligibleAfter)
+	assert.NotEmpty(t, m.ExpiresAt)
+
+	now = now.Add(16 * time.Minute) // past the NORMAL 15m TTL, stored on the row
+	_, err = svc.Ack(ctx, "tenant-a", m.ID, ptt.StatusDelivered)
+	require.ErrorIs(t, err, ptt.ErrExpired)
+	got, err := svc.Get(ctx, "tenant-a", m.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ptt.StatusCancelled, got.Status, "expiry closes the message as CANCELLED")
+}

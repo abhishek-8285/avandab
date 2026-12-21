@@ -16,6 +16,8 @@ var (
 	ErrIllegalStatus = errors.New("ptt: illegal message status transition")
 	// ErrExpired means the safe-delivery window closed before pickup.
 	ErrExpired = errors.New("ptt: message expired")
+	// ErrRetriesExhausted means the persisted attempt count hit the cap.
+	ErrRetriesExhausted = errors.New("ptt: retry limit reached")
 )
 
 // Directions.
@@ -77,9 +79,9 @@ func CanTransition(from, to string) bool {
 	return false
 }
 
-// Message is one PTT log row plus the delivery window computed from the
-// authoritative 00204 columns: sent_at is the eligible-after time for
-// outbound messages, and the expiry is created_at + a priority TTL.
+// Message is one PTT log row. attempts, eligible_after and expires_at are
+// persisted 00231 columns: the delivery window is no longer recomputed from
+// created_at at read time.
 type Message struct {
 	ID              string `json:"id"`
 	TenantID        string `json:"tenant_id"`
@@ -101,7 +103,7 @@ type Message struct {
 	PlayedAt        string `json:"played_at,omitempty"`
 	CreatedAt       string `json:"created_at"`
 	UpdatedAt       string `json:"updated_at"`
-	// EligibleAfter and ExpiresAt are computed, not columns.
-	EligibleAfter string `json:"eligible_after,omitempty"`
-	ExpiresAt     string `json:"expires_at,omitempty"`
+	Attempts        int    `json:"attempts"`
+	EligibleAfter   string `json:"eligible_after,omitempty"`
+	ExpiresAt       string `json:"expires_at,omitempty"`
 }

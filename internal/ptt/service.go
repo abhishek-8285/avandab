@@ -12,12 +12,18 @@ import (
 
 func newID() string { return uuid.NewString() }
 
+// DefaultMaxAttempts caps delivery attempts per message unless Options
+// overrides it.
+const DefaultMaxAttempts = 5
+
 // Options tunes a Service. Zero values keep the defaults.
 type Options struct {
 	// Now overrides the clock in tests.
 	Now func() time.Time
 	// TTL resolves the safe-delivery window per priority.
 	TTL func(priority string) time.Duration
+	// MaxAttempts caps retries; the counter is persisted on the row.
+	MaxAttempts int
 }
 
 // Service owns the PTT send/fetch/ack lifecycle.
@@ -57,19 +63,31 @@ func (s *Service) ttl(priority string) time.Duration {
 	}
 }
 
-// decorate fills the computed delivery window. sent_at is the eligible-after
-// time for outbound messages; expiry is created_at + priority TTL.
+func (s *Service) maxAttempts() int {
+	if s.opt.MaxAttempts > 0 {
+		return s.opt.MaxAttempts
+	}
+	return DefaultMaxAttempts
+}
+
+// decorate fills legacy gaps only: rows written before 00231 have no
+// eligible_after/expires_at, so fall back to sent_at and created_at + TTL.
 func (s *Service) decorate(m Message) Message {
-	if m.SentAt != "" {
+	if m.EligibleAfter == "" {
 		m.EligibleAfter = m.SentAt
 	}
-	if created := ParseDBTime(m.CreatedAt); !created.IsZero() {
-		m.ExpiresAt = DBTime(created.Add(s.ttl(m.Priority)))
+	if m.ExpiresAt == "" {
+		if created := ParseDBTime(m.CreatedAt); !created.IsZero() {
+			m.ExpiresAt = DBTime(created.Add(s.ttl(m.Priority)))
+		}
 	}
 	return m
 }
 
 func (s *Service) expired(m Message, now time.Time) bool {
+	if exp := ParseDBTime(m.ExpiresAt); !exp.IsZero() {
+		return !now.Before(exp)
+	}
 	created := ParseDBTime(m.CreatedAt)
 	if created.IsZero() {
 		return false
@@ -145,14 +163,12 @@ func (s *Service) Send(ctx context.Context, in SendInput) (Message, bool, error)
 		language = "en"
 	}
 	now := s.now()
+	eligible := in.EligibleAfter
+	if eligible.IsZero() {
+		eligible = now
+	}
 	sentAt := ""
-	if direction == DispatchToDriver {
-		eligible := in.EligibleAfter
-		if eligible.IsZero() {
-			eligible = now
-		}
-		sentAt = DBTime(eligible)
-	} else {
+	if direction == DriverToDispatch {
 		sentAt = DBTime(now)
 	}
 	m, created, err := s.repo.Insert(ctx, Message{
@@ -171,6 +187,8 @@ func (s *Service) Send(ctx context.Context, in SendInput) (Message, bool, error)
 		Priority:        priority,
 		IdempotencyKey:  strings.TrimSpace(in.IdempotencyKey),
 		SentAt:          sentAt,
+		EligibleAfter:   DBTime(eligible),
+		ExpiresAt:       DBTime(now.Add(s.ttl(priority))),
 	})
 	if err != nil {
 		return Message{}, false, err
@@ -231,6 +249,12 @@ func (s *Service) Ack(ctx context.Context, tenantID, id, status string) (Message
 	if m.Status == to {
 		return s.decorate(m), nil
 	}
+	if s.expired(m, s.now()) {
+		if CanTransition(m.Status, StatusCancelled) {
+			_, _ = s.repo.UpdateStatus(ctx, tenantID, id, m.Status, StatusCancelled, DBTime(s.now()))
+		}
+		return Message{}, ErrExpired
+	}
 	if !CanTransition(m.Status, to) {
 		return Message{}, fmt.Errorf("%w: %s -> %s", ErrIllegalStatus, m.Status, to)
 	}
@@ -241,21 +265,31 @@ func (s *Service) Ack(ctx context.Context, tenantID, id, status string) (Message
 	return s.decorate(updated), nil
 }
 
-// Retry re-queues a failed message. shortcut: 00204 has no attempts column,
-// so the retry cap is not persisted here; callers own the policy.
+// Retry re-queues a failed message while the persisted attempt count is below
+// the configured cap.
 func (s *Service) Retry(ctx context.Context, tenantID, id string) (Message, error) {
 	tenantID, err := requireTenant(tenantID)
 	if err != nil {
 		return Message{}, err
 	}
+	now := s.now()
 	m, err := s.repo.Get(ctx, tenantID, id)
 	if err != nil {
 		return Message{}, err
 	}
+	if s.expired(m, now) {
+		if CanTransition(m.Status, StatusCancelled) {
+			_, _ = s.repo.UpdateStatus(ctx, tenantID, id, m.Status, StatusCancelled, DBTime(now))
+		}
+		return Message{}, ErrExpired
+	}
 	if !CanTransition(m.Status, StatusQueued) {
 		return Message{}, fmt.Errorf("%w: %s -> %s", ErrIllegalStatus, m.Status, StatusQueued)
 	}
-	updated, err := s.repo.UpdateStatus(ctx, tenantID, id, m.Status, StatusQueued, DBTime(s.now()))
+	if m.Attempts >= s.maxAttempts() {
+		return Message{}, fmt.Errorf("%w: %d attempts", ErrRetriesExhausted, m.Attempts)
+	}
+	updated, err := s.repo.Requeue(ctx, tenantID, id, m.Status, DBTime(now))
 	if err != nil {
 		return Message{}, err
 	}

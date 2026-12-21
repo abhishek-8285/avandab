@@ -2694,6 +2694,9 @@ type PttMessage struct {
 	PlayedAt        sql.NullTime   `json:"played_at"`
 	CreatedAt       time.Time      `json:"created_at"`
 	UpdatedAt       time.Time      `json:"updated_at"`
+	Attempts        int64          `json:"attempts"`
+	EligibleAfter   time.Time      `json:"eligible_after"`
+	ExpiresAt       sql.NullTime   `json:"expires_at"`
 }
 
 type RazorpayOrder struct {

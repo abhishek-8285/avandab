@@ -2622,7 +2622,7 @@ CREATE TABLE ptt_messages (
     played_at        DATETIME,
     created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at       DATETIME NOT NULL DEFAULT (datetime('now'))
-);
+, attempts INTEGER NOT NULL DEFAULT 0, eligible_after DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00', expires_at DATETIME);
 CREATE TABLE razorpay_orders (
     order_id     TEXT PRIMARY KEY,
     tenant_id    TEXT NOT NULL,

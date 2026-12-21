@@ -48,14 +48,16 @@ func nullable(v string) any {
 
 const messageColumns = `id, tenant_id, vehicle_id, device_id, driver_id, trip_id, direction,
 	audio_url, audio_bytes, duration_seconds, transcript, language, priority, status,
-	idempotency_key, sent_at, delivered_at, played_at, created_at, updated_at`
+	idempotency_key, sent_at, delivered_at, played_at, created_at, updated_at,
+	attempts, eligible_after, expires_at`
 
 func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	var m Message
-	var device, driver, trip, sent, delivered, played, created, updated sql.NullString
+	var device, driver, trip, sent, delivered, played, created, updated, eligible, expires sql.NullString
 	err := row.Scan(&m.ID, &m.TenantID, &m.VehicleID, &device, &driver, &trip, &m.Direction,
 		&m.AudioURL, &m.AudioBytes, &m.DurationSeconds, &m.Transcript, &m.Language, &m.Priority,
-		&m.Status, &m.IdempotencyKey, &sent, &delivered, &played, &created, &updated)
+		&m.Status, &m.IdempotencyKey, &sent, &delivered, &played, &created, &updated,
+		&m.Attempts, &eligible, &expires)
 	if err != nil {
 		return Message{}, err
 	}
@@ -67,6 +69,8 @@ func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	m.PlayedAt = nullStr(played)
 	m.CreatedAt = nullStr(created)
 	m.UpdatedAt = nullStr(updated)
+	m.EligibleAfter = nullStr(eligible)
+	m.ExpiresAt = nullStr(expires)
 	return m, nil
 }
 
@@ -77,12 +81,13 @@ func (r *Repository) Insert(ctx context.Context, m Message) (Message, bool, erro
 	res, err := r.db.ExecContext(ctx, `INSERT INTO ptt_messages
 		(id, tenant_id, vehicle_id, device_id, driver_id, trip_id, direction, audio_url,
 		 audio_bytes, duration_seconds, transcript, language, priority, status,
-		 idempotency_key, sent_at, created_at, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17)
+		 idempotency_key, sent_at, created_at, updated_at, attempts, eligible_after, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17,0,$18,$19)
 		ON CONFLICT DO NOTHING`,
 		m.ID, m.TenantID, m.VehicleID, nullable(m.DeviceID), nullable(m.DriverID), nullable(m.TripID),
 		m.Direction, m.AudioURL, m.AudioBytes, m.DurationSeconds, m.Transcript, m.Language,
-		m.Priority, StatusQueued, m.IdempotencyKey, nullable(m.SentAt), now)
+		m.Priority, StatusQueued, m.IdempotencyKey, nullable(m.SentAt), now,
+		m.EligibleAfter, nullable(m.ExpiresAt))
 	if err != nil {
 		return Message{}, false, fmt.Errorf("insert ptt message: %w", err)
 	}
@@ -172,7 +177,7 @@ func (r *Repository) List(ctx context.Context, tenantID string, f ListFilter) ([
 func (r *Repository) NextQueued(ctx context.Context, tenantID, vehicleID, now string) (Message, error) {
 	row := r.db.QueryRowContext(ctx, `SELECT `+messageColumns+` FROM ptt_messages
 		WHERE tenant_id = $1 AND vehicle_id = $2 AND direction = 'DISPATCH_TO_DRIVER'
-		  AND status = 'QUEUED' AND (sent_at IS NULL OR sent_at = '' OR sent_at <= $3)
+		  AND status = 'QUEUED' AND eligible_after <= $3
 		ORDER BY CASE priority WHEN 'URGENT' THEN 4 WHEN 'HIGH' THEN 3 WHEN 'NORMAL' THEN 2 ELSE 1 END DESC,
 		         created_at ASC
 		LIMIT 1`, tenantID, vehicleID, now)
@@ -186,14 +191,30 @@ func (r *Repository) NextQueued(ctx context.Context, tenantID, vehicleID, now st
 	return m, nil
 }
 
-// Claim moves a QUEUED message to SENT atomically.
+// Claim moves a QUEUED message to SENT atomically and counts the attempt.
 func (r *Repository) Claim(ctx context.Context, tenantID, id, now string) (Message, error) {
 	res, err := r.db.ExecContext(ctx, `UPDATE ptt_messages
-		SET status = 'SENT', sent_at = CASE WHEN sent_at IS NULL OR sent_at = '' THEN $1 ELSE sent_at END,
+		SET status = 'SENT', attempts = attempts + 1,
+		    sent_at = CASE WHEN sent_at IS NULL OR sent_at = '' THEN $1 ELSE sent_at END,
 		    updated_at = $1
 		WHERE id = $2 AND tenant_id = $3 AND status = 'QUEUED'`, now, id, tenantID)
 	if err != nil {
 		return Message{}, fmt.Errorf("claim ptt message: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Message{}, ErrIllegalStatus
+	}
+	return r.Get(ctx, tenantID, id)
+}
+
+// Requeue returns a FAILED message to the queue. The attempt cap is enforced
+// by the caller from the persisted attempts counter.
+func (r *Repository) Requeue(ctx context.Context, tenantID, id, from, now string) (Message, error) {
+	res, err := r.db.ExecContext(ctx, `UPDATE ptt_messages
+		SET status = 'QUEUED', eligible_after = $1, updated_at = $1
+		WHERE id = $2 AND tenant_id = $3 AND status = $4`, now, id, tenantID, from)
+	if err != nil {
+		return Message{}, fmt.Errorf("requeue ptt message: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return Message{}, ErrIllegalStatus
@@ -207,7 +228,7 @@ func (r *Repository) UpdateStatus(ctx context.Context, tenantID, id, from, to, n
 	res, err := r.db.ExecContext(ctx, `UPDATE ptt_messages
 		SET status = $1,
 		    sent_at = CASE WHEN $1 IN ('SENT','DELIVERED','PLAYED') AND (sent_at IS NULL OR sent_at = '') THEN $2
-		                   WHEN $1 = 'QUEUED' THEN $2 ELSE sent_at END,
+		                   ELSE sent_at END,
 		    delivered_at = CASE WHEN $1 IN ('DELIVERED','PLAYED') AND delivered_at IS NULL THEN $2 ELSE delivered_at END,
 		    played_at = CASE WHEN $1 = 'PLAYED' THEN $2 ELSE played_at END,
 		    updated_at = $2
