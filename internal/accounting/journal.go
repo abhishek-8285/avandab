@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"transport-app/internal/repository"
 )
 
 // Voucher types mirror the CHECK constraint on journal_vouchers.
@@ -98,7 +100,29 @@ func (s *Service) PostVoucher(ctx context.Context, in PostVoucherInput) (Voucher
 		out = v
 		return nil
 	})
+	if err != nil && in.SourceTable != "" && in.SourceID != "" && isUniqueViolation(err) &&
+		repository.TxFromContext(ctx) == nil {
+		// A concurrent post won the source-document race and 00228's partial
+		// unique index rejected ours. The failed tx is rolled back, so read
+		// the winner in a fresh one and return it instead of double posting.
+		if existing, ferr := s.findVoucherBySource(ctx, tenant, in.SourceTable, in.SourceID); ferr == nil && existing != nil {
+			existing.AlreadyPosted = true
+			return *existing, nil
+		}
+	}
 	return out, err
+}
+
+// findVoucherBySource runs the source-document lookup outside a failed
+// transaction (Postgres aborts one after a unique violation).
+func (s *Service) findVoucherBySource(ctx context.Context, tenant, table, id string) (*Voucher, error) {
+	var v *Voucher
+	err := s.withTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		existing, err := findVoucherBySourceTx(ctx, tx, tenant, table, id)
+		v = existing
+		return err
+	})
+	return v, err
 }
 
 func validateVoucherLines(lines []VoucherLine) error {
