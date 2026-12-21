@@ -91,6 +91,8 @@ type handlerGroups struct {
 	VoiceAlerts *VoiceAlertHandlers
 	// LowFuel powers the latched low-fuel state console (alerts RBAC).
 	LowFuel *LowFuelHandlers
+	// VoiceEscalation powers the multilingual escalation ladder (alerts RBAC).
+	VoiceEscalation *VoiceEscalationHandlers
 	// PTT powers push-to-talk message logging and cab delivery (trips RBAC).
 	PTT *PTTHandlers
 	// LoadPlan builds and sequences vehicle loads (trips RBAC).
@@ -134,6 +136,7 @@ func (a *App) initWaveHandlers() {
 	a.FOTA = NewFOTAHandlers(a)
 	a.VoiceAlerts = NewVoiceAlertHandlers(a)
 	a.LowFuel = NewLowFuelHandlers(a)
+	a.VoiceEscalation = NewVoiceEscalationHandlers(a)
 	a.PTT = NewPTTHandlers(a)
 	a.LoadPlan = NewLoadPlanHandlers(a)
 	a.CoachingReports = NewCoachingReportHandlers(a)

@@ -1846,6 +1846,8 @@ func run() error {
 			r.Route("/voice-alerts", app.VoiceAlerts.Routes)
 			// Latched low-fuel state and transition ledger.
 			r.Route("/low-fuel", app.LowFuel.Routes)
+			// Multilingual voice escalation ladder.
+			r.Route("/voice-escalation", app.VoiceEscalation.Routes)
 			// Push-to-talk message log and cab delivery.
 			r.Route("/ptt", app.PTT.Routes)
 			// 3D load building & unload sequencing.
