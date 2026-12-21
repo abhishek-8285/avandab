@@ -138,6 +138,8 @@ type handlerGroups struct {
 	Video *VideoTelematicsHandlers
 	// CoachingReports powers weekly auto-generated driver coaching reports (00198).
 	CoachingReports *CoachingReportHandlers
+	// HOS powers the hours-of-service board, duty records and violations.
+	HOS *HOSHandlers
 }
 
 // initWaveHandlers wires the handler slices added by the FleetX-parity waves.

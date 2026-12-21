@@ -428,6 +428,8 @@ func alertTitle(eventType string) string {
 		return "Excessive idling detected"
 	case EventNightDriving:
 		return "Night driving detected"
+	case EventHarshCornering:
+		return "Harsh cornering detected"
 	default:
 		return eventType
 	}
@@ -437,7 +439,7 @@ func (e *Engine) loadRecent(ctx context.Context, vehicleID string, n int) ([]sna
 	rows, err := e.db.QueryContext(ctx,
 		`SELECT s.id, COALESCE(s.trip_id,''), s.vehicle_id, COALESCE(t.driver_id,''),
 		        s.timestamp, COALESCE(s.speed,0), COALESCE(s.latitude, 0), COALESCE(s.longitude, 0), s.ignition,
-		        COALESCE(s.accuracy, 0)
+		        COALESCE(s.accuracy, 0), s.heading
 		 FROM telemetry_snapshots s
 		 LEFT JOIN trips t ON s.trip_id = t.id
 		 WHERE s.vehicle_id = $1
@@ -461,7 +463,7 @@ func (e *Engine) loadAfter(ctx context.Context, vehicleID string, after time.Tim
 	rows, err := e.db.QueryContext(ctx,
 		`SELECT s.id, COALESCE(s.trip_id,''), s.vehicle_id, COALESCE(t.driver_id,''),
 		        s.timestamp, COALESCE(s.speed,0), COALESCE(s.latitude, 0), COALESCE(s.longitude, 0), s.ignition,
-		        COALESCE(s.accuracy, 0)
+		        COALESCE(s.accuracy, 0), s.heading
 		 FROM telemetry_snapshots s
 		 LEFT JOIN trips t ON s.trip_id = t.id
 		 WHERE s.vehicle_id = $1 AND s.timestamp > $2
@@ -479,13 +481,18 @@ func scanSnapshots(rows *sql.Rows) ([]snapshot, error) {
 	for rows.Next() {
 		var s snapshot
 		var ign sql.NullBool
+		var heading sql.NullFloat64
 		if err := rows.Scan(&s.id, &s.tripID, &s.vehicleID, &s.driverID,
-			&s.ts, &s.speed, &s.lat, &s.lng, &ign, &s.accuracy); err != nil {
+			&s.ts, &s.speed, &s.lat, &s.lng, &ign, &s.accuracy, &heading); err != nil {
 			return nil, err
 		}
 		if ign.Valid {
 			v := ign.Bool
 			s.ignition = &v
+		}
+		if heading.Valid {
+			s.heading = heading.Float64
+			s.hasHeading = true
 		}
 		out = append(out, s)
 	}
