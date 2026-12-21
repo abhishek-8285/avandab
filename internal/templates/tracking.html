@@ -28,7 +28,7 @@
     <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4" aria-label="Suggested geofences">
         <div class="flex items-center justify-between gap-3 flex-wrap">
             <div>
-                <h2 class="text-base font-bold text-on-surface">Suggested zones</h2>
+                <h2 class="text-base font-semibold text-on-surface">Suggested zones</h2>
                 <p class="text-xs text-secondary mt-0.5">Clustered from repeated stops outside existing zones. Approving creates a real geofence.</p>
             </div>
             {{if .CanManageGeofences}}
@@ -54,10 +54,10 @@
                 </div>
                 {{if $.CanManageGeofences}}
                 <form method="post" action="/tracking/suggestions/{{.ID}}/approve">
-                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-soft text-emerald-strong border border-emerald-line hover:brightness-95 transition">Approve</button>
+                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-soft text-emerald-strong border border-emerald-line hover:brightness-95 transition">Approve</button>
                 </form>
                 <form method="post" action="/tracking/suggestions/{{.ID}}/reject">
-                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-surface-container text-secondary border border-border-subtle hover:brightness-95 transition">Reject</button>
+                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-surface-container text-secondary border border-border-subtle hover:brightness-95 transition">Reject</button>
                 </form>
                 {{end}}
             </li>
@@ -72,7 +72,7 @@
     <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4" aria-label="Stoppage analytics">
         <div class="flex items-center justify-between gap-3 flex-wrap">
             <div>
-                <h2 class="text-base font-bold text-on-surface">Stoppage analytics</h2>
+                <h2 class="text-base font-semibold text-on-surface">Stoppage analytics</h2>
                 <p class="text-xs text-secondary mt-0.5">Dwell split between known zones and unknown POIs.</p>
             </div>
             <form method="get" action="/tracking" class="flex items-end gap-2 flex-wrap">
@@ -113,8 +113,8 @@
                             {{if .SuggestionID}}<span class="ml-1 text-[11px] px-1.5 py-0.5 rounded-full bg-amber-soft text-amber-strong border border-amber-500/20">suggested</span>{{end}}
                         </td>
                         <td class="px-2 py-1.5">
-                            {{if eq .Kind "zone"}}<span class="text-[11px] font-bold text-emerald-strong">Known zone</span>
-                            {{else}}<span class="text-[11px] font-bold text-amber-strong">Unknown POI</span>{{end}}
+                            {{if eq .Kind "zone"}}<span class="text-[11px] font-semibold text-emerald-strong">Known zone</span>
+                            {{else}}<span class="text-[11px] font-semibold text-amber-strong">Unknown POI</span>{{end}}
                         </td>
                         <td class="px-2 py-1.5 text-right font-data-mono tabular-nums">{{.StopCount}}</td>
                         <td class="px-2 py-1.5 text-right font-data-mono tabular-nums">{{.VehicleCount}}</td>
