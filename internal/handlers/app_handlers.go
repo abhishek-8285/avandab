@@ -89,6 +89,8 @@ type handlerGroups struct {
 	// VoiceAlerts powers in-cab TTS templates and the playback queue
 	// (alerts RBAC).
 	VoiceAlerts *VoiceAlertHandlers
+	// PTT powers push-to-talk message logging and cab delivery (trips RBAC).
+	PTT *PTTHandlers
 	// LoadPlan builds and sequences vehicle loads (trips RBAC).
 	LoadPlan *LoadPlanHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).
@@ -129,6 +131,7 @@ func (a *App) initWaveHandlers() {
 	a.CallJobs = NewCallJobsHandlers(a)
 	a.FOTA = NewFOTAHandlers(a)
 	a.VoiceAlerts = NewVoiceAlertHandlers(a)
+	a.PTT = NewPTTHandlers(a)
 	a.LoadPlan = NewLoadPlanHandlers(a)
 	a.CoachingReports = NewCoachingReportHandlers(a)
 }

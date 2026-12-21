@@ -1,0 +1,82 @@
+{{template "page_header.html" (dict "Title" "Push-to-Talk" "Subtitle" "Half-duplex voice messages between cab and dispatch" )}}
+
+{{if .Error}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.Error}}</div>
+{{end}}
+{{if .Flash}}
+<div class="mb-5 p-4 rounded-xl bg-emerald-soft border border-emerald-500/20 text-emerald-strong text-sm font-medium">{{.Flash}}</div>
+{{end}}
+
+<form method="POST" action="/ptt/messages" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 mb-5 flex flex-col gap-3">
+    <h2 class="text-sm font-semibold text-on-surface">Send to cab</h2>
+    <div class="grid gap-3 sm:grid-cols-3">
+        <input name="vehicle_id" required placeholder="vehicle id" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <input name="driver_id" placeholder="driver id (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <input name="trip_id" placeholder="trip id (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <input name="audio_url" placeholder="audio url" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+        <input name="transcript" placeholder="transcript / TTS text" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <input name="language" placeholder="language (en)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <select name="priority" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <option value="NORMAL">NORMAL</option><option value="LOW">LOW</option>
+            <option value="HIGH">HIGH</option><option value="URGENT">URGENT</option>
+        </select>
+        <input name="eligible_after" type="datetime-local" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <input name="idempotency_key" placeholder="idempotency key (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+        <input name="audio_bytes" type="number" min="0" placeholder="audio bytes" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <input name="duration_seconds" type="number" min="0" placeholder="duration seconds" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+    </div>
+    <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Queue message</button>
+</form>
+
+<form method="GET" action="/ptt" class="flex flex-wrap items-center gap-2 mb-4">
+    <input name="vehicle_id" placeholder="vehicle id" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+    <select name="direction" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <option value="">All directions</option>
+        <option value="DISPATCH_TO_DRIVER">DISPATCH_TO_DRIVER</option>
+        <option value="DRIVER_TO_DISPATCH">DRIVER_TO_DISPATCH</option>
+    </select>
+    <select name="status" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <option value="">All statuses</option>
+        <option value="QUEUED">QUEUED</option><option value="SENT">SENT</option>
+        <option value="DELIVERED">DELIVERED</option><option value="PLAYED">PLAYED</option>
+        <option value="FAILED">FAILED</option><option value="CANCELLED">CANCELLED</option>
+    </select>
+    <button type="submit" class="px-3 py-1.5 rounded-lg border border-border-subtle text-sm font-semibold text-secondary">Filter</button>
+</form>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Vehicle</th><th class="px-4 py-3">Direction</th><th class="px-4 py-3">Priority</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Transcript</th><th class="px-4 py-3">Window</th><th class="px-4 py-3 text-right">Actions</th>
+            </tr></thead>
+            <tbody>
+            {{range .Messages}}
+                <tr class="border-b border-border-subtle/60 last:border-0 align-top">
+                    <td class="px-4 py-3 font-mono text-xs">{{.VehicleID}}</td>
+                    <td class="px-4 py-3 text-xs">{{.Direction}}</td>
+                    <td class="px-4 py-3">{{.Priority}}</td>
+                    <td class="px-4 py-3">{{.Status}}</td>
+                    <td class="px-4 py-3 text-text-muted">{{if .Transcript}}{{.Transcript}}{{else}}{{.AudioURL}}{{end}}</td>
+                    <td class="px-4 py-3 text-xs text-text-muted">{{if .EligibleAfter}}after {{.EligibleAfter}}<br>{{end}}{{if .ExpiresAt}}expires {{.ExpiresAt}}{{end}}</td>
+                    <td class="px-4 py-3 text-right">
+                        <div class="flex flex-col items-end gap-2">
+                            <form method="POST" action="/ptt/messages/{{.ID}}/ack" class="flex gap-2">
+                                <select name="status" class="px-2 py-1 rounded-lg border border-border-subtle bg-surface text-xs">
+                                    <option value="DELIVERED">DELIVERED</option><option value="PLAYED">PLAYED</option><option value="FAILED">FAILED</option>
+                                </select>
+                                <button class="px-3 py-1 rounded-lg border border-border-subtle text-xs font-semibold">Ack</button>
+                            </form>
+                            {{if eq .Status "FAILED"}}
+                            <form method="POST" action="/ptt/messages/{{.ID}}/retry"><button class="px-3 py-1 rounded-lg border border-border-subtle text-xs font-semibold">Retry</button></form>
+                            {{end}}
+                        </div>
+                    </td>
+                </tr>
+            {{else}}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-text-muted">No messages yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
