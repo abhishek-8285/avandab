@@ -172,7 +172,7 @@ func (h *CargoLockHandlers) IngestEvent(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *CargoLockHandlers) Unlock(w http.ResponseWriter, r *http.Request) {
-	speed, _ := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("speed_kmh")), 64)
+	speed, _ := optionalFloat(r.PostFormValue("speed_kmh"))
 	lat, _ := optionalFloat(r.PostFormValue("latitude"))
 	lng, _ := optionalFloat(r.PostFormValue("longitude"))
 	dec, _, err := h.Svc.EvaluateUnlock(r.Context(), cargolock.UnlockInput{

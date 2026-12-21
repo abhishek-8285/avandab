@@ -124,9 +124,25 @@ func (s *Service) RegisterDevice(ctx context.Context, in RegisterInput) (*Device
 		UpdatedAt:       now,
 	}
 	if err := s.repo.CreateDevice(ctx, d, pinHash); err != nil {
+		if isUniqueViolation(err) {
+			return nil, ErrDuplicateSerial
+		}
 		return nil, fmt.Errorf("register cargo lock: %w", err)
 	}
 	return s.repo.GetDevice(ctx, tenantID, d.ID)
+}
+
+// isUniqueViolation normalizes SQLite and Postgres unique errors so the
+// register path maps the DB constraint (not only the 500-row pre-check) to
+// ErrDuplicateSerial.
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unique constraint") ||
+		strings.Contains(msg, "duplicate key") ||
+		strings.Contains(msg, "unique failed")
 }
 
 // SetPIN replaces the device PIN hash. The plaintext is never persisted.

@@ -65,37 +65,42 @@ func TestEvaluateUnlock_Precedence(t *testing.T) {
 	inside := map[string]bool{"gf-1": true}
 
 	// ALLOW inside the fence.
-	d := cargolock.EvaluateUnlock(base, inside, 20)
+	d := cargolock.EvaluateUnlock(base, inside, ptr(float64(20)))
 	assert.True(t, d.Allowed)
 	assert.Equal(t, cargolock.ReasonAllowed, d.Reason)
 
 	// DENY wins even when an ALLOW also matches.
 	withDeny := append(append([]cargolock.UnlockRule{}, base...),
 		cargolock.UnlockRule{ID: "r-deny", GeofenceID: "gf-1", Action: cargolock.RuleDeny, Enabled: true})
-	d = cargolock.EvaluateUnlock(withDeny, inside, 20)
+	d = cargolock.EvaluateUnlock(withDeny, inside, ptr(float64(20)))
 	assert.False(t, d.Allowed)
 	assert.Equal(t, cargolock.ReasonDenyRule, d.Reason)
 
 	// Speed ceiling blocks the allow.
-	d = cargolock.EvaluateUnlock(base, inside, 41)
+	d = cargolock.EvaluateUnlock(base, inside, ptr(float64(41)))
+	assert.False(t, d.Allowed)
+	assert.Equal(t, cargolock.ReasonMaxSpeed, d.Reason)
+
+	// Unknown speed with a speed rule fails closed (missing must not mean 0).
+	d = cargolock.EvaluateUnlock(base, inside, nil)
 	assert.False(t, d.Allowed)
 	assert.Equal(t, cargolock.ReasonMaxSpeed, d.Reason)
 
 	// PIN gate wins over ALLOW.
 	withPIN := append(append([]cargolock.UnlockRule{}, base...),
 		cargolock.UnlockRule{ID: "r-pin", GeofenceID: "gf-1", Action: cargolock.RuleRequirePIN, Enabled: true})
-	d = cargolock.EvaluateUnlock(withPIN, inside, 20)
+	d = cargolock.EvaluateUnlock(withPIN, inside, ptr(float64(20)))
 	assert.False(t, d.Allowed)
 	assert.True(t, d.RequirePIN)
 	assert.Equal(t, cargolock.ReasonPINRequired, d.Reason)
 
 	// Disabled rules are ignored; outside the fence fails closed.
 	disabled := []cargolock.UnlockRule{{ID: "r-off", GeofenceID: "gf-1", Action: cargolock.RuleAllow, Enabled: false}}
-	d = cargolock.EvaluateUnlock(disabled, inside, 0)
+	d = cargolock.EvaluateUnlock(disabled, inside, ptr(float64(0)))
 	assert.False(t, d.Allowed)
 	assert.Equal(t, cargolock.ReasonNoMatchingRule, d.Reason)
 
-	d = cargolock.EvaluateUnlock(base, map[string]bool{"gf-1": false}, 0)
+	d = cargolock.EvaluateUnlock(base, map[string]bool{"gf-1": false}, ptr(float64(0)))
 	assert.False(t, d.Allowed)
 	assert.Equal(t, cargolock.ReasonNoMatchingRule, d.Reason)
 }
@@ -261,4 +266,27 @@ func TestTenantIsolation(t *testing.T) {
 		TenantID: "tenant-b", LockID: devB.ID, GeofenceID: "gf-a", Action: cargolock.RuleAllow,
 	})
 	assert.ErrorIs(t, err, cargolock.ErrRuleNotFound)
+}
+
+// The 500-row pre-check can miss an old serial; the DB unique error must still
+// surface as ErrDuplicateSerial instead of a raw constraint error.
+func TestRegisterDeviceDuplicateSerialBeyondPreCheckWindow(t *testing.T) {
+	db := openTestDB(t)
+	svc := newService(t, db, nil)
+	ctx := context.Background()
+
+	_, err := svc.RegisterDevice(ctx, cargolock.RegisterInput{TenantID: "tenant-a", SerialNumber: "SN-OLD"})
+	require.NoError(t, err)
+
+	stmt, err := db.Prepare(`INSERT INTO cargo_lock_devices (id, tenant_id, serial_number, created_at)
+		VALUES (?, 'tenant-a', ?, datetime('now', '+' || ? || ' seconds'))`)
+	require.NoError(t, err)
+	defer func() { _ = stmt.Close() }()
+	for i := 0; i < 500; i++ {
+		_, err := stmt.Exec(fmt.Sprintf("clk_filler_%d", i), fmt.Sprintf("SN-FILL-%d", i), i)
+		require.NoError(t, err)
+	}
+
+	_, err = svc.RegisterDevice(ctx, cargolock.RegisterInput{TenantID: "tenant-a", SerialNumber: "SN-OLD"})
+	assert.ErrorIs(t, err, cargolock.ErrDuplicateSerial)
 }
