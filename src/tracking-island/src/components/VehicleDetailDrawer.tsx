@@ -23,8 +23,15 @@ interface TripSummary {
   status?: string;
 }
 
+interface AssignableDriver {
+  id: string;
+  name: string;
+  phone?: string;
+}
+
 // Vehicle inspector drawer: ETA, driver, fuel, odometer from the live fix;
-// trip summary lazily fetched only when the vehicle has an active trip.
+// trip summary lazily fetched only when the vehicle has an active trip, plus
+// the map's assign-driver action (same service + permission as /vehicles).
 export default function VehicleDetailDrawer({ vehicle, onClose, onFollow, following }: {
   vehicle: LiveVehicle | null;
   onClose: () => void;
@@ -32,6 +39,10 @@ export default function VehicleDetailDrawer({ vehicle, onClose, onFollow, follow
   following: boolean;
 }) {
   const [trip, setTrip] = useState<TripSummary | null>(null);
+  const [drivers, setDrivers] = useState<AssignableDriver[]>([]);
+  const [assignDriverID, setAssignDriverID] = useState('');
+  const [assignState, setAssignState] = useState<'idle' | 'saving' | 'ok' | 'error'>('idle');
+  const [assignMsg, setAssignMsg] = useState('');
 
   useEffect(() => {
     setTrip(null);
@@ -44,6 +55,44 @@ export default function VehicleDetailDrawer({ vehicle, onClose, onFollow, follow
       .catch(() => { /* drawer still shows the live fix */ });
     return () => { live = false; };
   }, [vehicle?.trip_id]);
+
+  // Driver options for the assign action. A failed fetch leaves the picker
+  // empty with an honest message instead of a fabricated list.
+  useEffect(() => {
+    if (!vehicle) return;
+    let live = true;
+    setAssignDriverID('');
+    setAssignState('idle');
+    setAssignMsg('');
+    fetch('/api/v1/tracking/assignable-drivers',
+      { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((j) => { if (live && Array.isArray(j)) setDrivers(j); })
+      .catch(() => { if (live) setDrivers([]); });
+    return () => { live = false; };
+  }, [vehicle?.vehicle_id]);
+
+  const assignDriver = () => {
+    if (!vehicle || !assignDriverID) return;
+    setAssignState('saving');
+    setAssignMsg('');
+    fetch('/api/v1/tracking/vehicles/' + encodeURIComponent(vehicle.vehicle_id) + '/assign-driver', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ driver_id: assignDriverID }),
+    })
+      .then(async (r) => {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+        setAssignState('ok');
+        setAssignMsg('Driver assigned');
+      })
+      .catch((e) => {
+        setAssignState('error');
+        setAssignMsg(e instanceof Error ? e.message : String(e));
+      });
+  };
 
   // Move focus into the drawer when it opens for a new vehicle (Escape closes via global handler).
   useEffect(() => {
@@ -132,6 +181,31 @@ export default function VehicleDetailDrawer({ vehicle, onClose, onFollow, follow
             {row(<RouteIcon className="ti-row-icon" />, 'Route', trip.origin && trip.destination ? `${trip.origin} → ${trip.destination}` : undefined)}
             {row(<ActivityIcon className="ti-row-icon" />, 'Status', trip.status)}
           </div>
+        )}
+        <div className="ti-sep">Assign driver</div>
+        <div className="ti-assign-row">
+          <select
+            aria-label="Driver to assign"
+            value={assignDriverID}
+            onChange={(e) => setAssignDriverID(e.target.value)}
+            disabled={assignState === 'saving' || drivers.length === 0}
+          >
+            <option value="">{drivers.length === 0 ? 'No assignable drivers' : 'Select driver…'}</option>
+            {drivers.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}{d.phone ? ` · ${d.phone}` : ''}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="ti-assign-btn"
+            onClick={assignDriver}
+            disabled={!assignDriverID || assignState === 'saving'}
+          >
+            {assignState === 'saving' ? 'Assigning…' : 'Assign'}
+          </button>
+        </div>
+        {assignMsg && (
+          <div className={'ti-assign-msg ' + assignState} role="status" aria-live="polite">{assignMsg}</div>
         )}
       </dl>
     </section>

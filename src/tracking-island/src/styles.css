@@ -118,6 +118,16 @@
 .ti-kv b { font-weight: 600; text-align: right; color: var(--color-on-surface, #0f172a); }
 .ti-sep { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
   color: var(--color-text-muted, #94a3b8); margin: 10px 0 4px; }
+.ti-assign-row { display: flex; gap: 8px; align-items: center; }
+.ti-assign-row select { flex: 1; min-width: 0; font-size: 12px; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--color-border-subtle, #e3e8ef); background: var(--color-surface-container, #eef2f6);
+  color: var(--color-on-surface, #0f172a); }
+.ti-assign-btn { flex: 0 0 auto; min-height: 36px; padding: 0 12px; border: 0; border-radius: 9999px;
+  background: var(--color-primary, #2563eb); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+.ti-assign-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ti-assign-msg { margin-top: 4px; font-size: 11px; font-weight: 600; }
+.ti-assign-msg.ok { color: var(--color-status-success, #059669); }
+.ti-assign-msg.error { color: var(--color-status-alert, #dc2626); }
 
 @media (max-width: 1023.5px) {
   .ti-sidebar { position: absolute; height: 100%; box-shadow: 0 0 24px rgba(0,0,0,.15);
