@@ -131,6 +131,19 @@ func TestMembershipTenantIsolationAndPortalRoles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, v1.ID, m1.VendorID)
 	assert.Equal(t, PortalOwner, m1.PortalRole)
+	assert.True(t, m1.Allows(ActionDocumentWrite))
+
+	// A suspended/blacklisted vendor blocks every portal action, not only
+	// bids: documents and profile edits go through Membership.Allows too.
+	require.NoError(t, svc.SetVendorStatus(ctx, "vp-m1", v1.ID, VendorStatusSuspended, "kyc pending"))
+	m1, err = svc.MembershipForUser(ctx, "vp-m1", u1)
+	require.NoError(t, err)
+	assert.False(t, m1.Allows(ActionDocumentWrite), "suspended vendor cannot upload documents")
+	assert.False(t, m1.Allows(ActionProfileWrite), "suspended vendor cannot edit profile")
+	require.NoError(t, svc.SetVendorStatus(ctx, "vp-m1", v1.ID, VendorStatusBlacklisted, "fraud"))
+	m1, err = svc.MembershipForUser(ctx, "vp-m1", u1)
+	require.NoError(t, err)
+	assert.False(t, m1.Allows(ActionDocumentWrite), "blacklisted vendor cannot upload documents")
 
 	_, err = svc.MembershipForUser(ctx, "vp-m2", u1)
 	assert.ErrorIs(t, err, ErrNotFound, "membership never crosses tenants")

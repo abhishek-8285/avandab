@@ -67,9 +67,14 @@ type Membership struct {
 	VendorStatus string
 }
 
-// Allows applies portal-role checks to this membership.
+// Allows applies portal-role checks to this membership. A vendor that is
+// suspended, blacklisted or deleted can perform no portal action.
 func (m *Membership) Allows(action string) bool {
-	if m == nil || m.VendorStatus == VendorStatusDeleted {
+	if m == nil {
+		return false
+	}
+	switch m.VendorStatus {
+	case VendorStatusSuspended, VendorStatusBlacklisted, VendorStatusDeleted:
 		return false
 	}
 	return PortalAllows(m.PortalRole, action)
