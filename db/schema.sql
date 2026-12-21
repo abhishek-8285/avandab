@@ -1658,6 +1658,32 @@ CREATE TABLE freight_audits (
     FOREIGN KEY (booking_id) REFERENCES bookings(id),
     FOREIGN KEY (rate_card_id) REFERENCES freight_rate_cards(id)
 );
+CREATE TABLE freight_document_verifications (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    doc_type        TEXT NOT NULL CHECK (doc_type IN ('invoice', 'ewaybill', 'lr', 'pod')),
+    document_number TEXT NOT NULL,
+    document_date   TEXT NOT NULL DEFAULT '',
+    party_gstin     TEXT NOT NULL DEFAULT '',
+    supplier_state  TEXT NOT NULL DEFAULT '',
+    vehicle_number  TEXT NOT NULL DEFAULT '',
+    driver_ref      TEXT NOT NULL DEFAULT '',
+    taxable_amount  REAL NOT NULL DEFAULT 0,
+    tax_amount      REAL NOT NULL DEFAULT 0,
+    line_total      REAL NOT NULL DEFAULT 0,
+    total_amount    REAL NOT NULL DEFAULT 0,
+    ewb_number      TEXT NOT NULL DEFAULT '',
+    ewb_date        TEXT NOT NULL DEFAULT '',
+    ewb_valid_until TEXT NOT NULL DEFAULT '',
+    attachment_hash TEXT NOT NULL DEFAULT '',
+    fingerprint     TEXT NOT NULL,
+    input_hash      TEXT NOT NULL,
+    verdict         TEXT NOT NULL CHECK (verdict IN ('PASS', 'SUSPECT', 'UNVERIFIED')),
+    external_status TEXT NOT NULL DEFAULT '',
+    findings_json   TEXT NOT NULL DEFAULT '[]',
+    submitted_by    TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE freight_rate_cards (
     id                      TEXT PRIMARY KEY,
     tenant_id               TEXT NOT NULL,
@@ -4587,6 +4613,15 @@ CREATE INDEX idx_fastag_tags_vehicle ON fastag_tags(vehicle_number);
 CREATE INDEX idx_fastag_txn_recon ON fastag_transactions(reconciled, tenant_id);
 CREATE INDEX idx_fastag_txn_tag ON fastag_transactions(tag_id, txn_timestamp);
 CREATE INDEX idx_fastag_txn_trip ON fastag_transactions(trip_id);
+CREATE INDEX idx_fdv_tenant_attachment
+    ON freight_document_verifications (tenant_id, attachment_hash)
+    WHERE attachment_hash != '';
+CREATE INDEX idx_fdv_tenant_created
+    ON freight_document_verifications (tenant_id, created_at DESC);
+CREATE INDEX idx_fdv_tenant_fingerprint
+    ON freight_document_verifications (tenant_id, fingerprint);
+CREATE INDEX idx_fdv_tenant_number
+    ON freight_document_verifications (tenant_id, doc_type, document_number);
 CREATE INDEX idx_feature_flags_tenant ON feature_flags (tenant_id);
 CREATE INDEX idx_files_tenant_uploadable ON files(tenant_id, uploadable_type, uploadable_id);
 CREATE INDEX idx_firmware_releases_tenant_model

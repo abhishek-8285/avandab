@@ -1738,6 +1738,33 @@ type FreightAuditDeduction struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+type FreightDocumentVerification struct {
+	ID             string    `json:"id"`
+	TenantID       string    `json:"tenant_id"`
+	DocType        string    `json:"doc_type"`
+	DocumentNumber string    `json:"document_number"`
+	DocumentDate   string    `json:"document_date"`
+	PartyGstin     string    `json:"party_gstin"`
+	SupplierState  string    `json:"supplier_state"`
+	VehicleNumber  string    `json:"vehicle_number"`
+	DriverRef      string    `json:"driver_ref"`
+	TaxableAmount  float64   `json:"taxable_amount"`
+	TaxAmount      float64   `json:"tax_amount"`
+	LineTotal      float64   `json:"line_total"`
+	TotalAmount    float64   `json:"total_amount"`
+	EwbNumber      string    `json:"ewb_number"`
+	EwbDate        string    `json:"ewb_date"`
+	EwbValidUntil  string    `json:"ewb_valid_until"`
+	AttachmentHash string    `json:"attachment_hash"`
+	Fingerprint    string    `json:"fingerprint"`
+	InputHash      string    `json:"input_hash"`
+	Verdict        string    `json:"verdict"`
+	ExternalStatus string    `json:"external_status"`
+	FindingsJson   string    `json:"findings_json"`
+	SubmittedBy    string    `json:"submitted_by"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 type FreightRateCard struct {
 	ID                   string         `json:"id"`
 	TenantID             string         `json:"tenant_id"`

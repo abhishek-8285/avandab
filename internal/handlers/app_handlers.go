@@ -115,6 +115,8 @@ type handlerGroups struct {
 	Inventory *InventoryHandlers
 	// FreightAudit powers freight audit, rate cards, GPS/weight variance, and deductions (P3 3.3).
 	FreightAudit *FreightAuditHandlers
+	// DocVerify powers forged/tampered freight document detection (00238).
+	DocVerify *DocVerifyHandlers
 	// MasterImport powers CSV master imports with mapping templates and
 	// per-row validation for vehicles/drivers/customers/routes/freight rates.
 	MasterImport *MasterImportHandlers

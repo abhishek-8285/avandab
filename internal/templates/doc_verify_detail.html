@@ -1,0 +1,71 @@
+{{template "page_header.html" (dict "Title" (print "Verification " .Run.DocumentNumber) "Subtitle" "Immutable audit trail: input hash, fingerprint and per-check reasons")}}
+
+<div class="flex flex-wrap items-center gap-2 mb-5">
+    <a href="/doc-verify" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold hover:bg-surface-container-low transition">Back to queue</a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 lg:col-span-2">
+        <div class="flex items-center gap-3 mb-4">
+            <span class="inline-flex px-3 py-1 text-xs rounded-full font-bold border
+                {{if eq .Run.Verdict "PASS"}}bg-green-soft border-green-line text-green-mid
+                {{else if eq .Run.Verdict "SUSPECT"}}bg-red-soft border-red-line text-red-mid
+                {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">{{.Run.Verdict}}</span>
+            <span class="text-xs uppercase font-semibold text-secondary">{{.Run.DocType}}</span>
+            <span class="text-xs text-text-muted">{{.Run.CreatedAt.Format "02-01-2006 15:04"}}</span>
+        </div>
+        <dl class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">Document</dt><dd class="font-semibold">{{.Run.DocumentNumber}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">Date</dt><dd>{{if .Run.DocumentDate}}{{.Run.DocumentDate}}{{else}}—{{end}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">GSTIN</dt><dd class="font-mono">{{if .Run.PartyGSTIN}}{{.Run.PartyGSTIN}}{{else}}—{{end}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">Vehicle</dt><dd>{{if .Run.VehicleNumber}}{{.Run.VehicleNumber}}{{else}}—{{end}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">Total</dt><dd class="tabular-nums">₹{{priceFormat .Run.TotalAmount}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">Taxable + tax</dt><dd class="tabular-nums">{{priceFormat .Run.TaxableAmount}} + {{priceFormat .Run.TaxAmount}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">Line total</dt><dd class="tabular-nums">{{priceFormat .Run.LineTotal}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">E-way bill</dt><dd>{{if .Run.EWBNumber}}{{.Run.EWBNumber}} <span class="text-text-muted">{{.Run.EWBDate}}</span>{{else}}—{{end}}</dd></div>
+            <div><dt class="text-[11px] uppercase font-semibold text-text-muted">Driver ref</dt><dd>{{if .Run.DriverRef}}{{.Run.DriverRef}}{{else}}—{{end}}</dd></div>
+        </dl>
+    </div>
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold mb-3">Audit trail</h2>
+        <dl class="space-y-3 text-xs">
+            <div><dt class="uppercase font-semibold text-text-muted">Input hash (sha256)</dt><dd class="font-mono break-all">{{.Run.InputHash}}</dd></div>
+            <div><dt class="uppercase font-semibold text-text-muted">Fingerprint (duplicate key)</dt><dd class="font-mono break-all">{{.Run.Fingerprint}}</dd></div>
+            <div><dt class="uppercase font-semibold text-text-muted">External clients</dt><dd>{{.Run.ExternalStatus}}</dd></div>
+            <div><dt class="uppercase font-semibold text-text-muted">Submitted by</dt><dd>{{if .Run.SubmittedBy}}{{.Run.SubmittedBy}}{{else}}—{{end}}</dd></div>
+            <div><dt class="uppercase font-semibold text-text-muted">POD attachment hash</dt><dd class="font-mono break-all">{{if .Run.AttachmentHash}}{{.Run.AttachmentHash}}{{else}}—{{end}}</dd></div>
+        </dl>
+    </div>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+    <div class="px-5 py-3 border-b border-border-subtle">
+        <h2 class="text-sm font-semibold text-on-surface">Checks</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="rtable w-full text-left text-sm">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="th-cell">Check</th>
+                    <th class="th-cell">Status</th>
+                    <th class="th-cell">Reason</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Run.Findings}}
+                <tr>
+                    <td data-label="Check" class="px-3 py-2 font-mono text-xs">{{.Check}}</td>
+                    <td data-label="Status" class="px-3 py-2">
+                        <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
+                            {{if eq .Status "PASS"}}bg-green-soft border-green-line text-green-mid
+                            {{else if eq .Status "FAIL"}}bg-red-soft border-red-line text-red-mid
+                            {{else if eq .Status "UNVERIFIED"}}bg-amber-soft border-amber-line text-amber-mid
+                            {{else}}bg-surface-container-low border-border-subtle text-secondary{{end}}">{{.Status}}</span>
+                    </td>
+                    <td data-label="Reason" class="px-3 py-2 text-sm">{{.Reason}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

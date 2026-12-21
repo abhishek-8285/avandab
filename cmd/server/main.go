@@ -665,6 +665,10 @@ func run() error {
 	resetTokens := auth.NewResetTokenStore(0).WithPersistence(database, "password_reset")
 	app := handlers.NewApp(services, cfg, authStore, database, authSvc, resetTokens)
 	app.OTPStore = auth.NewOTPStoreWithCache(0, appCache)
+	// Forged/tampered freight document verification (00238): the canonical
+	// alert pipeline is injected so high-value SUSPECT documents land in the
+	// existing inbox with dedupe/cooldown.
+	app.DocVerify = handlers.NewDocVerifyHandlers(app, alertEngine)
 
 	// Automatic alert IVR: a newly created critical alert of a configured
 	// type opens an alert_ivr call job for the escalation schedule's
@@ -1392,6 +1396,8 @@ func run() error {
 		app.Inventory.RegisterAPIRoutes(r)
 		// Freight audit and overbilling deductions (P3 3.3) JSON API — tenant-scoped, freight_audit RBAC.
 		app.FreightAudit.RegisterAPIRoutes(r)
+		// Freight document verification (00238) JSON API — tenant-scoped, documents RBAC.
+		app.DocVerify.RegisterAPIRoutes(r)
 		// Master import desk JSON API — tenant-scoped, reuses master RBAC.
 		app.MasterImport.RegisterAPIRoutes(r)
 		// Report builder and scheduled delivery (P3 3.4) JSON API — tenant-scoped, reports RBAC.
@@ -1972,6 +1978,7 @@ func run() error {
 			r.Route("/tyres", app.Tyres.Routes)
 			r.Route("/inventory", app.Inventory.Routes)
 			r.Route("/freight-audit", app.FreightAudit.Routes)
+			r.Route("/doc-verify", app.DocVerify.Routes)
 			r.Route("/imports", app.MasterImport.Routes)
 			r.Route("/report-builder", app.ReportBuilder.Routes)
 			r.Route("/rfq", app.RFQ.Routes)
