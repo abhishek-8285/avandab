@@ -236,3 +236,17 @@ func TestSimPage_Renders(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "SIM Tracking")
 	assert.Contains(t, w.Body.String(), "LBS")
 }
+
+// SIM ingest is not open to every tenant principal: the bearer must carry
+// telemetry update (the SIM registry has no per-device secret).
+func TestSimIngestRequiresTelemetryUpdate(t *testing.T) {
+	db := newSimHandlerDB(t)
+	h := NewSimTrackingHandlers(newSimHandlerApp(t, db, simDenyAuthSvc{}), db)
+	api := mountSimAPI(h)
+
+	body := `{"device_id":"dev-x","source":"cell_tower","latitude":12.97,"longitude":77.59}`
+	req := simSession(httptest.NewRequest(http.MethodPost, "/api/v1/telemetry/sim/positions", strings.NewReader(body)), "t-h-a")
+	w := httptest.NewRecorder()
+	api.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusForbidden, w.Code)
+}

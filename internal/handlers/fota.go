@@ -262,15 +262,16 @@ func (h *FOTAHandlers) Rollback(w http.ResponseWriter, r *http.Request) {
 	h.redirectFlash(w, r, "job rolled back", "")
 }
 
-// DeviceJobs is the in-cab fetch-next: the bearer principal's tenant scopes
-// the device lookup, so a foreign device id is a 404.
+// DeviceJobs is the in-cab fetch-next. The X-Device-Token proves the caller
+// is the registered device; the tenant bearer alone is not enough.
 func (h *FOTAHandlers) DeviceJobs(w http.ResponseWriter, r *http.Request) {
-	deviceID := strings.TrimSpace(r.URL.Query().Get("device_id"))
-	if deviceID == "" {
-		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "device_id required"})
+	ref := strings.TrimSpace(r.URL.Query().Get("device_id"))
+	dev, err := h.authenticateDevice(r, ref)
+	if err != nil {
+		writeDeviceAuthError(w, err)
 		return
 	}
-	jobs, err := h.svc().FetchJobsForDevice(r.Context(), fotaTenant(r), deviceID)
+	jobs, err := h.svc().FetchJobsForDevice(r.Context(), fotaTenant(r), dev.ID)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -292,9 +293,14 @@ func (h *FOTAHandlers) DeviceProgress(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json body"})
 		return
 	}
+	dev, err := h.authenticateDevice(r, body.DeviceID)
+	if err != nil {
+		writeDeviceAuthError(w, err)
+		return
+	}
 	job, err := h.svc().ReportProgress(r.Context(), fota.ProgressInput{
 		TenantID:    fotaTenant(r),
-		DeviceID:    body.DeviceID,
+		DeviceID:    dev.ID,
 		JobID:       chi.URLParam(r, "id"),
 		Status:      body.Status,
 		ProgressPct: body.ProgressPct,
