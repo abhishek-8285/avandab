@@ -304,10 +304,9 @@ func (s *Service) createPlanTx(ctx context.Context, q querier, tenantID string, 
 			vehicleID = veh.String
 		}
 
-		// One live plan per trip. The migration has no partial unique index,
-		// so this is the enforcement point inside the write transaction.
-		// shortcut: concurrent creators on Postgres can still race; add a
-		// partial unique index when the schema is next opened.
+		// One live plan per trip. This pre-check gives the fast typed answer;
+		// the partial unique index uq_load_plans_trip_live (00233) is the
+		// authoritative guard against concurrent creators.
 		var live int
 		if err := q.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM load_plans
@@ -385,6 +384,11 @@ func (s *Service) createPlanTx(ctx context.Context, q querier, tenantID string, 
 		bayLength, bayWidth, bayHeight, maxPayload,
 		nullString(tripID), nullString(vehicleID), in.Notes, nullString(in.CreatedBy), now)
 	if err != nil {
+		// uq_load_plans_trip_live: a concurrent creator opened the live plan
+		// between the check above and this insert.
+		if isUniqueViolation(err) && strings.Contains(strings.ToLower(err.Error()), "trip") {
+			return nil, ErrLivePlanExists
+		}
 		return nil, err
 	}
 	return loadPlan(ctx, q, tenantID, id)
@@ -844,6 +848,17 @@ func nullString(v string) any {
 		return nil
 	}
 	return v
+}
+
+// isUniqueViolation normalizes SQLite and Postgres unique errors.
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unique constraint failed") ||
+		strings.Contains(msg, "duplicate key") ||
+		strings.Contains(msg, "23505")
 }
 
 // requireRef checks id exists in the tenant through query (which must select

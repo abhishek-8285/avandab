@@ -4768,6 +4768,9 @@ CREATE INDEX idx_sim_devices_driver
     ON sim_tracking_devices(driver_id) WHERE driver_id IS NOT NULL;
 CREATE UNIQUE INDEX idx_sim_devices_imei
     ON sim_tracking_devices(imei) WHERE imei IS NOT NULL AND imei != '';
+CREATE UNIQUE INDEX idx_sim_devices_tenant_iccid
+    ON sim_tracking_devices (tenant_id, iccid)
+    WHERE iccid IS NOT NULL AND iccid != '';
 CREATE UNIQUE INDEX idx_sim_devices_tenant_msisdn
     ON sim_tracking_devices(tenant_id, msisdn) WHERE msisdn IS NOT NULL AND msisdn != '';
 CREATE INDEX idx_sim_devices_tenant_status
@@ -5006,12 +5009,19 @@ CREATE UNIQUE INDEX uq_address_book_default_facility
     WHERE is_default = 1 AND facility_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_call_attempts_provider_call
     ON call_attempts (provider_call_id) WHERE provider_call_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_call_jobs_dispatch_live
+    ON call_jobs (tenant_id, dispatch_offer_id)
+    WHERE purpose = 'dispatch_ai' AND dispatch_offer_id IS NOT NULL
+      AND status IN ('queued','dialing','in_progress');
 CREATE UNIQUE INDEX uq_error_reports_fp_tenant ON error_reports (fingerprint, tenant_id);
 CREATE UNIQUE INDEX uq_journal_vouchers_reversal
     ON journal_vouchers (reversal_of_voucher_id) WHERE reversal_of_voucher_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_journal_vouchers_source_live
     ON journal_vouchers (tenant_id, source_table, source_id)
     WHERE source_table <> '' AND status <> 'void';
+CREATE UNIQUE INDEX uq_load_plans_trip_live
+    ON load_plans (trip_id)
+    WHERE trip_id IS NOT NULL AND status NOT IN ('COMPLETED','CANCELLED');
 CREATE UNIQUE INDEX uq_money_ledger_voucher_line
     ON money_ledger (voucher_id, line_no) WHERE voucher_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_trips_parent_leg
@@ -5026,6 +5036,9 @@ CREATE UNIQUE INDEX uq_vehicle_commands_inflight_lockdown
     ON vehicle_commands (vehicle_id, command_type)
     WHERE command_type IN ('LOCKDOWN', 'UNLOCK')
       AND status IN ('pending', 'transmitted', 'acknowledged');
+CREATE UNIQUE INDEX uq_voice_escalation_log_live
+    ON voice_escalation_log (alert_id, level)
+    WHERE alert_id IS NOT NULL AND status IN ('PENDING','SENT','PLAYED');
 
 CREATE TRIGGER sync_user_role_on_delete
 AFTER DELETE ON users

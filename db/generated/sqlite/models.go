@@ -1936,6 +1936,29 @@ type GeofenceEvent struct {
 	CreatedAt  time.Time       `json:"created_at"`
 }
 
+type GeofenceSuggestion struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	Name             string         `json:"name"`
+	Kind             string         `json:"kind"`
+	Shape            string         `json:"shape"`
+	CenterLat        float64        `json:"center_lat"`
+	CenterLng        float64        `json:"center_lng"`
+	RadiusM          float64        `json:"radius_m"`
+	StopCount        int64          `json:"stop_count"`
+	DwellSeconds     int64          `json:"dwell_seconds"`
+	VehicleCount     int64          `json:"vehicle_count"`
+	SampleVehicleIds string         `json:"sample_vehicle_ids"`
+	FirstSeen        sql.NullTime   `json:"first_seen"`
+	LastSeen         sql.NullTime   `json:"last_seen"`
+	Status           string         `json:"status"`
+	GeofenceID       sql.NullString `json:"geofence_id"`
+	ReviewedBy       sql.NullString `json:"reviewed_by"`
+	ReviewedAt       sql.NullTime   `json:"reviewed_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+}
+
 type HsnSacMaster struct {
 	Code        string       `json:"code"`
 	Description string       `json:"description"`
