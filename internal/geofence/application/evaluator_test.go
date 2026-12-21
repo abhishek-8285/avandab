@@ -463,3 +463,40 @@ func TestRealtimeEvaluator_CompletedTripAndTenantIsolation(t *testing.T) {
 		t.Fatalf("cross-tenant geofence trigger must be rejected, got %d events", len(evs))
 	}
 }
+
+// TestRealtimeEvaluator_IgnoresCellTowerFix: LBS (cell tower) fixes are low
+// accuracy and must be dropped before any zone state is read or written.
+func TestRealtimeEvaluator_IgnoresCellTowerFix(t *testing.T) {
+	db := setupEvaluatorDB(t)
+	defer db.Close()
+
+	evaluator := application.NewRealtimeEvaluator(db, &mockBus{}, application.NewConfigReader(db),
+		slog.New(slog.NewTextHandler(os.Stdout, nil)))
+
+	_, _ = db.Exec(`INSERT INTO geofences (id, tenant_id, name, kind, shape, center_lat, center_lng, radius_m, priority, is_active)
+		VALUES ('zone-lbs', 'tenant_t1', 'LBS Hub', 'depot', 'circle', 19.0760, 72.8777, 500.0, 10, 1)`)
+
+	evs, err := evaluator.EvaluateFix(context.Background(), application.TelemetryFix{
+		TenantID:  "tenant_t1",
+		VehicleID: "V-LBS-1",
+		Latitude:  19.0760,
+		Longitude: 72.8777,
+		Speed:     0,
+		Accuracy:  20, // even a "good" radius cannot make an LBS fix trustworthy
+		Source:    domain.FixSourceCellTower,
+		Timestamp: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("evaluate cell-tower fix: %v", err)
+	}
+	if len(evs) != 0 {
+		t.Fatalf("cell-tower fix must not emit geofence events, got %d", len(evs))
+	}
+	var states int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM engine_state WHERE vehicle_id = 'V-LBS-1'`).Scan(&states); err != nil {
+		t.Fatalf("count engine state: %v", err)
+	}
+	if states != 0 {
+		t.Fatalf("cell-tower fix must not persist engine state, got %d rows", states)
+	}
+}

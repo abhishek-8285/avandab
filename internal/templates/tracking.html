@@ -5,6 +5,17 @@
      provider (Spec 04 §2: OSM-only, attribution mandatory, no Google tile
      scraping), poll cadence, and tenant-scoped API endpoints. Session cookies
      ride along via same-origin fetch/EventSource; no tokens in markup. -->
+{{if .SimFallbackCount}}
+<!-- Low-accuracy cell-tower fallback exists for this tenant: link the
+     registry instead of drawing LBS markers as if they were GPS. -->
+<div class="flex items-center justify-end gap-2 mb-2">
+    <a href="/sim-tracking" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-soft text-amber-strong border border-amber-500/20 hover:brightness-95 transition"
+       title="Cell-tower positions are approximate and never trigger geofences">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+        LBS fallback &middot; {{.SimFallbackCount}} vehicle{{if ne .SimFallbackCount 1}}s{{end}} &middot; low accuracy
+    </a>
+</div>
+{{end}}
 <div id="tracking-root"
      class="w-full h-full min-h-[560px] relative overflow-hidden rounded-xl border border-border-subtle"
       data-config='{"Provider":{{json .MapConfig.Provider}},"GoogleStyle":{{json .MapConfig.GoogleStyle}},"GL":{{json .MapConfig.GL}},"OSMUrl":{{json .MapConfig.OSMUrl}},"PollSec":{{json .MapConfig.PollSec}},"LiveEndpoint":{{json .LiveEndpoint}},"StreamEndpoint":"/api/v1/telemetry/stream","GeofenceEndpoint":"/api/v1/telemetry/geofences"}'>
