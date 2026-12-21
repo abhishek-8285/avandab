@@ -33,7 +33,7 @@ func (h *VoiceAlertHandlers) svc() *incabvoice.Service {
 
 func (h *VoiceAlertHandlers) Routes(r chi.Router) {
 	read := middleware.ResourcePermission(h.AuthSrv, "alerts", "read")
-	create := middleware.ResourcePermission(h.AuthSrv, "alerts", "create")
+	create := middleware.ResourcePermission(h.AuthSrv, "alerts", "update")
 	update := middleware.ResourcePermission(h.AuthSrv, "alerts", "update")
 
 	r.With(read).Get("/", h.Page)

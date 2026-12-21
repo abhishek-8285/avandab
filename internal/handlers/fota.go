@@ -34,7 +34,7 @@ func (h *FOTAHandlers) svc() *fota.Service {
 // permission.
 func (h *FOTAHandlers) Routes(r chi.Router) {
 	read := middleware.ResourcePermission(h.AuthSrv, "telemetry", "read")
-	create := middleware.ResourcePermission(h.AuthSrv, "telemetry", "create")
+	create := middleware.ResourcePermission(h.AuthSrv, "telemetry", "update")
 	update := middleware.ResourcePermission(h.AuthSrv, "telemetry", "update")
 
 	r.With(read).Get("/", h.Page)
