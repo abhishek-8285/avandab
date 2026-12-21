@@ -86,6 +86,9 @@ type handlerGroups struct {
 	// CargoLocks is the cargo e-lock registry, ledger and geofence unlock rules
 	// (vehicle RBAC, migration 00206).
 	CargoLocks *CargoLockHandlers
+	// Lockdowns is the approval-gated vehicle lockdown command lifecycle
+	// (vehicle RBAC, migration 00223).
+	Lockdowns *LockdownHandlers
 	// FOTA powers firmware releases, rollout campaigns and device update jobs
 	// (telemetry RBAC).
 	FOTA *FOTAHandlers
@@ -133,6 +136,7 @@ func (a *App) initWaveHandlers() {
 	a.AddressBook = NewAddressBookHandlers(a)
 	a.CallJobs = NewCallJobsHandlers(a)
 	a.CargoLocks = NewCargoLockHandlers(a)
+	a.Lockdowns = NewLockdownHandlers(a)
 	a.FOTA = NewFOTAHandlers(a)
 	a.VoiceAlerts = NewVoiceAlertHandlers(a)
 	a.PTT = NewPTTHandlers(a)

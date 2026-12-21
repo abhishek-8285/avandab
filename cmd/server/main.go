@@ -57,6 +57,7 @@ import (
 	intOCR "transport-app/internal/integration/ocr"
 	intSAP "transport-app/internal/integration/sap"
 	"transport-app/internal/logging"
+	"transport-app/internal/lockdown"
 	"transport-app/internal/maintenance"
 	"transport-app/internal/mcp"
 	"transport-app/internal/middleware"
@@ -647,7 +648,7 @@ func run() error {
 	// (dedup/cooldown/escalation handled there); the lock ledger stays the
 	// source of truth even if alert delivery fails.
 	app.CargoLocks.Svc.SetAlertSink(func(ctx context.Context, ta cargolock.TamperAlert) error {
-		return alertEngine.Ingest(ctx, alertpipeline.IngestEvent{
+		if err := alertEngine.Ingest(ctx, alertpipeline.IngestEvent{
 			Source:     "telemetry",
 			AlertType:  "cargo_lock_tamper",
 			Severity:   "critical",
@@ -661,7 +662,25 @@ func run() error {
 				"vehicle_id":    ta.VehicleID,
 				"occurred_at":   ta.OccurredAt.Format(time.RFC3339),
 			},
-		})
+		}); err != nil {
+			return err
+		}
+		// Automatic lockdown request from the tamper alert. It lands in the
+		// approval queue: nothing is sent to the vehicle without an approver.
+		if ta.VehicleID != "" {
+			if _, err := app.Lockdowns.Svc.RequestLockdown(ctx, lockdown.RequestInput{
+				TenantID:   ta.TenantID,
+				VehicleID:  ta.VehicleID,
+				Reason:     "cargo lock tamper: " + ta.SerialNumber,
+				ReasonCode: lockdown.ReasonCargoTamper,
+				IssuedBy:   "automation",
+			}); err != nil && !errors.Is(err, lockdown.ErrAlreadyInFlight) {
+				// The alert was already raised; a lockdown request failure must
+				// not fail the lock event that is the source of truth.
+				logger.Warn("automatic lockdown request failed", "vehicle_id", ta.VehicleID, "error", err)
+			}
+		}
+		return nil
 	})
 	// Per-org feature gates (registry lives on App; shared by routes + workers).
 	featureGate := func(key string) func(http.Handler) http.Handler {
@@ -1836,6 +1855,8 @@ func run() error {
 			r.Route("/call-jobs", app.CallJobs.Routes)
 			// Cargo e-lock registry, tamper ledger and geofence unlock rules.
 			r.Route("/cargo-locks", app.CargoLocks.Routes)
+			// Approval-gated vehicle lockdown command lifecycle.
+			r.Route("/lockdowns", app.Lockdowns.Routes)
 			// Firmware release catalog, rollout campaigns and device jobs.
 			r.Route("/fota", app.FOTA.Routes)
 			// In-cab voice alert templates and the playback queue.
