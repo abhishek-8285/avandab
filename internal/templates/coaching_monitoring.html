@@ -1,0 +1,76 @@
+{{template "page_header.html" (dict "Title" "Coaching Monitoring" "Subtitle" "Post-coaching outcome windows: risk events before vs after the module, measured against the mapped event types")}}
+
+<div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs overflow-hidden">
+    <div class="p-4 border-b border-border-subtle flex items-center justify-between gap-3 flex-wrap">
+        <div>
+            <h2 class="text-base font-semibold text-on-surface m-0">Monitoring windows</h2>
+            <p class="text-xs text-secondary mt-1 mb-0">One window per completed assignment: 14 days before vs 14 days after completion.</p>
+        </div>
+        <form method="GET" action="/coaching/monitoring" class="flex items-center gap-2">
+            <select name="outcome" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                <option value="">All outcomes</option>
+                {{$outcome := .Outcome}}
+                {{range .Outcomes}}
+                <option value="{{.}}" {{if eq . $outcome}}selected{{end}}>{{.}}</option>
+                {{end}}
+            </select>
+            <button type="submit" class="rounded-lg border border-border-subtle bg-surface-container-low px-3 py-1.5 text-xs font-medium hover:bg-surface-container">Filter</button>
+        </form>
+    </div>
+    {{if .Windows}}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                <tr>
+                    <th class="text-left px-4 py-2 font-medium">Assignment</th>
+                    <th class="text-left px-4 py-2 font-medium">Window</th>
+                    <th class="text-right px-4 py-2 font-medium">Pre</th>
+                    <th class="text-right px-4 py-2 font-medium">Post</th>
+                    <th class="text-left px-4 py-2 font-medium">Outcome</th>
+                    <th class="text-right px-4 py-2 font-medium">Action</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Windows}}
+                <tr class="hover:bg-surface-container-low/50">
+                    <td class="px-4 py-2">
+                        <a class="font-medium text-on-surface hover:underline" href="/coaching/assignments/{{.AssignmentID}}">{{.AssignmentID}}</a>
+                        <div class="text-xs text-secondary">driver {{.DriverID}}</div>
+                    </td>
+                    <td class="px-4 py-2 text-xs text-secondary tabular-nums">{{datetime .WindowStart}} &rarr; {{datetime .WindowEnd}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.PreEventCount}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.PostEventCount}}</td>
+                    <td class="px-4 py-2">
+                        {{if eq .Outcome "IMPROVED"}}
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-soft text-emerald-mid border border-emerald-500/20">IMPROVED</span>
+                        {{else if eq .Outcome "WORSENED"}}
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-soft text-rose-mid border border-rose-500/20">WORSENED</span>
+                        {{else if eq .Outcome "UNCHANGED"}}
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-soft text-amber-mid border border-amber-500/20">UNCHANGED</span>
+                        {{else if eq .Outcome "INSUFFICIENT_DATA"}}
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-surface-container border border-border-subtle">INSUFFICIENT DATA</span>
+                        {{else}}
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-soft text-sky-mid border border-sky-500/20">PENDING</span>
+                        {{end}}
+                        {{if .EvaluatedAt}}
+                        <div class="text-[11px] text-secondary mt-1">evaluated {{derefTime .EvaluatedAt}}</div>
+                        {{end}}
+                    </td>
+                    <td class="px-4 py-2 text-right">
+                        {{if eq .Outcome "PENDING"}}
+                        <form method="POST" action="/coaching/monitoring/{{.ID}}/evaluate" class="inline">
+                            <button type="submit" class="px-2 py-1 rounded-md bg-surface-container-high text-on-surface text-xs font-medium hover:bg-surface-container-highest">Evaluate</button>
+                        </form>
+                        {{else}}
+                        <span class="text-xs text-secondary">&mdash;</span>
+                        {{end}}
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="p-6 text-sm text-secondary">No monitoring windows yet. They open automatically when an assignment is completed.</div>
+    {{end}}
+</div>

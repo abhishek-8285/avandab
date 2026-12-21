@@ -47,6 +47,7 @@ func (h *CoachingHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "drivers", "update")).Post("/invitations/{id}/revoke", h.RevokeInvitation)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "drivers", "update")).Post("/drivers/{id}/consent", h.SetConsent)
 	h.libraryRoutes(r)
+	h.monitorRoutes(r)
 }
 
 // RegisterAPIRoutes mounts the tenant-scoped JSON API under /api/v1/coaching.
@@ -62,6 +63,7 @@ func (h *CoachingHandlers) RegisterAPIRoutes(r chi.Router) {
 		r.With(middleware.RequirePermission(h.AuthSrv, "drivers", "update")).Post("/invitations/{id}/revoke", h.APIRevokeInvitation)
 		r.With(middleware.RequirePermission(h.AuthSrv, "drivers", "update")).Post("/drivers/{id}/consent", h.APISetConsent)
 		h.registerLibraryAPIRoutes(r)
+		h.registerMonitorAPIRoutes(r)
 	})
 }
 

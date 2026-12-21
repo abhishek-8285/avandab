@@ -55,6 +55,17 @@ type Repository interface {
 	ExpireOverdueAssignments(ctx context.Context, tenantID string, now time.Time) (int, error)
 	CancelOpenAssignments(ctx context.Context, tenantID, driverID string, now time.Time) (int, error)
 
+	// Post-coaching monitoring (00201): one window per completed assignment.
+	InsertMonitorWindow(ctx context.Context, w *MonitorWindow) (bool, error)
+	GetMonitorWindow(ctx context.Context, tenantID, id string) (*MonitorWindow, error)
+	GetMonitorWindowByAssignment(ctx context.Context, tenantID, assignmentID string) (*MonitorWindow, error)
+	ListMonitorWindows(ctx context.Context, tenantID string, f MonitorFilter) ([]MonitorWindow, int, error)
+	ListDueMonitorWindows(ctx context.Context, tenantID string, now time.Time) ([]MonitorWindow, error)
+	UpdateMonitorWindowResult(ctx context.Context, tenantID, id string, pre, post int, outcome string, evaluatedAt *time.Time, now time.Time) error
+	CountMappedRiskEvents(ctx context.Context, tenantID, driverID string, start, end time.Time, videoTypes, behaviourTypes []string) (int, error)
+	ListCompletedAssignmentsWithoutWindow(ctx context.Context, tenantID string) ([]Assignment, error)
+	ListMonitorTenantIDs(ctx context.Context) ([]string, error)
+
 	InsertInvitation(ctx context.Context, inv *Invitation) error
 	InvitationByHash(ctx context.Context, tokenHash string) (*Invitation, error)
 	InvitationByID(ctx context.Context, tenantID, invitationID string) (*Invitation, error)

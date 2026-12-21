@@ -237,8 +237,10 @@ func (r *SQLRepository) CreateSafetyEvent(ctx context.Context, e *VideoSafetyEve
 		speed_kmh, latitude, longitude, location_name,
 		media_clip_url, thumbnail_url, duration_seconds,
 		review_status, coaching_note, reviewed_by, reviewed_at,
-		created_at, updated_at
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`
+		created_at, updated_at,
+		gaze_zone, head_yaw_deg, head_pitch_deg, head_roll_deg,
+		gaze_off_road_seconds, distraction_confidence
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)`
 
 	_, err := r.db.ExecContext(ctx, query,
 		e.ID, e.TenantID, e.VehicleID, e.DriverID, e.TripID,
@@ -247,6 +249,8 @@ func (r *SQLRepository) CreateSafetyEvent(ctx context.Context, e *VideoSafetyEve
 		e.MediaClipURL, e.ThumbnailURL, e.DurationSeconds,
 		e.ReviewStatus, e.CoachingNote, e.ReviewedBy, e.ReviewedAt,
 		e.CreatedAt, e.UpdatedAt,
+		e.GazeZone, e.HeadYawDeg, e.HeadPitchDeg, e.HeadRollDeg,
+		e.GazeOffRoadSeconds, e.DistractionConfidence,
 	)
 	return err
 }
@@ -258,7 +262,9 @@ func (r *SQLRepository) GetSafetyEvent(ctx context.Context, tenantID, eventID st
 		e.speed_kmh, e.latitude, e.longitude, e.location_name,
 		e.media_clip_url, e.thumbnail_url, e.duration_seconds,
 		e.review_status, e.coaching_note, e.reviewed_by, e.reviewed_at,
-		e.created_at, e.updated_at
+		e.created_at, e.updated_at,
+		e.gaze_zone, e.head_yaw_deg, e.head_pitch_deg, e.head_roll_deg,
+		e.gaze_off_road_seconds, e.distraction_confidence
 	FROM video_safety_events e
 	LEFT JOIN vehicles v ON e.vehicle_id = v.id AND e.tenant_id = v.tenant_id
 	LEFT JOIN drivers d ON e.driver_id = d.id AND e.tenant_id = d.tenant_id
@@ -266,6 +272,7 @@ func (r *SQLRepository) GetSafetyEvent(ctx context.Context, tenantID, eventID st
 
 	row := r.db.QueryRowContext(ctx, query, tenantID, eventID)
 	var e VideoSafetyEvent
+	var gazeZone sql.NullString
 	err := row.Scan(
 		&e.ID, &e.TenantID, &e.VehicleID, &e.VehicleNumber, &e.DriverID, &e.DriverName,
 		&e.TripID, &e.Category, &e.EventType, &e.Severity, &e.EventTime,
@@ -273,12 +280,17 @@ func (r *SQLRepository) GetSafetyEvent(ctx context.Context, tenantID, eventID st
 		&e.MediaClipURL, &e.ThumbnailURL, &e.DurationSeconds,
 		&e.ReviewStatus, &e.CoachingNote, &e.ReviewedBy, &e.ReviewedAt,
 		&e.CreatedAt, &e.UpdatedAt,
+		&gazeZone, &e.HeadYawDeg, &e.HeadPitchDeg, &e.HeadRollDeg,
+		&e.GazeOffRoadSeconds, &e.DistractionConfidence,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if gazeZone.Valid {
+		e.GazeZone = &gazeZone.String
 	}
 	return &e, nil
 }
@@ -346,7 +358,9 @@ func (r *SQLRepository) ListSafetyEvents(ctx context.Context, tenantID string, f
 		e.speed_kmh, e.latitude, e.longitude, e.location_name,
 		e.media_clip_url, e.thumbnail_url, e.duration_seconds,
 		e.review_status, e.coaching_note, e.reviewed_by, e.reviewed_at,
-		e.created_at, e.updated_at
+		e.created_at, e.updated_at,
+		e.gaze_zone, e.head_yaw_deg, e.head_pitch_deg, e.head_roll_deg,
+		e.gaze_off_road_seconds, e.distraction_confidence
 	FROM video_safety_events e
 	LEFT JOIN vehicles v ON e.vehicle_id = v.id AND e.tenant_id = v.tenant_id
 	LEFT JOIN drivers d ON e.driver_id = d.id AND e.tenant_id = d.tenant_id
@@ -365,6 +379,7 @@ func (r *SQLRepository) ListSafetyEvents(ctx context.Context, tenantID string, f
 	var events []VideoSafetyEvent
 	for rows.Next() {
 		var e VideoSafetyEvent
+		var gazeZone sql.NullString
 		err := rows.Scan(
 			&e.ID, &e.TenantID, &e.VehicleID, &e.VehicleNumber, &e.DriverID, &e.DriverName,
 			&e.TripID, &e.Category, &e.EventType, &e.Severity, &e.EventTime,
@@ -372,9 +387,14 @@ func (r *SQLRepository) ListSafetyEvents(ctx context.Context, tenantID string, f
 			&e.MediaClipURL, &e.ThumbnailURL, &e.DurationSeconds,
 			&e.ReviewStatus, &e.CoachingNote, &e.ReviewedBy, &e.ReviewedAt,
 			&e.CreatedAt, &e.UpdatedAt,
+			&gazeZone, &e.HeadYawDeg, &e.HeadPitchDeg, &e.HeadRollDeg,
+			&e.GazeOffRoadSeconds, &e.DistractionConfidence,
 		)
 		if err != nil {
 			return nil, 0, err
+		}
+		if gazeZone.Valid {
+			e.GazeZone = &gazeZone.String
 		}
 		events = append(events, e)
 	}
@@ -635,15 +655,19 @@ func (r *SQLRepository) GetFleetMetrics(ctx context.Context, tenantID string) (*
 }
 
 func (r *SQLRepository) GetDriverEventCounts(ctx context.Context, tenantID, driverID string, start, end time.Time) (adasCount, dmsCount, criticalCount, coachedCount int, err error) {
+	// Distraction events feed the DMS penalty: an event whose gaze left the
+	// road long enough (or whose distraction confidence is high) counts as DMS
+	// even when the device labelled it ADAS. Thresholds live in Go (domain.go).
 	query := `SELECT
 		COALESCE(SUM(CASE WHEN category = 'ADAS' THEN 1 ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN category = 'DMS' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN category = 'DMS' OR gaze_off_road_seconds >= $5 OR distraction_confidence >= $6 THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN severity = 'CRITICAL' THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN review_status = 'COACHED' THEN 1 ELSE 0 END), 0)
 	FROM video_safety_events
 	WHERE tenant_id = $1 AND driver_id = $2 AND event_time >= $3 AND event_time <= $4`
 
-	err = r.db.QueryRowContext(ctx, query, tenantID, driverID, start, end).Scan(
+	err = r.db.QueryRowContext(ctx, query, tenantID, driverID, start, end,
+		DistractionOffRoadThresholdSeconds, DistractionConfidenceThreshold).Scan(
 		&adasCount, &dmsCount, &criticalCount, &coachedCount,
 	)
 	return

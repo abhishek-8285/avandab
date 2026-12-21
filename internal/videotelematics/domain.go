@@ -2,6 +2,7 @@ package videotelematics
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -33,6 +34,60 @@ const (
 	EventTypeHarshCornering = "HARSH_CORNERING"
 	EventTypeHarshBraking   = "HARSH_BRAKING"
 	EventTypePanicSOS       = "PANIC_SOS"
+)
+
+// Gaze zones reported by cabin DMS cameras. App-enforced enum: migration
+// 00221 deliberately adds the column without a CHECK, so this list is the
+// only gate.
+const (
+	GazeZoneRoad         = "ROAD"
+	GazeZoneLeftMirror   = "LEFT_MIRROR"
+	GazeZoneRightMirror  = "RIGHT_MIRROR"
+	GazeZoneCenterMirror = "CENTER_MIRROR"
+	GazeZoneCluster      = "INSTRUMENT_CLUSTER"
+	GazeZonePassenger    = "PASSENGER"
+	GazeZonePhone        = "PHONE"
+	GazeZoneOffRoad      = "OFF_ROAD"
+	GazeZoneUnknown      = "UNKNOWN"
+)
+
+// GazeZones lists the valid gaze_zone values.
+func GazeZones() []string {
+	return []string{
+		GazeZoneRoad, GazeZoneLeftMirror, GazeZoneRightMirror, GazeZoneCenterMirror,
+		GazeZoneCluster, GazeZonePassenger, GazeZonePhone, GazeZoneOffRoad, GazeZoneUnknown,
+	}
+}
+
+// IsValidGazeZone reports whether z is one of GazeZones ("" means not reported).
+func IsValidGazeZone(z string) bool {
+	if z == "" {
+		return true
+	}
+	for _, valid := range GazeZones() {
+		if z == valid {
+			return true
+		}
+	}
+	return false
+}
+
+// IsOffRoadGazeZone reports whether the gaze zone is away from the road ahead.
+func IsOffRoadGazeZone(z string) bool {
+	switch z {
+	case GazeZoneCluster, GazeZonePassenger, GazeZonePhone, GazeZoneOffRoad:
+		return true
+	default:
+		return false
+	}
+}
+
+// Distraction thresholds used as safety-scorecard inputs: a DMS event whose
+// gaze left the road long enough, or whose distraction confidence is high
+// enough, counts as a distraction even when the device labelled it ADAS.
+const (
+	DistractionOffRoadThresholdSeconds = 2.0
+	DistractionConfidenceThreshold     = 0.7
 )
 
 // Incident severity levels.
@@ -129,8 +184,15 @@ type VideoSafetyEvent struct {
 	CoachingNote    string     `json:"coaching_note"`
 	ReviewedBy      string     `json:"reviewed_by"`
 	ReviewedAt      *time.Time `json:"reviewed_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// Gaze / head-pose metadata (migration 00221).
+	GazeZone              *string   `json:"gaze_zone,omitempty"`
+	HeadYawDeg            *float64  `json:"head_yaw_deg,omitempty"`
+	HeadPitchDeg          *float64  `json:"head_pitch_deg,omitempty"`
+	HeadRollDeg           *float64  `json:"head_roll_deg,omitempty"`
+	GazeOffRoadSeconds    *float64  `json:"gaze_off_road_seconds,omitempty"`
+	DistractionConfidence *float64  `json:"distraction_confidence,omitempty"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // LivestreamSession manages real-time remote camera viewing credentials and endpoints.
@@ -250,6 +312,13 @@ type IngestSafetyEventInput struct {
 	MediaClipURL    string    `json:"media_clip_url"`
 	ThumbnailURL    string    `json:"thumbnail_url"`
 	DurationSeconds int       `json:"duration_seconds"`
+	// Gaze / head-pose metadata (migration 00221). Absent values are stored NULL.
+	GazeZone              string   `json:"gaze_zone,omitempty"`
+	HeadYawDeg            *float64 `json:"head_yaw_deg,omitempty"`
+	HeadPitchDeg          *float64 `json:"head_pitch_deg,omitempty"`
+	HeadRollDeg           *float64 `json:"head_roll_deg,omitempty"`
+	GazeOffRoadSeconds    *float64 `json:"gaze_off_road_seconds,omitempty"`
+	DistractionConfidence *float64 `json:"distraction_confidence,omitempty"`
 }
 
 func (in *IngestSafetyEventInput) Validate() error {
@@ -280,6 +349,41 @@ func (in *IngestSafetyEventInput) Validate() error {
 	}
 	if in.EventTime.IsZero() {
 		in.EventTime = time.Now().UTC()
+	}
+	in.GazeZone = strings.ToUpper(strings.TrimSpace(in.GazeZone))
+	if !IsValidGazeZone(in.GazeZone) {
+		return fmt.Errorf("invalid gaze_zone %q; must be one of %s", in.GazeZone, strings.Join(GazeZones(), ", "))
+	}
+	if err := validateBoundedFloat("head_yaw_deg", in.HeadYawDeg, -180, 180); err != nil {
+		return err
+	}
+	if err := validateBoundedFloat("head_pitch_deg", in.HeadPitchDeg, -90, 90); err != nil {
+		return err
+	}
+	if err := validateBoundedFloat("head_roll_deg", in.HeadRollDeg, -180, 180); err != nil {
+		return err
+	}
+	if err := validateBoundedFloat("gaze_off_road_seconds", in.GazeOffRoadSeconds, 0, math.MaxFloat64); err != nil {
+		return err
+	}
+	if err := validateBoundedFloat("distraction_confidence", in.DistractionConfidence, 0, 1); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateBoundedFloat rejects NaN/Inf and out-of-range values. The DB CHECKs
+// are column-level guards; this is the Go-side gate the migration delegates
+// the enum and range contract to.
+func validateBoundedFloat(name string, v *float64, min, max float64) error {
+	if v == nil {
+		return nil
+	}
+	if math.IsNaN(*v) || math.IsInf(*v, 0) {
+		return fmt.Errorf("%s must be a finite number", name)
+	}
+	if *v < min || *v > max {
+		return fmt.Errorf("%s must be between %g and %g", name, min, max)
 	}
 	return nil
 }
