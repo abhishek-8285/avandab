@@ -922,6 +922,19 @@ type DriverAdvanceRequest struct {
 	SettlementID sql.NullString `json:"settlement_id"`
 }
 
+type DriverAttendance struct {
+	ID             string    `json:"id"`
+	TenantID       string    `json:"tenant_id"`
+	DriverID       string    `json:"driver_id"`
+	AttendanceDate string    `json:"attendance_date"`
+	Status         string    `json:"status"`
+	Source         string    `json:"source"`
+	Notes          string    `json:"notes"`
+	RecordedBy     string    `json:"recorded_by"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
 type DriverBehaviourEvent struct {
 	ID         string         `json:"id"`
 	DriverID   string         `json:"driver_id"`
@@ -2697,6 +2710,90 @@ type PayoutInstruction struct {
 	CreatedAt         time.Time      `json:"created_at"`
 	UpdatedAt         time.Time      `json:"updated_at"`
 	SettlementBatchID sql.NullString `json:"settlement_batch_id"`
+}
+
+type PayrollBudget struct {
+	ID        string    `json:"id"`
+	TenantID  string    `json:"tenant_id"`
+	Period    string    `json:"period"`
+	Category  string    `json:"category"`
+	Amount    float64   `json:"amount"`
+	Notes     string    `json:"notes"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type PayrollSalaryLine struct {
+	ID        string    `json:"id"`
+	TenantID  string    `json:"tenant_id"`
+	RunID     string    `json:"run_id"`
+	LineType  string    `json:"line_type"`
+	Component string    `json:"component"`
+	Label     string    `json:"label"`
+	Amount    float64   `json:"amount"`
+	RefID     string    `json:"ref_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type PayrollSalaryRun struct {
+	ID                  string       `json:"id"`
+	TenantID            string       `json:"tenant_id"`
+	DriverID            string       `json:"driver_id"`
+	Period              string       `json:"period"`
+	StructureID         string       `json:"structure_id"`
+	BaseAmount          float64      `json:"base_amount"`
+	PerDayAmount        float64      `json:"per_day_amount"`
+	PerKmAmount         float64      `json:"per_km_amount"`
+	DaysInMonth         int64        `json:"days_in_month"`
+	PayableDays         float64      `json:"payable_days"`
+	TotalKm             float64      `json:"total_km"`
+	BonusAmount         float64      `json:"bonus_amount"`
+	PenaltiesDeducted   float64      `json:"penalties_deducted"`
+	AdvancesDeducted    float64      `json:"advances_deducted"`
+	GrossAmount         float64      `json:"gross_amount"`
+	TotalDeductions     float64      `json:"total_deductions"`
+	NetAmount           float64      `json:"net_amount"`
+	Status              string       `json:"status"`
+	CreatedBy           string       `json:"created_by"`
+	SubmittedAt         sql.NullTime `json:"submitted_at"`
+	ApprovedBy          string       `json:"approved_by"`
+	ApprovedAt          sql.NullTime `json:"approved_at"`
+	RejectedBy          string       `json:"rejected_by"`
+	RejectedAt          sql.NullTime `json:"rejected_at"`
+	RejectReason        string       `json:"reject_reason"`
+	PayoutInstructionID string       `json:"payout_instruction_id"`
+	PaidAt              sql.NullTime `json:"paid_at"`
+	PayslipJson         string       `json:"payslip_json"`
+	CreatedAt           time.Time    `json:"created_at"`
+	UpdatedAt           time.Time    `json:"updated_at"`
+}
+
+type PayrollSalaryStructure struct {
+	ID            string    `json:"id"`
+	TenantID      string    `json:"tenant_id"`
+	DriverID      string    `json:"driver_id"`
+	BaseMonthly   float64   `json:"base_monthly"`
+	PerDay        float64   `json:"per_day"`
+	PerKm         float64   `json:"per_km"`
+	Currency      string    `json:"currency"`
+	EffectiveFrom string    `json:"effective_from"`
+	IsActive      int64     `json:"is_active"`
+	CreatedBy     string    `json:"created_by"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type PayrollTripsheetAdjustment struct {
+	ID        string    `json:"id"`
+	TenantID  string    `json:"tenant_id"`
+	DriverID  string    `json:"driver_id"`
+	Period    string    `json:"period"`
+	Kind      string    `json:"kind"`
+	Amount    float64   `json:"amount"`
+	Reason    string    `json:"reason"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Permission struct {

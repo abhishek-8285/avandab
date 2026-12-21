@@ -1,0 +1,101 @@
+<div class="space-y-5 max-w-[1200px] mx-auto">
+    {{template "page_header.html" (dict "Title" (printf "Salary Run %s" .Run.Period) "Subtitle" (printf "Driver %s · %s" .Run.DriverID .Run.Status))}}
+
+    {{if .Error}}
+    <div class="rounded-xl border border-status-alert/20 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>
+    {{end}}
+    {{if .Success}}
+    <div class="rounded-xl border border-status-success/20 bg-status-success/10 px-4 py-3 text-sm text-status-success">Action completed.</div>
+    {{end}}
+
+    <div class="flex flex-wrap items-center gap-3">
+        <a href="/payroll?period={{.Run.Period}}&driver_id={{.Run.DriverID}}" class="rounded-full border border-border-subtle px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-container transition">Back to payroll</a>
+        {{$st := printf "%s" .Run.Status}}
+        {{if eq $st "draft"}}
+        <form method="POST" action="/payroll/runs/{{.Run.ID}}/submit">{{if can .User "settlements" "write"}}<button type="submit" class="rounded-full bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:bg-primary/90 transition cursor-pointer">Submit for approval</button>{{end}}</form>
+        {{end}}
+        {{if eq $st "pending_approval"}}
+        <form method="POST" action="/payroll/runs/{{.Run.ID}}/approve">{{if can .User "settlements" "approve"}}<button type="submit" class="rounded-full bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:bg-primary/90 transition cursor-pointer">Approve &amp; pay</button>{{end}}</form>
+        <form method="POST" action="/payroll/runs/{{.Run.ID}}/reject" class="flex items-center gap-2">
+            <input name="reason" placeholder="Reject reason" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm" />
+            {{if can .User "settlements" "approve"}}<button type="submit" class="rounded-full border border-status-alert/30 text-status-alert px-4 py-2 text-sm font-semibold hover:bg-status-alert/10 transition cursor-pointer">Reject</button>{{end}}
+        </form>
+        {{end}}
+        {{if eq $st "approved"}}
+        <form method="POST" action="/payroll/runs/{{.Run.ID}}/mark-paid">{{if can .User "settlements" "approve"}}<button type="submit" class="rounded-full border border-border-subtle px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-container transition cursor-pointer">Mark paid</button>{{end}}</form>
+        {{end}}
+    </div>
+
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-semibold text-on-surface">Run summary</h2>
+                <p class="text-xs text-text-muted">Maker {{.Run.CreatedBy}}{{if .Run.ApprovedBy}} · checker {{.Run.ApprovedBy}}{{end}}{{if .Run.PayoutInstructionID}} · payout {{.Run.PayoutInstructionID}}{{end}}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold uppercase tracking-wide border border-border-subtle">{{.Run.Status}}</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 p-5">
+            <div><div class="text-eyebrow text-text-muted">Payable days</div><div class="text-lg font-semibold tabular-nums">{{printf "%.1f" .Run.PayableDays}} / {{.Run.DaysInMonth}}</div></div>
+            <div><div class="text-eyebrow text-text-muted">Tripsheet km</div><div class="text-lg font-semibold tabular-nums">{{printf "%.1f" .Run.TotalKm}}</div></div>
+            <div><div class="text-eyebrow text-text-muted">Gross</div><div class="text-lg font-semibold tabular-nums">₹{{printf "%.2f" .Run.GrossAmount}}</div></div>
+            <div><div class="text-eyebrow text-text-muted">Net payable</div><div class="text-lg font-semibold tabular-nums text-primary">₹{{printf "%.2f" .Run.NetAmount}}</div></div>
+            <div><div class="text-eyebrow text-text-muted">Base (prorated)</div><div class="tabular-nums">₹{{printf "%.2f" .Run.BaseAmount}}</div></div>
+            <div><div class="text-eyebrow text-text-muted">Per day</div><div class="tabular-nums">₹{{printf "%.2f" .Run.PerDayAmount}}</div></div>
+            <div><div class="text-eyebrow text-text-muted">Per km</div><div class="tabular-nums">₹{{printf "%.2f" .Run.PerKmAmount}}</div></div>
+            <div><div class="text-eyebrow text-text-muted">Deductions</div><div class="tabular-nums text-status-alert">₹{{printf "%.2f" .Run.TotalDeductions}}</div></div>
+        </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle">
+                <h2 class="text-sm font-semibold text-on-surface">Payslip</h2>
+                <p class="text-xs text-text-muted">{{.Payslip.DriverName}} · {{.Payslip.Period}}</p>
+            </div>
+            <div class="p-4 space-y-3 text-sm">
+                <div>
+                    <div class="text-eyebrow text-text-muted mb-1">Earnings</div>
+                    {{range .Payslip.Earnings}}
+                    <div class="flex justify-between gap-3 py-1 border-b border-border-subtle/60"><span class="text-text-muted">{{.Label}}</span><span class="tabular-nums">₹{{printf "%.2f" .Amount}}</span></div>
+                    {{end}}
+                    <div class="flex justify-between gap-3 py-1 font-semibold"><span>Gross</span><span class="tabular-nums">₹{{printf "%.2f" .Payslip.Gross}}</span></div>
+                </div>
+                <div>
+                    <div class="text-eyebrow text-text-muted mb-1">Deductions</div>
+                    {{range .Payslip.Deductions}}
+                    <div class="flex justify-between gap-3 py-1 border-b border-border-subtle/60"><span class="text-text-muted">{{.Label}}</span><span class="tabular-nums text-status-alert">₹{{printf "%.2f" .Amount}}</span></div>
+                    {{end}}
+                    <div class="flex justify-between gap-3 py-1 font-semibold"><span>Total deductions</span><span class="tabular-nums text-status-alert">₹{{printf "%.2f" .Payslip.TotalDeductions}}</span></div>
+                </div>
+                <div class="flex justify-between gap-3 pt-2 border-t border-border-subtle font-semibold text-primary"><span>Net payable</span><span class="tabular-nums">₹{{printf "%.2f" .Payslip.Net}}</span></div>
+            </div>
+        </section>
+
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle">
+                <h2 class="text-sm font-semibold text-on-surface">Line items</h2>
+                <p class="text-xs text-text-muted">Signed amounts · earnings positive, deductions negative</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="rtable min-w-full divide-y divide-border-subtle">
+                    <thead class="bg-surface-container-low">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Component</th>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Label</th>
+                            <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        {{range .Run.Lines}}
+                        <tr>
+                            <td class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">{{.Component}}</td>
+                            <td class="px-3 py-2 text-sm text-on-surface">{{.Label}}</td>
+                            <td class="px-3 py-2 text-sm text-right tabular-nums {{if lt .Amount 0.0}}text-status-alert{{end}}" data-numeric>{{printf "%.2f" .Amount}}</td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>

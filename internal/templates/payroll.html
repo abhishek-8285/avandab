@@ -1,0 +1,270 @@
+<div class="space-y-5 max-w-[1600px] mx-auto">
+    {{template "page_header.html" (dict "Title" "Driver Payroll" "Subtitle" "Attendance, monthly tripsheet, salary runs and budgets")}}
+
+    {{if .Error}}
+    <div class="rounded-xl border border-status-alert/20 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>
+    {{end}}
+    {{if .Success}}
+    <div class="rounded-xl border border-status-success/20 bg-status-success/10 px-4 py-3 text-sm text-status-success">{{.Success}}</div>
+    {{end}}
+
+    <form method="GET" action="/payroll" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 flex flex-wrap items-end gap-3">
+        <div class="flex flex-col gap-1">
+            <label for="period" class="text-eyebrow text-text-muted">Period</label>
+            <input id="period" type="month" name="period" value="{{.Period}}" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" />
+        </div>
+        <div class="flex flex-col gap-1 min-w-[16rem]">
+            <label for="driver_id" class="text-eyebrow text-text-muted">Driver</label>
+            <select id="driver_id" name="driver_id" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10">
+                {{range .Drivers}}
+                <option value="{{.ID}}" {{if eq $.DriverID .ID}}selected{{end}}>{{.Name}}</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-4 py-2 text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">Load</button>
+    </form>
+
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-on-surface">Attendance grid</h2>
+                    <p class="text-xs text-text-muted">{{.Period}} · half-day = 0.5, absent = 0 payable days</p>
+                </div>
+                {{if .Summary}}
+                <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold tabular-nums border border-border-subtle">{{printf "%.1f" .Summary.PayableDays}} payable days</span>
+                {{end}}
+            </div>
+            <form method="POST" action="/payroll/attendance" class="p-4 space-y-3">
+                <input type="hidden" name="driver_id" value="{{.DriverID}}" />
+                <input type="hidden" name="period" value="{{.Period}}" />
+                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                    {{range .AttendanceGrid}}
+                    <label class="flex flex-col gap-1 text-[11px] text-text-muted">
+                        <span class="tabular-nums">{{.Day}}</span>
+                        <select name="status_{{.Date}}" class="bg-surface-container-low border border-border-subtle rounded-md px-1.5 py-1 text-xs text-on-surface focus:outline-none focus:border-primary">
+                            <option value="">—</option>
+                            <option value="present" {{if eq .Status "present"}}selected{{end}}>P</option>
+                            <option value="absent" {{if eq .Status "absent"}}selected{{end}}>A</option>
+                            <option value="leave" {{if eq .Status "leave"}}selected{{end}}>L</option>
+                            <option value="half_day" {{if eq .Status "half_day"}}selected{{end}}>½</option>
+                            <option value="rest" {{if eq .Status "rest"}}selected{{end}}>R</option>
+                        </select>
+                    </label>
+                    {{end}}
+                </div>
+                <div class="flex items-center gap-3">
+                    {{if can .User "settlements" "write"}}
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-4 py-2 text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">Save attendance</button>
+                    {{end}}
+                    {{if .Summary}}
+                    <span class="text-xs text-text-muted">{{.Summary.Present}}P · {{.Summary.Absent}}A · {{.Summary.Leave}}L · {{.Summary.HalfDay}}½ · {{.Summary.Rest}}R</span>
+                    {{end}}
+                </div>
+            </form>
+        </section>
+
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-on-surface">Tripsheet</h2>
+                    <p class="text-xs text-text-muted">Read-only from trips · adjustments are the only writable lines</p>
+                </div>
+                {{if .Tripsheet}}
+                <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold tabular-nums border border-border-subtle">{{.Tripsheet.DaysWorked}} days · {{printf "%.1f" .Tripsheet.TotalKm}} km</span>
+                {{end}}
+            </div>
+            <div class="p-4 space-y-3">
+                {{if .Tripsheet}}
+                {{if .Tripsheet.Trips}}
+                <div class="overflow-x-auto">
+                    <table class="rtable min-w-full divide-y divide-border-subtle">
+                        <thead class="bg-surface-container-low">
+                            <tr>
+                                <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Trip</th>
+                                <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Date</th>
+                                <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Status</th>
+                                <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Km</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-border-subtle">
+                            {{range .Tripsheet.Trips}}
+                            <tr>
+                                <td class="px-3 py-2 text-sm font-data-mono text-on-surface">{{.TripNumber}}</td>
+                                <td class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.Date}}</td>
+                                <td class="px-3 py-2 text-xs text-text-muted">{{.Status}}</td>
+                                <td class="px-3 py-2 text-sm text-right tabular-nums" data-numeric>{{printf "%.1f" .Km}}</td>
+                            </tr>
+                            {{end}}
+                        </tbody>
+                    </table>
+                </div>
+                {{else}}
+                <p class="text-sm text-text-muted">No trips in this period.</p>
+                {{end}}
+                <div class="flex flex-wrap gap-4 text-sm">
+                    <span class="text-status-success">Bonus: ₹{{printf "%.2f" .Tripsheet.BonusTotal}}</span>
+                    <span class="text-status-alert">Deduction: ₹{{printf "%.2f" .Tripsheet.DeductionTotal}}</span>
+                </div>
+                {{range .Tripsheet.Adjustments}}
+                <div class="flex items-center justify-between gap-3 text-xs border border-border-subtle rounded-lg px-3 py-2">
+                    <span class="font-semibold uppercase tracking-wide {{if eq .Kind "bonus"}}text-status-success{{else}}text-status-alert{{end}}">{{.Kind}}</span>
+                    <span class="text-text-muted flex-1">{{.Reason}}</span>
+                    <span class="tabular-nums text-on-surface">₹{{printf "%.2f" .Amount}}</span>
+                </div>
+                {{end}}
+                {{end}}
+                {{if can .User "settlements" "write"}}
+                <form method="POST" action="/payroll/tripsheet/adjustments" class="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="driver_id" value="{{.DriverID}}" />
+                    <input type="hidden" name="period" value="{{.Period}}" />
+                    <select name="kind" class="bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm">
+                        <option value="bonus">Bonus</option>
+                        <option value="deduction">Deduction</option>
+                    </select>
+                    <input name="amount" type="number" step="0.01" min="0.01" required placeholder="Amount" class="w-28 bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm" />
+                    <input name="reason" required placeholder="Reason" class="flex-1 min-w-[10rem] bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm" />
+                    <button type="submit" class="rounded-full bg-primary text-on-primary px-3 py-1.5 text-xs font-semibold hover:bg-primary/90 transition cursor-pointer">Add line</button>
+                </form>
+                {{end}}
+            </div>
+        </section>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle">
+                <h2 class="text-sm font-semibold text-on-surface">Salary structure</h2>
+                <p class="text-xs text-text-muted">Base is prorated by payable days; per-day/per-km add on top</p>
+            </div>
+            <form method="POST" action="/payroll/structures" class="p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+                <input type="hidden" name="driver_id" value="{{.DriverID}}" />
+                <label class="flex flex-col gap-1 text-xs text-text-muted">Base / month
+                    <input name="base_monthly" type="number" step="0.01" min="0" value="{{if .Structure}}{{printf "%.2f" .Structure.BaseMonthly}}{{end}}" class="bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm text-on-surface" />
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-text-muted">Per day
+                    <input name="per_day" type="number" step="0.01" min="0" value="{{if .Structure}}{{printf "%.2f" .Structure.PerDay}}{{end}}" class="bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm text-on-surface" />
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-text-muted">Per km
+                    <input name="per_km" type="number" step="0.01" min="0" value="{{if .Structure}}{{printf "%.2f" .Structure.PerKm}}{{end}}" class="bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm text-on-surface" />
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-text-muted">Effective from
+                    <input name="effective_from" type="date" value="{{if .Structure}}{{.Structure.EffectiveFrom}}{{end}}" class="bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm text-on-surface" />
+                </label>
+                {{if can .User "settlements" "write"}}
+                <button type="submit" class="col-span-2 sm:col-span-4 justify-self-start rounded-full bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:bg-primary/90 transition cursor-pointer">Save structure</button>
+                {{end}}
+            </form>
+        </section>
+
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-on-surface">Budget vs actual</h2>
+                    <p class="text-xs text-text-muted">{{.Period}} · salary, fuel, maintenance, kharcha</p>
+                </div>
+                {{if .BudgetView}}
+                <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold tabular-nums border border-border-subtle">₹{{printf "%.0f" .BudgetView.TotalActual}} / ₹{{printf "%.0f" .BudgetView.TotalBudget}}</span>
+                {{end}}
+            </div>
+            <div class="p-4 space-y-3">
+                {{if .BudgetView}}
+                <table class="rtable min-w-full divide-y divide-border-subtle">
+                    <thead class="bg-surface-container-low">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Category</th>
+                            <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Budget</th>
+                            <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Actual</th>
+                            <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Variance</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        {{range .BudgetView.Lines}}
+                        <tr>
+                            <td class="px-3 py-2 text-sm text-on-surface">{{.Category}}</td>
+                            <td class="px-3 py-2 text-sm text-right tabular-nums" data-numeric>{{printf "%.2f" .Budget}}</td>
+                            <td class="px-3 py-2 text-sm text-right tabular-nums {{if .Over}}text-status-alert{{end}}" data-numeric>{{printf "%.2f" .Actual}}</td>
+                            <td class="px-3 py-2 text-sm text-right tabular-nums {{if lt .Variance 0.0}}text-status-alert{{else}}text-status-success{{end}}" data-numeric>{{printf "%.2f" .Variance}}</td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+                {{end}}
+                {{if can .User "settlements" "write"}}
+                <form method="POST" action="/payroll/budgets" class="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="period" value="{{.Period}}" />
+                    <select name="category" class="bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm">
+                        <option value="driver_salary">Driver salary</option>
+                        <option value="fuel">Fuel</option>
+                        <option value="maintenance">Maintenance</option>
+                        <option value="kharcha">Kharcha</option>
+                        <option value="other">Other</option>
+                    </select>
+                    <input name="amount" type="number" step="0.01" min="0" required placeholder="Budget ₹" class="w-32 bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm" />
+                    <input name="notes" placeholder="Notes" class="flex-1 min-w-[8rem] bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-sm" />
+                    <button type="submit" class="rounded-full bg-primary text-on-primary px-3 py-1.5 text-xs font-semibold hover:bg-primary/90 transition cursor-pointer">Set budget</button>
+                </form>
+                {{end}}
+            </div>
+        </section>
+    </div>
+
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-semibold text-on-surface">Salary runs</h2>
+                <p class="text-xs text-text-muted">Maker-checker: the creator cannot approve their own run</p>
+            </div>
+            {{if can .User "settlements" "write"}}
+            <form method="POST" action="/payroll/runs" class="flex items-end gap-2">
+                <input type="hidden" name="period" value="{{.Period}}" />
+                <input type="hidden" name="driver_id" value="{{.DriverID}}" />
+                <button type="submit" class="rounded-full bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:bg-primary/90 transition cursor-pointer">Compute salary run</button>
+            </form>
+            {{end}}
+        </div>
+        {{if .Runs}}
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">Driver</th>
+                        <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">Period</th>
+                        <th class="px-4 py-2.5 text-right text-eyebrow text-text-muted">Days</th>
+                        <th class="px-4 py-2.5 text-right text-eyebrow text-text-muted">Km</th>
+                        <th class="px-4 py-2.5 text-right text-eyebrow text-text-muted">Gross</th>
+                        <th class="px-4 py-2.5 text-right text-eyebrow text-text-muted">Deductions</th>
+                        <th class="px-4 py-2.5 text-right text-eyebrow text-text-muted">Net</th>
+                        <th class="px-4 py-2.5 text-center text-eyebrow text-text-muted">Status</th>
+                        <th class="px-4 py-2.5 text-center text-eyebrow text-text-muted">View</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Runs}}
+                    {{$st := printf "%s" .Status}}
+                    <tr class="hover:bg-surface-container-low/50 transition-colors">
+                        <td class="px-3 py-2 text-sm text-on-surface">{{.DriverID}}</td>
+                        <td class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.Period}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums" data-numeric>{{printf "%.1f" .PayableDays}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums" data-numeric>{{printf "%.1f" .TotalKm}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums" data-numeric>₹{{printf "%.2f" .GrossAmount}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums text-status-alert" data-numeric>₹{{printf "%.2f" .TotalDeductions}}</td>
+                        <td class="px-3 py-2 text-sm text-right tabular-nums font-semibold" data-numeric>₹{{printf "%.2f" .NetAmount}}</td>
+                        <td class="px-3 py-2 text-center">
+                            <span class="inline-flex items-center px-2 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq $st "paid"}}bg-status-success/10 border border-status-success/15 text-status-success{{else if eq $st "approved"}}bg-status-info/10 border border-status-info/15 text-status-info{{else if eq $st "pending_approval"}}bg-status-warning/10 border border-status-warning/15 text-status-warning{{else if eq $st "rejected"}}bg-status-alert/10 border border-status-alert/15 text-status-alert{{else}}bg-surface-container border border-border-subtle text-text-muted{{end}}">{{.Status}}</span>
+                        </td>
+                        <td class="px-3 py-2 text-center">
+                            <a href="/payroll/runs/{{.ID}}" class="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 px-2.5 py-1 rounded-full hover:bg-primary/10 transition-colors">Detail</a>
+                        </td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <div class="py-12 text-center">
+            {{template "empty_state.html" (dict "Title" "No salary runs yet" "Message" "Set a salary structure, then compute a run for a driver and period." "Icon" "payments")}}
+        </div>
+        {{end}}
+    </section>
+</div>
