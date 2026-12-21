@@ -51,6 +51,7 @@ import (
 	"transport-app/internal/sustainability"
 	"transport-app/internal/telemetry"
 	tripapp "transport-app/internal/trip/application"
+	tripdomain "transport-app/internal/trip/domain"
 	"transport-app/internal/tyre"
 	vehicleapp "transport-app/internal/vehicle/application"
 	"transport-app/internal/vendorportal"
@@ -1982,6 +1983,25 @@ func TestAllTemplatesRender(t *testing.T) {
 					GeneratedAt: now,
 				},
 			},
+		}},
+		{"trip_legs_list", "trip_legs_list.html", map[string]interface{}{
+			"ParentID": "trip-1",
+			"Legs": []tripdomain.LegReadModel{{
+				ID: "leg-1", TripNumber: "TR-LEG-1", Status: "assigned", LegType: "feeder", LegSequence: 1,
+				RouteSource: "Hub", RouteDestination: "Spoke", DepartureTime: now,
+			}},
+		}},
+		{"secondary_job_analytics", "secondary_job_analytics.html", map[string]interface{}{
+			"Title": "Secondary Job Analytics", "User": user, "From": "2026-01-01", "To": "2026-01-31",
+			"Rollups": []rollupRowView{newRollupRowView(tripdomain.DailyRollup{
+				TenantID: "tenant-1", RollupDate: "2026-01-15", LegType: "feeder",
+				JobCount: 2, CompletedCount: 1, DistanceKM: 120.5,
+				ExpenseMinor: 150000, TollMinor: 25000, SettlementMinor: 90000, MarginMinor: 40000,
+			})},
+			"Totals": newRollupTotalsView(tripapp.RollupTotals{
+				JobCount: 2, CompletedCount: 1, DistanceKM: 120.5,
+				ExpenseMinor: 150000, TollMinor: 25000, SettlementMinor: 90000, MarginMinor: 40000,
+			}),
 		}},
 	}
 

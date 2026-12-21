@@ -1,0 +1,32 @@
+{{if .Legs}}
+<div class="overflow-x-auto">
+    <table class="rtable min-w-full divide-y divide-border-subtle">
+        <thead class="bg-surface-container-low">
+            <tr>
+                <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Seq</th>
+                <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Leg</th>
+                <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Trip #</th>
+                <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Route</th>
+                <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Vehicle</th>
+                <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Status</th>
+                <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Departure</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-border-subtle text-sm text-on-surface">
+            {{range .Legs}}
+            <tr class="hover:bg-surface-container-low transition-colors">
+                <td class="px-3 py-2.5 tabular-nums">{{.LegSequence}}</td>
+                <td class="px-3 py-2.5"><span class="inline-flex px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold uppercase">{{.LegType}}</span></td>
+                <td class="px-3 py-2.5"><a href="/trips/{{.ID}}" class="font-data-mono font-bold text-primary hover:underline text-decoration-none">{{.TripNumber}}</a></td>
+                <td class="px-3 py-2.5">{{.RouteSource}} → {{.RouteDestination}}</td>
+                <td class="px-3 py-2.5">{{if .VehicleNumber}}{{.VehicleNumber}}{{else}}—{{end}}</td>
+                <td class="px-3 py-2.5"><span class="status-badge inline-flex items-center px-2 py-1 text-xs font-bold rounded-full {{statusBadge .Status}}">{{.Status}}</span></td>
+                <td class="px-3 py-2.5 text-right tabular-nums">{{datetime .DepartureTime}}</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+{{else}}
+<p class="text-sm text-text-muted">No secondary legs yet.</p>
+{{end}}

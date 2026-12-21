@@ -72,6 +72,9 @@ type TripHandlers struct {
 	blockBreakdownUC  *tripapp.BlockVehicleForBreakdownUseCase
 	mirrorPODUC       *tripapp.MirrorPODArtifactsUseCase
 	detRepo           *geofencerepo.EventLogRepository
+	listLegsUC        *tripapp.ListLegsUseCase
+	refreshRollupUC   *tripapp.RefreshRollupUseCase
+	listRollupsUC     *tripapp.ListRollupsUseCase
 }
 
 func (h *TripHandlers) init() {
@@ -109,14 +112,21 @@ func (h *TripHandlers) init() {
 		h.blockBreakdownUC = tripapp.NewBlockVehicleForBreakdownUseCase(h.DB)
 		h.mirrorPODUC = tripapp.NewMirrorPODArtifactsUseCase(h.DB)
 		h.detRepo = geofencerepo.NewEventLogRepository(h.DB)
+		h.listLegsUC = tripapp.NewListLegsUseCase(uowImpl)
+		h.refreshRollupUC = tripapp.NewRefreshRollupUseCase(uowImpl)
+		h.listRollupsUC = tripapp.NewListRollupsUseCase(uowImpl)
 	}
 }
 
 func (h *TripHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/", h.List)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/analytics", h.SecondaryJobAnalytics)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "update")).Post("/analytics/refresh", h.RefreshSecondaryJobRollup)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "create")).Get("/new", h.New)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "create")).Post("/new", h.Create)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/{id}", h.View)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "create")).Post("/{id}/legs", h.CreateLeg)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/{id}/legs", h.ListLegs)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/{id}/playback", h.Playback)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "update")).Get("/{id}/edit", h.Edit)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "update")).Post("/{id}/edit", h.Update)
@@ -575,6 +585,14 @@ func (h *TripHandlers) View(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	legs, legErr := h.listLegsUC.Execute(r.Context(), tripapp.ListLegsQuery{
+		ParentTripID: tripID,
+		TenantID:     shared.TenantIDFromContext(r.Context()),
+	})
+	if legErr != nil {
+		slog.WarnContext(r.Context(), "trip legs unavailable", "trip_id", tripID, "error", legErr)
+	}
+
 	h.renderPage(w, r, "trip_view.html", PageData{
 		Title: "View Trip",
 		User:  session,
@@ -598,6 +616,8 @@ func (h *TripHandlers) View(w http.ResponseWriter, r *http.Request) {
 			"Progression":       progression,
 			"PODFiles":          h.tripPODFiles(r, tripID),
 			"FuelRollup":        fuelRollupOrNil(r, h.DB, tripID),
+			"Legs":              legs,
+			"LegTypes":          tripagg.AllLegTypes,
 		},
 	})
 }

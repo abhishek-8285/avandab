@@ -141,9 +141,9 @@ func buildSpecs(tenant, like string) []spec {
 		},
 		{
 			key: "trips", label: "Trips",
-			countSQL: `SELECT COUNT(*) FROM trips WHERE tenant_id = ? AND trip_number LIKE ? ESCAPE '\'`,
+			countSQL: `SELECT COUNT(*) FROM trips WHERE tenant_id = ? AND leg_type = 'primary' AND trip_number LIKE ? ESCAPE '\'`,
 			rowSQL: `SELECT id, trip_number, status FROM trips
-					WHERE tenant_id = ? AND trip_number LIKE ? ESCAPE '\' ORDER BY created_at DESC LIMIT 5`,
+					WHERE tenant_id = ? AND leg_type = 'primary' AND trip_number LIKE ? ESCAPE '\' ORDER BY created_at DESC LIMIT 5`,
 			args: []any{tenant, like},
 			scan: func(scan func(...any) error) (Row, error) {
 				var row Row

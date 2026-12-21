@@ -12,20 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"transport-app/internal/auth"
 	"transport-app/internal/coaching"
-	"transport-app/internal/shared"
 )
 
-func withCoachingSession(r *http.Request, userID, tenant string) *http.Request {
-	ctx := context.WithValue(r.Context(), auth.ContextUser, &auth.SessionData{UserID: userID, Role: "admin"})
-	ctx = shared.ContextWithTenantID(ctx, shared.TenantID(tenant))
-	return r.WithContext(ctx)
-}
-
-// seedCoachingHandlerOrg creates two tenants and one generated report for
+// seedCoachingReportOrg creates two tenants and one generated report for
 // tenant-A, returning that report's id.
-func seedCoachingHandlerOrg(t *testing.T, db *sql.DB) string {
+func seedCoachingReportOrg(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
 		('tenant-A', 'Coaching Handler A', 'tenant-A'),
@@ -87,7 +79,7 @@ func TestCoachingReports_CrossTenant404(t *testing.T) {
 	db := newMaintHandlerTestDB(t)
 	app := newMaintHandlerApp(t, db, maintAllowAuthSvc{})
 	ch := NewCoachingReportHandlers(app)
-	reportID := seedCoachingHandlerOrg(t, db)
+	reportID := seedCoachingReportOrg(t, db)
 
 	r := chi.NewRouter()
 	ch.RegisterAPIRoutes(r)
@@ -112,7 +104,7 @@ func TestCoachingReports_DashboardAndAPIList(t *testing.T) {
 	db := newMaintHandlerTestDB(t)
 	app := newMaintHandlerApp(t, db, maintAllowAuthSvc{})
 	ch := NewCoachingReportHandlers(app)
-	seedCoachingHandlerOrg(t, db)
+	seedCoachingReportOrg(t, db)
 
 	r := chi.NewRouter()
 	r.Route("/coaching-reports", ch.Routes)

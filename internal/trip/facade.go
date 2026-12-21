@@ -17,6 +17,9 @@ type CreateTripCommand struct {
 	Remarks        string
 	IdempotencyKey string
 	Stops          []aggregate.TripStop
+	ParentTripID   *string
+	LegType        string
+	LegSequence    int
 }
 
 // TripFacade defines the public API of the Trip module.

@@ -75,6 +75,7 @@ func (q *AgentDashboardQueries) tripStatusCounts(ctx context.Context, today, ten
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT status, COUNT(*) FROM trips
 		WHERE substr(CAST(departure_time AS TEXT), 1, 10) = ? AND tenant_id = ?
+		  AND leg_type = 'primary'
 		GROUP BY status`, today, tenant)
 	if err != nil {
 		return nil, err
