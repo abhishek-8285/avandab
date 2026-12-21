@@ -74,14 +74,38 @@ func seedBatchSources(t *testing.T, db *sql.DB) {
 	require.NoError(t, err)
 }
 
-func newBatchTestHarness(t *testing.T) (*sql.DB, *application.SettlementBatchService) {
+func newBatchHarness(t *testing.T) (*sql.DB, domain.SettlementBatchRepository, *application.SettlementAppService) {
 	t.Helper()
 	db := setupBatchTestDB(t)
 	seedBatchSources(t, db)
 	seedEncryptedAccount(t, db, "acc-1", "Sunil Sharma", "112233445566", "HDFC0001234")
 	payoutSvc := application.NewSettlementAppService(settleSQL.NewSQLSettlementRepository(db), "secret_key_123", 100.0)
 	enableFakePayoutRail(t, payoutSvc)
-	return db, application.NewSettlementBatchService(settleSQL.NewSQLSettlementBatchRepository(db), payoutSvc)
+	return db, settleSQL.NewSQLSettlementBatchRepository(db), payoutSvc
+}
+
+func newBatchTestHarness(t *testing.T) (*sql.DB, *application.SettlementBatchService) {
+	t.Helper()
+	db, repo, payoutSvc := newBatchHarness(t)
+	return db, application.NewSettlementBatchService(repo, payoutSvc)
+}
+
+// rejectOnApproveRepo simulates a checker rejecting between this checker's
+// read and its state write: the reject lands just before the approve CAS.
+type rejectOnApproveRepo struct {
+	domain.SettlementBatchRepository
+	db *sql.DB
+}
+
+func (r *rejectOnApproveRepo) UpdateBatchState(ctx context.Context, tenantID, batchID string, expected, status domain.BatchStatus, submittedAt, settledAt *time.Time) error {
+	if expected == domain.BatchPendingApproval && status == domain.BatchApproved {
+		if _, err := r.db.Exec(
+			`UPDATE settlement_batches SET status = 'cancelled', submitted_at = NULL WHERE id = ? AND tenant_id = ?`,
+			batchID, tenantID); err != nil {
+			return err
+		}
+	}
+	return r.SettlementBatchRepository.UpdateBatchState(ctx, tenantID, batchID, expected, status, submittedAt, settledAt)
 }
 
 func batchPeriod() (time.Time, time.Time) {
@@ -226,4 +250,113 @@ func TestSettlementBatch_ApprovePaysAndIsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.BatchPaid, paid.Status)
 	assert.NotNil(t, paid.SettledAt)
+}
+
+
+// shiftSources moves the seeded source rows so another day-granular batch
+// period can see them.
+func shiftSources(t *testing.T, db *sql.DB, delta string) {
+	t.Helper()
+	for _, stmt := range []string{
+		`UPDATE driver_settlements SET created_at = datetime('now', ?)`,
+		`UPDATE driver_expenses SET created_at = datetime('now', ?)`,
+		`UPDATE driver_advance_requests SET requested_at = datetime('now', ?)`,
+	} {
+		_, err := db.Exec(stmt, delta)
+		require.NoError(t, err)
+	}
+}
+
+// A reject that lands between the checker's read and write must win: the
+// approve CAS loses and no payout is created for the cancelled batch.
+func TestSettlementBatch_RacingRejectCannotBePaid(t *testing.T) {
+	db, repo, payoutSvc := newBatchHarness(t)
+	svc := application.NewSettlementBatchService(&rejectOnApproveRepo{SettlementBatchRepository: repo, db: db}, payoutSvc)
+	from, to := batchPeriod()
+
+	batch, err := svc.PrepareBatch(context.Background(), "tenant-1", "u-maker", application.PrepareBatchRequest{PayeeID: "drv-settle-1", From: from, To: to})
+	require.NoError(t, err)
+
+	_, err = svc.ApproveBatch(context.Background(), "tenant-1", batch.ID, "u-checker")
+	assert.ErrorIs(t, err, domain.ErrBatchStateConflict, "approve must lose to the concurrent reject")
+
+	var payouts int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM payout_instructions WHERE settlement_batch_id = ?`, batch.ID).Scan(&payouts))
+	assert.Zero(t, payouts, "a cancelled batch must never be paid")
+}
+
+// A failed batch keeps its source rows locked (no second batch can pay them)
+// and is retryable through ApproveBatch under the same idempotency key.
+func TestSettlementBatch_FailedIsRetryableAndKeepsSourcesLocked(t *testing.T) {
+	db, svc := newBatchTestHarness(t)
+	from, to := batchPeriod()
+
+	batch, err := svc.PrepareBatch(context.Background(), "tenant-1", "u-maker", application.PrepareBatchRequest{PayeeID: "drv-settle-1", From: from, To: to})
+	require.NoError(t, err)
+	_, err = svc.ApproveBatch(context.Background(), "tenant-1", batch.ID, "u-checker")
+	require.NoError(t, err)
+
+	// Simulate a payout-stage failure after the approval.
+	_, err = db.Exec(`UPDATE settlement_batches SET status = 'failed' WHERE id = ?`, batch.ID)
+	require.NoError(t, err)
+
+	// The same sources must not be pullable into a second batch. Shift them
+	// into a different day window: the batch number is date-granular, so the
+	// original period would just return the failed batch.
+	shiftSources(t, db, "-36 hours")
+	otherFrom, otherTo := time.Now().UTC().Add(-48*time.Hour), time.Now().UTC().Add(-24*time.Hour)
+	_, err = svc.PrepareBatch(context.Background(), "tenant-1", "u-maker", application.PrepareBatchRequest{
+		PayeeID: "drv-settle-1", From: otherFrom, To: otherTo,
+	})
+	require.ErrorIs(t, err, domain.ErrBatchEmpty, "failed batch must keep its sources locked")
+
+	// Retry converges on the existing payout instead of minting another.
+	retried, err := svc.ApproveBatch(context.Background(), "tenant-1", batch.ID, "u-checker")
+	require.NoError(t, err)
+	assert.Equal(t, domain.BatchProcessing, retried.Status)
+
+	var payoutCount int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM payout_instructions WHERE settlement_batch_id = ?`, batch.ID).Scan(&payoutCount))
+	assert.Equal(t, 1, payoutCount, "retry must reuse the idempotent payout")
+}
+
+// Resuming an approved batch is still a payout path: the maker can never be
+// the approver, even when the batch is already past the approval gate.
+func TestSettlementBatch_ResumeEnforcesMakerChecker(t *testing.T) {
+	db, svc := newBatchTestHarness(t)
+	from, to := batchPeriod()
+
+	batch, err := svc.PrepareBatch(context.Background(), "tenant-1", "u-maker", application.PrepareBatchRequest{PayeeID: "drv-settle-1", From: from, To: to})
+	require.NoError(t, err)
+	_, err = svc.ApproveBatch(context.Background(), "tenant-1", batch.ID, "u-checker")
+	require.NoError(t, err)
+
+	// Force the approved (resume) state and retry as the maker.
+	_, err = db.Exec(`UPDATE settlement_batches SET status = 'submitted', submitted_at = datetime('now') WHERE id = ?`, batch.ID)
+	require.NoError(t, err)
+	_, err = svc.ApproveBatch(context.Background(), "tenant-1", batch.ID, "u-maker")
+	assert.ErrorIs(t, err, domain.ErrBatchMakerChecker, "resume must not bypass maker-checker")
+}
+
+// Rejecting a failed batch is the explicit reconciliation path: it releases
+// the source rows so they can be re-batched.
+func TestSettlementBatch_RejectFailedReleasesSources(t *testing.T) {
+	db, svc := newBatchTestHarness(t)
+	from, to := batchPeriod()
+
+	batch, err := svc.PrepareBatch(context.Background(), "tenant-1", "u-maker", application.PrepareBatchRequest{PayeeID: "drv-settle-1", From: from, To: to})
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE settlement_batches SET status = 'failed' WHERE id = ?`, batch.ID)
+	require.NoError(t, err)
+
+	rejected, err := svc.RejectBatch(context.Background(), "tenant-1", batch.ID, "u-checker", "reconciled manually")
+	require.NoError(t, err)
+	assert.Equal(t, domain.BatchRejected, rejected.Status)
+
+	shiftSources(t, db, "-36 hours")
+	next, err := svc.PrepareBatch(context.Background(), "tenant-1", "u-maker", application.PrepareBatchRequest{
+		PayeeID: "drv-settle-1", From: time.Now().UTC().Add(-48 * time.Hour), To: time.Now().UTC().Add(-24 * time.Hour),
+	})
+	require.NoError(t, err)
+	assert.NotEqual(t, batch.ID, next.ID)
 }

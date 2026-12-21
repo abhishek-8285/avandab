@@ -106,17 +106,37 @@ func (r *SQLSettlementBatchRepository) UpdateTotals(ctx context.Context, tenantI
 	return err
 }
 
-func (r *SQLSettlementBatchRepository) UpdateBatchState(ctx context.Context, tenantID, batchID string, status domain.BatchStatus, submittedAt, settledAt *time.Time) error {
+// UpdateBatchState is a compare-and-set on the expected state. pending and
+// approved share the DB status 'submitted', so submitted_at (NULL vs set)
+// discriminates them in the predicate.
+func (r *SQLSettlementBatchRepository) UpdateBatchState(ctx context.Context, tenantID, batchID string, expected, status domain.BatchStatus, submittedAt, settledAt *time.Time) error {
+	where := `tenant_id = $5 AND id = $6 AND status = $7`
+	switch expected {
+	case domain.BatchPendingApproval:
+		where += ` AND submitted_at IS NULL`
+	case domain.BatchApproved:
+		where += ` AND submitted_at IS NOT NULL`
+	}
 	res, err := r.q(ctx).ExecContext(ctx, `
 		UPDATE settlement_batches
 		SET status = $1, submitted_at = $2, settled_at = $3, updated_at = $4
-		WHERE tenant_id = $5 AND id = $6`,
-		status.DBStatus(), submittedAt, settledAt, time.Now().UTC(), tenantID, batchID)
+		WHERE `+where,
+		status.DBStatus(), submittedAt, settledAt, time.Now().UTC(), tenantID, batchID, expected.DBStatus())
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return domain.ErrBatchNotFound
+		// Distinguish "gone" from "changed by a concurrent decision".
+		var exists int
+		if qerr := r.q(ctx).QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM settlement_batches WHERE tenant_id = $1 AND id = $2`,
+			tenantID, batchID).Scan(&exists); qerr != nil {
+			return qerr
+		}
+		if exists == 0 {
+			return domain.ErrBatchNotFound
+		}
+		return domain.ErrBatchStateConflict
 	}
 	return nil
 }
@@ -241,7 +261,7 @@ func (r *SQLSettlementBatchRepository) PullSettlementCredits(ctx context.Context
 		      JOIN settlement_batches b ON b.id = l.batch_id
 		      WHERE l.tenant_id = ds.tenant_id
 		        AND l.source_ref = 'driver_settlement:' || ds.id
-		        AND b.status NOT IN ('cancelled', 'failed')
+		        AND b.status <> 'cancelled' -- failed batches stay locked: retry or reject them
 		  )
 		ORDER BY ds.created_at, ds.id`,
 		tenantID, driverID, from.UTC().Format("2006-01-02 15:04:05"), to.UTC().Format("2006-01-02 15:04:05"))
@@ -280,7 +300,7 @@ func (r *SQLSettlementBatchRepository) PullExpenseDebits(ctx context.Context, te
 		      JOIN settlement_batches b ON b.id = l.batch_id
 		      WHERE l.tenant_id = de.tenant_id
 		        AND l.source_ref = 'driver_expense:' || de.id
-		        AND b.status NOT IN ('cancelled', 'failed')
+		        AND b.status <> 'cancelled' -- failed batches stay locked: retry or reject them
 		  )
 		ORDER BY de.created_at, de.id`,
 		tenantID, driverID, from.UTC().Format("2006-01-02 15:04:05"), to.UTC().Format("2006-01-02 15:04:05"))
@@ -316,7 +336,7 @@ func (r *SQLSettlementBatchRepository) PullAdvanceDebits(ctx context.Context, te
 		      JOIN settlement_batches b ON b.id = l.batch_id
 		      WHERE l.tenant_id = dar.tenant_id
 		        AND l.source_ref = 'driver_advance:' || dar.id
-		        AND b.status NOT IN ('cancelled', 'failed')
+		        AND b.status <> 'cancelled' -- failed batches stay locked: retry or reject them
 		  )
 		ORDER BY dar.requested_at, dar.id`,
 		tenantID, driverID, from.UTC().Format("2006-01-02 15:04:05"), to.UTC().Format("2006-01-02 15:04:05"))

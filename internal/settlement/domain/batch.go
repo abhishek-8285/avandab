@@ -32,10 +32,15 @@ var (
 	ErrBatchMakerChecker      = errors.New("maker-checker violation: approver must differ from batch creator")
 	ErrBatchIllegalTransition = errors.New("illegal settlement batch status transition")
 	ErrBatchNotPayable        = errors.New("settlement batch total must be positive to pay")
+	// ErrBatchStateConflict means a concurrent decision changed the batch
+	// between the read and the compare-and-set write (e.g. reject vs approve).
+	ErrBatchStateConflict = errors.New("settlement batch state changed concurrently")
 )
 
 // CanTransitionTo enforces the batch state machine:
 // draft -> pending_approval -> approved|rejected -> processing -> paid|failed.
+// A failed batch is retryable (it pays again under the same idempotency key)
+// or can be rejected to release its source rows for reconciliation.
 func (s BatchStatus) CanTransitionTo(next BatchStatus) error {
 	if s == next {
 		return nil // idempotent no-op
@@ -45,6 +50,7 @@ func (s BatchStatus) CanTransitionTo(next BatchStatus) error {
 		BatchPendingApproval: {BatchApproved, BatchRejected},
 		BatchApproved:        {BatchProcessing, BatchFailed},
 		BatchProcessing:      {BatchPaid, BatchFailed},
+		BatchFailed:          {BatchProcessing, BatchRejected},
 	}
 	for _, candidate := range allowed[s] {
 		if candidate == next {
@@ -183,14 +189,19 @@ type SettlementBatchRepository interface {
 	CreateBatch(ctx context.Context, tenantID string, b *SettlementBatch) error
 	AddLine(ctx context.Context, tenantID string, l *SettlementBatchLine) error
 	UpdateTotals(ctx context.Context, tenantID, batchID string, totalMinor int64, lineCount int) error
-	UpdateBatchState(ctx context.Context, tenantID, batchID string, status BatchStatus, submittedAt, settledAt *time.Time) error
+	// UpdateBatchState is a compare-and-set: it only writes when the stored
+	// state still matches expected (status, plus submitted_at NULL/not-NULL
+	// for the approval states). It returns ErrBatchStateConflict when another
+	// decision won the race.
+	UpdateBatchState(ctx context.Context, tenantID, batchID string, expected, status BatchStatus, submittedAt, settledAt *time.Time) error
 
 	GetBatch(ctx context.Context, tenantID, batchID string) (*SettlementBatch, error)
 	GetBatchByNumber(ctx context.Context, tenantID, batchNumber string) (*SettlementBatch, error)
 	ListBatches(ctx context.Context, tenantID, status string, limit, offset int) ([]SettlementBatch, error)
 
-	// Read-only source pulls for [from, to). Already-batched sources whose
-	// batch is not cancelled/failed are excluded.
+	// Read-only source pulls for [from, to). Sources claimed by any batch that
+	// is not cancelled are excluded: a failed batch keeps its sources locked
+	// until it is retried or rejected, so no second batch can pay them.
 	PullSettlementCredits(ctx context.Context, tenantID, driverID string, from, to time.Time) ([]BatchSource, error)
 	PullExpenseDebits(ctx context.Context, tenantID, driverID string, from, to time.Time) ([]BatchSource, error)
 	PullAdvanceDebits(ctx context.Context, tenantID, driverID string, from, to time.Time) ([]BatchSource, error)
