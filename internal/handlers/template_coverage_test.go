@@ -45,6 +45,7 @@ import (
 	"transport-app/internal/rfq"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
+	"transport-app/internal/simtracking"
 	"transport-app/internal/sto"
 	"transport-app/internal/sustainability"
 	"transport-app/internal/telemetry"
@@ -476,6 +477,26 @@ func TestAllTemplatesRender(t *testing.T) {
 			"MapAssets":    true,
 			"MapConfig":    mapConfig,
 			"LiveEndpoint": "/api/v1/telemetry/live",
+		}},
+		{"sim_tracking", "sim_tracking.html", map[string]interface{}{
+			"Devices": []simtracking.Device{{
+				ID: "sd-1", Kind: simtracking.KindSIM, MSISDN: sPtr("+919800000001"),
+				Carrier: "Airtel", VehicleID: sPtr("v-1"), Status: simtracking.StatusActive,
+				CreatedAt: now, UpdatedAt: now,
+			}},
+			"Latest": []simtracking.MapPosition{{
+				VehicleID: "v-1", VehicleNumber: "KA01AB1234",
+				Source: simtracking.SourceCellTower, Latitude: 12.97, Longitude: 77.59,
+				AccuracyM: 850, LowAccuracy: true, ObservedAt: now, AgeSeconds: 60,
+			}},
+			"Stale": []simtracking.MapPosition{{
+				VehicleID: "v-1", VehicleNumber: "KA01AB1234",
+				Source: simtracking.SourceCellTower, ObservedAt: now.Add(-time.Hour),
+				AgeSeconds: 3600, Stale: true,
+			}},
+			"Vehicles": []simtracking.BindOption{{ID: "v-1", Label: "KA01AB1234"}},
+			"Drivers":  []simtracking.BindOption{},
+			"User":     user,
 		}},
 		{"trip_playback", "trip_playback.html", map[string]interface{}{
 			"Trip": tripapp.TripResponseDTO{

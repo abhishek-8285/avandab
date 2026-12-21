@@ -26,6 +26,7 @@ type TelemetryFix struct {
 	Longitude float64   `json:"longitude"`
 	Speed     float64   `json:"speed"`
 	Accuracy  float64   `json:"accuracy"`
+	Source    string    `json:"source,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
 }
 
@@ -130,6 +131,13 @@ func (e *RealtimeEvaluator) EvaluateFix(ctx context.Context, fix TelemetryFix) (
 		return nil, nil
 	}
 
+	// LBS guard: cell-tower positions are low accuracy (hundreds of metres to
+	// kilometres). Feeding them to the dwell engine would fabricate zone
+	// entries/exits, so they are dropped before any state is loaded or saved.
+	if fix.Source == domain.FixSourceCellTower {
+		return nil, nil
+	}
+
 	tenantID := fix.TenantID
 	if tenantID == "" {
 		tenantID = string(shared.TenantIDFromContext(ctx))
@@ -219,6 +227,7 @@ func (e *RealtimeEvaluator) EvaluateFix(ctx context.Context, fix TelemetryFix) (
 		Latitude:  fix.Latitude,
 		Longitude: fix.Longitude,
 		Speed:     fix.Speed,
+		Source:    fix.Source,
 	}
 
 	nextState, zoneEvents := engine.Evaluate(currentState, domainFix, zones)

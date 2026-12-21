@@ -6,6 +6,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"transport-app/internal/config"
+	"transport-app/internal/shared"
+	"transport-app/internal/simtracking"
 )
 
 // TrackingHandlers powers the live fleet map page (Spec 04 §1.3, §7).
@@ -34,6 +36,9 @@ func (h *TrackingHandlers) Page(w http.ResponseWriter, r *http.Request) {
 		User:  session,
 		Extra: map[string]interface{}{
 			"MapAssets": true,
+			// SIM fallback markers carry a low-accuracy badge; count them so
+			// the badge only appears when the tenant actually has LBS data.
+			"SimFallbackCount": h.simFallbackCount(r),
 			"MapConfig": map[string]interface{}{
 				"Provider":    cfg.LiveMap.MapTileProvider,
 				"GoogleStyle": cfg.LiveMap.MapGoogleStyle,
@@ -44,6 +49,20 @@ func (h *TrackingHandlers) Page(w http.ResponseWriter, r *http.Request) {
 			"LiveEndpoint": "/api/v1/telemetry/live",
 		},
 	})
+}
+
+// simFallbackCount counts vehicles with a SIM fallback position. Best effort:
+// a database hiccup must not take the live map down.
+func (h *TrackingHandlers) simFallbackCount(r *http.Request) int {
+	tid := string(shared.TenantIDFromContext(r.Context()))
+	if tid == "" || h.DB == nil {
+		return 0
+	}
+	n, err := simtracking.NewSQLRepository(h.DB).CountLatestByTenant(r.Context(), tid)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // Routes mounts the tracking page inside the protected web group.

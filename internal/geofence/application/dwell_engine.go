@@ -49,6 +49,11 @@ func NewDwellEngine(cfg EngineConfig) *DwellEngine {
 // priority (descending); the first zone containing the fix wins. The exit
 // test runs against the zone recorded in the current state.
 func (e *DwellEngine) Evaluate(current domain.EngineState, fix domain.Fix, zones []domain.Geofence) (domain.EngineState, []ZoneEvent) {
+	// LBS guard: a cell-tower fix can be kilometres off, so it must never
+	// open, confirm or close a zone (no entering/leaving from low accuracy).
+	if fix.Source == domain.FixSourceCellTower {
+		return current, nil
+	}
 	now := fix.Timestamp
 	next := current
 	next.LastFixAt = now

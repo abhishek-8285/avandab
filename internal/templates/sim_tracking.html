@@ -1,0 +1,229 @@
+<div class="space-y-5 max-w-[1600px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <div class="flex items-center gap-3 flex-wrap">
+                <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">SIM Tracking</h1>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-soft text-amber-strong border border-amber-500/20" title="Cell-tower positions are approximate and never trigger geofences">
+                    LBS &middot; low accuracy
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold tabular-nums border border-border-subtle">{{len .Devices}} devices</span>
+            </div>
+            <p class="text-sm text-secondary mt-1">Cell-tower fallback positions for vehicles without a live GPS fix. Radii are shown, never hidden.</p>
+        </div>
+        <a href="/tracking" class="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border-subtle text-sm font-semibold hover:bg-surface-container transition self-start sm:self-auto shrink-0">
+            Back to live map
+        </a>
+    </div>
+
+    {{if .FlashSuccess}}
+    <div class="bg-emerald-soft border border-emerald-500/20 text-emerald-strong rounded-xl px-4 py-3 text-sm">{{.FlashSuccess}}</div>
+    {{end}}
+    {{if .FlashError}}
+    <div class="bg-rose-soft border border-rose-500/20 text-status-alert rounded-xl px-4 py-3 text-sm">{{.FlashError}}</div>
+    {{end}}
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle p-4">
+            <div class="text-xl font-semibold tabular-nums">{{len .Devices}}</div>
+            <div class="text-xs text-secondary mt-1">Registered SIM devices</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle p-4">
+            <div class="text-xl font-semibold tabular-nums">{{len .Latest}}</div>
+            <div class="text-xs text-secondary mt-1">SIM fallback on map (GPS stale)</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle p-4">
+            <div class="text-xl font-semibold tabular-nums text-status-alert">{{len .Stale}}</div>
+            <div class="text-xs text-secondary mt-1">Stale SIM fixes</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle p-4">
+            <div class="text-xl font-semibold tabular-nums">0</div>
+            <div class="text-xs text-secondary mt-1">Geofence triggers from LBS</div>
+        </div>
+    </div>
+
+    {{if can .User "telemetry" "update"}}
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <h2 class="text-sm font-semibold text-on-surface mb-3">Register SIM / tracker</h2>
+        <form method="POST" action="/sim-tracking/devices" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label class="text-xs font-medium text-secondary">Kind
+                <select name="kind" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+                    <option value="sim">SIM</option>
+                    <option value="gps_tracker">GPS tracker</option>
+                    <option value="obd_dongle">OBD dongle</option>
+                    <option value="mobile_app">Mobile app</option>
+                </select>
+            </label>
+            <label class="text-xs font-medium text-secondary">MSISDN
+                <input name="msisdn" inputmode="tel" placeholder="+919876543210" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+            </label>
+            <label class="text-xs font-medium text-secondary">ICCID
+                <input name="iccid" placeholder="8991002100000000001" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+            </label>
+            <label class="text-xs font-medium text-secondary">IMEI
+                <input name="imei" inputmode="numeric" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+            </label>
+            <label class="text-xs font-medium text-secondary">Carrier
+                <input name="carrier" placeholder="Airtel / Jio / Vi" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+            </label>
+            <label class="text-xs font-medium text-secondary">Vehicle
+                <select name="vehicle_id" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+                    <option value="">Unassigned</option>
+                    {{range .Vehicles}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+                </select>
+            </label>
+            <label class="text-xs font-medium text-secondary">Driver
+                <select name="driver_id" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+                    <option value="">Unassigned</option>
+                    {{range .Drivers}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+                </select>
+            </label>
+            <div class="flex items-end">
+                <button type="submit" class="w-full rounded-full bg-primary text-on-primary text-sm font-semibold px-4 py-2 hover:bg-primary/90 transition">Register device</button>
+            </div>
+        </form>
+        <p class="text-[11px] text-text-muted mt-2">At least one of MSISDN, ICCID or IMEI is required. MSISDN is unique per organisation; IMEI is globally unique.</p>
+    </div>
+    {{end}}
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-border-subtle flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-on-surface">Device registry</h2>
+            <span class="text-[11px] text-text-muted">Bound vehicle receives this device's fixes</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="px-3 py-2 text-left text-eyebrow text-text-muted">MSISDN / ICCID / IMEI</th>
+                        <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Carrier</th>
+                        <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Vehicle / Driver</th>
+                        <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Status</th>
+                        <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Last seen</th>
+                        <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle text-sm">
+                    {{range .Devices}}
+                    <tr class="hover:bg-surface-container-low/60">
+                        <td class="px-3 py-2">
+                            <div class="font-data-mono text-xs">{{if .MSISDN}}{{.MSISDN}}{{else if .ICCID}}{{.ICCID}}{{else}}{{.IMEI}}{{end}}</div>
+                            <div class="text-[11px] text-text-muted">{{.Kind}}{{if .MSISDN}}{{if .ICCID}} &middot; {{.ICCID}}{{end}}{{end}}</div>
+                        </td>
+                        <td class="px-3 py-2 text-xs">{{if .Carrier}}{{.Carrier}}{{else}}<span class="text-text-muted">-</span>{{end}}</td>
+                        <td class="px-3 py-2 text-xs">
+                            {{if .VehicleID}}<span class="font-data-mono">{{.VehicleID}}</span>{{else}}<span class="text-text-muted">No vehicle</span>{{end}}
+                            {{if .DriverID}}<div class="text-[11px] text-text-muted">Driver {{.DriverID}}</div>{{end}}
+                        </td>
+                        <td class="px-3 py-2">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border
+                                {{if eq .Status "active"}}bg-emerald-soft text-emerald-strong border-emerald-line
+                                {{else if eq .Status "suspended"}}bg-amber-soft text-amber-strong border-amber-line
+                                {{else if eq .Status "retired"}}bg-surface-container text-text-muted border-border-subtle
+                                {{else}}bg-blue-soft text-blue-mid border-blue-line{{end}}">{{.Status}}</span>
+                            {{if can $.User "telemetry" "update"}}
+                            <form method="POST" action="/sim-tracking/devices/{{.ID}}" class="inline-flex items-center gap-1 mt-1">
+                                <input type="hidden" name="kind" value="{{.Kind}}">
+                                <input type="hidden" name="imei" value="{{if .IMEI}}{{.IMEI}}{{end}}">
+                                <input type="hidden" name="msisdn" value="{{if .MSISDN}}{{.MSISDN}}{{end}}">
+                                <input type="hidden" name="iccid" value="{{if .ICCID}}{{.ICCID}}{{end}}">
+                                <input type="hidden" name="carrier" value="{{.Carrier}}">
+                                <input type="hidden" name="driver_id" value="{{if .DriverID}}{{.DriverID}}{{end}}">
+                                <input type="hidden" name="vehicle_id" value="{{if .VehicleID}}{{.VehicleID}}{{end}}">
+                                <select name="status" class="rounded-md border border-border-subtle bg-surface px-1 py-0.5 text-[11px]">
+                                    <option value="inventory" {{if eq .Status "inventory"}}selected{{end}}>inventory</option>
+                                    <option value="assigned" {{if eq .Status "assigned"}}selected{{end}}>assigned</option>
+                                    <option value="active" {{if eq .Status "active"}}selected{{end}}>active</option>
+                                    <option value="suspended" {{if eq .Status "suspended"}}selected{{end}}>suspended</option>
+                                    <option value="retired" {{if eq .Status "retired"}}selected{{end}}>retired</option>
+                                </select>
+                                <button type="submit" class="text-[11px] font-semibold text-primary hover:underline">Save</button>
+                            </form>
+                            {{end}}
+                        </td>
+                        <td class="px-3 py-2 text-xs text-secondary">{{if .LastSeenAt}}{{date_only_opt .LastSeenAt}}{{else}}<span class="text-text-muted">Never</span>{{end}}</td>
+                        <td class="px-3 py-2 text-right">
+                            {{if can $.User "telemetry" "update"}}
+                            <form method="POST" action="/sim-tracking/devices/{{.ID}}/delete" onsubmit="return confirm('Delete this SIM device? Its stored positions are removed too.')" class="inline-flex">
+                                <button type="submit" class="p-1.5 rounded-lg text-secondary hover:text-status-alert hover:bg-surface-container transition-colors" title="Delete device">Delete</button>
+                            </form>
+                            {{end}}
+                        </td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="6" class="px-4 py-10 text-center text-sm text-text-muted">No SIM devices registered yet.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b border-border-subtle">
+                <h2 class="text-sm font-semibold text-on-surface">Map fallback (GPS stale only)</h2>
+                <p class="text-[11px] text-text-muted">Accuracy radius always included &mdash; draw it, don't hide it.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="rtable min-w-full divide-y divide-border-subtle">
+                    <thead class="bg-surface-container-low">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Vehicle</th>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Source</th>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Lat / Lng</th>
+                            <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Radius</th>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Observed</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle text-sm">
+                        {{range .Latest}}
+                        <tr>
+                            <td class="px-3 py-2 text-xs font-semibold">{{if .VehicleNumber}}{{.VehicleNumber}}{{else}}{{.VehicleID}}{{end}}</td>
+                            <td class="px-3 py-2">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border {{if .LowAccuracy}}bg-amber-soft text-amber-strong border-amber-500/20{{else}}bg-blue-soft text-blue-mid border-blue-line{{end}}">{{.Source}}</span>
+                            </td>
+                            <td class="px-3 py-2 text-xs font-data-mono tabular-nums">{{printf "%.5f" .Latitude}}, {{printf "%.5f" .Longitude}}</td>
+                            <td class="px-3 py-2 text-right text-xs font-data-mono tabular-nums">&plusmn;{{printf "%.0f m" .AccuracyM}}</td>
+                            <td class="px-3 py-2 text-xs text-secondary">{{datetime .ObservedAt}}
+                                {{if .Stale}}<span class="ml-1 text-[11px] font-semibold text-status-alert">stale</span>{{end}}
+                            </td>
+                        </tr>
+                        {{else}}
+                        <tr><td colspan="5" class="px-4 py-10 text-center text-sm text-text-muted">No SIM fallback positions &mdash; every tracked vehicle has fresh GPS or no SIM fix.</td></tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b border-border-subtle">
+                <h2 class="text-sm font-semibold text-on-surface">Stale SIM fixes</h2>
+                <p class="text-[11px] text-text-muted">Older than 30 minutes &mdash; do not treat as current.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="rtable min-w-full divide-y divide-border-subtle">
+                    <thead class="bg-surface-container-low">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Vehicle</th>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Source</th>
+                            <th class="px-3 py-2 text-right text-eyebrow text-text-muted">Age</th>
+                            <th class="px-3 py-2 text-left text-eyebrow text-text-muted">Observed</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle text-sm">
+                        {{range .Stale}}
+                        <tr>
+                            <td class="px-3 py-2 text-xs font-semibold">{{if .VehicleNumber}}{{.VehicleNumber}}{{else}}{{.VehicleID}}{{end}}</td>
+                            <td class="px-3 py-2 text-xs">{{.Source}}</td>
+                            <td class="px-3 py-2 text-right text-xs font-data-mono tabular-nums">{{div .AgeSeconds 60}} min</td>
+                            <td class="px-3 py-2 text-xs text-secondary">{{datetime .ObservedAt}}</td>
+                        </tr>
+                        {{else}}
+                        <tr><td colspan="4" class="px-4 py-10 text-center text-sm text-text-muted">Nothing stale.</td></tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

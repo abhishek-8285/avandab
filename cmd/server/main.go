@@ -1185,6 +1185,9 @@ func run() error {
 	// Gear-usage insights, gearbox profile admin and coaching (00220). Built
 	// here instead of on App to keep handlers/app.go at its line ratchet.
 	gearHandlers := &handlers.GearHandlers{App: app}
+	// SIM-based tracking (00216): registry UI, carrier ingest and the
+	// low-accuracy map fallback.
+	simHandlers := handlers.NewSimTrackingHandlers(app, database)
 
 	// Protected: Telemetry, and all /api/v1/* routes require a valid session or Bearer token
 	r.Group(func(r chi.Router) {
@@ -1193,6 +1196,7 @@ func run() error {
 		r.With(featureGate("telemetry")).Group(func(r chi.Router) {
 			telemetry.RegisterTelemetryRoutes(r, ingestor, database, time.Duration(cfg.LiveMap.TelemetryStaleMin)*time.Minute, time.Duration(cfg.LiveMap.TelemetryStaleMinMobile)*time.Minute, etaService)
 			telemetry.RegisterGeocodeRoute(r, cfg.LiveMap.NominatimURL)
+			simHandlers.RegisterAPIRoutes(r)
 		})
 		r.Get("/api/v1/telemetry/stream", realtime.StreamHandler(sseHub, cfg.LiveMap.SSEEnabled))
 		r.With(featureGate("pnl")).Group(func(r chi.Router) {
@@ -1847,6 +1851,10 @@ func run() error {
 				r.With(featureGate("telemetry")).Route("/telemetry/devices", app.TelemetryDevices.Routes)
 				r.Route("/telemetry/quarantine", app.TelemetryDevices.QuarantineRoutes)
 			}
+
+			// SIM-based tracking registry (00216): cell-tower fallback devices,
+			// latest positions and staleness. Never drives geofences.
+			r.With(featureGate("telemetry")).Route("/sim-tracking", simHandlers.Routes)
 
 			// Geofence CRUD + drawing UI (Spec 02 §8)
 			r.With(featureGate("geofences")).Route("/geofences", app.Geofences.Routes)
