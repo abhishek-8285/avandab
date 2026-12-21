@@ -52,6 +52,7 @@ func (h *CallJobsHandlers) Routes(r chi.Router) {
 	r.With(read).Get("/{id}", h.Detail)
 	r.With(read).Get("/api/jobs/{id}", h.DetailJSON)
 	r.With(create).Post("/", h.CreateFromOffer)
+	r.With(create).Post("/from-alert", h.CreateFromAlert)
 	r.With(create).Post("/{id}/dial", h.Dial)
 	r.With(update).Post("/{id}/cancel", h.Cancel)
 }
@@ -143,6 +144,22 @@ func (h *CallJobsHandlers) CreateFromOffer(w http.ResponseWriter, r *http.Reques
 	h.redirectToJob(w, r, job.ID, "call queued")
 }
 
+// CreateFromAlert queues an IVR call for an operational alert (phone
+// resolution happens in the service; the alert is never mutated here).
+func (h *CallJobsHandlers) CreateFromAlert(w http.ResponseWriter, r *http.Request) {
+	job, err := h.svc().CreateFromAlert(r.Context(), calljobs.CreateFromAlertInput{
+		TenantID:      callJobTenant(r),
+		AlertID:       r.PostFormValue("alert_id"),
+		ManualPhone:   r.PostFormValue("phone"),
+		RecipientName: r.PostFormValue("recipient_name"),
+	})
+	if err != nil {
+		h.callJobActionError(w, r, err)
+		return
+	}
+	h.redirectToJob(w, r, job.ID, "alert call queued")
+}
+
 // Dial triggers the next attempt for a queued job.
 func (h *CallJobsHandlers) Dial(w http.ResponseWriter, r *http.Request) {
 	jobID := chi.URLParam(r, "id")
@@ -198,18 +215,22 @@ func (h *CallJobsHandlers) TwilioWebhook(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "text/xml")
 	hasInput := params["Digits"] != "" || params["SpeechResult"] != ""
-	_, _ = fmt.Fprint(w, twimlResponse(h.webhookURL(r), hasInput))
+	purpose, _ := h.svc().PurposeForProviderCall(r.Context(), params["CallSid"])
+	_, _ = fmt.Fprint(w, twimlResponse(h.webhookURL(r), hasInput, purpose))
 }
 
-// twimlResponse serves the IVR script: a first request gets the Gather prompt,
-// a DTMF/speech answer gets the closing thanks.
-func twimlResponse(actionURL string, hasInput bool) string {
+// twimlResponse serves the IVR script: a first request gets the Gather prompt
+// for the job's purpose, a DTMF/speech answer gets the closing thanks.
+func twimlResponse(actionURL string, hasInput bool, purpose string) string {
 	if hasInput {
 		return `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Thank you. Goodbye.</Say></Response>`
 	}
+	prompt := `<Say>New dispatch offer. Press 1 to accept, 2 to decline, 3 for a callback, or 4 for your ETA.</Say>`
+	if purpose == calljobs.PurposeAlertIVR {
+		prompt = `<Say>Operational alert. Press 1 to acknowledge, 2 to escalate now, or 3 for a callback.</Say>`
+	}
 	return `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="dtmf speech" numDigits="1" timeout="8" action="` +
-		html.EscapeString(actionURL) + `" method="POST">` +
-		`<Say>New dispatch offer. Press 1 to accept, 2 to decline, 3 for a callback, or 4 for your ETA.</Say>` +
+		html.EscapeString(actionURL) + `" method="POST">` + prompt +
 		`</Gather><Say>No answer received. Goodbye.</Say></Response>`
 }
 

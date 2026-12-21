@@ -23,6 +23,18 @@
     <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Queue call</button>
 </form>
 
+<form method="POST" action="/call-jobs/from-alert" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 mb-5 flex flex-wrap items-end gap-3">
+    <div class="min-w-[240px] flex-1">
+        <label for="cj-alert" class="block text-xs font-semibold text-secondary mb-1">Alert id (IVR escalation)</label>
+        <input id="cj-alert" name="alert_id" required placeholder="alert id" class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <div>
+        <label for="cj-alert-phone" class="block text-xs font-semibold text-secondary mb-1">Phone override (optional)</label>
+        <input id="cj-alert-phone" name="phone" placeholder="+919876543210" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Queue alert call</button>
+</form>
+
 <div class="flex items-center justify-between gap-3 mb-4">
     <p class="text-sm text-secondary">{{len .Jobs}} call{{if ne (len .Jobs) 1}}s{{end}} in the queue</p>
     <form method="GET" action="/call-jobs" class="flex items-center gap-2">

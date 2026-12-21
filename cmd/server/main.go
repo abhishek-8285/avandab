@@ -32,6 +32,7 @@ import (
 	"transport-app/internal/apiversion"
 	"transport-app/internal/apm"
 	"transport-app/internal/availability"
+	"transport-app/internal/cargolock"
 	"transport-app/internal/coaching"
 	"transport-app/internal/shared/resilience"
 
@@ -55,6 +56,7 @@ import (
 	intFastag "transport-app/internal/integration/fastag"
 	intOCR "transport-app/internal/integration/ocr"
 	intSAP "transport-app/internal/integration/sap"
+	"transport-app/internal/lockdown"
 	"transport-app/internal/logging"
 	"transport-app/internal/lowfuel"
 	"transport-app/internal/maintenance"
@@ -669,6 +671,44 @@ func run() error {
 	if app.Compliance != nil {
 		app.Compliance.AttachRadar(complianceRadar)
 	}
+	// Cargo-lock tamper events raise through the EXISTING alert pipeline
+	// (dedup/cooldown/escalation handled there); the lock ledger stays the
+	// source of truth even if alert delivery fails.
+	app.CargoLocks.Svc.SetAlertSink(func(ctx context.Context, ta cargolock.TamperAlert) error {
+		if err := alertEngine.Ingest(ctx, alertpipeline.IngestEvent{
+			Source:     "telemetry",
+			AlertType:  "cargo_lock_tamper",
+			Severity:   "critical",
+			Title:      "Cargo lock tamper detected",
+			Message:    fmt.Sprintf("Cargo lock %s reported tampering", ta.SerialNumber),
+			EntityType: "cargo_lock",
+			EntityID:   ta.LockID,
+			TenantID:   ta.TenantID,
+			Metadata: map[string]interface{}{
+				"lock_event_id": ta.EventID,
+				"vehicle_id":    ta.VehicleID,
+				"occurred_at":   ta.OccurredAt.Format(time.RFC3339),
+			},
+		}); err != nil {
+			return err
+		}
+		// Automatic lockdown request from the tamper alert. It lands in the
+		// approval queue: nothing is sent to the vehicle without an approver.
+		if ta.VehicleID != "" {
+			if _, err := app.Lockdowns.Svc.RequestLockdown(ctx, lockdown.RequestInput{
+				TenantID:   ta.TenantID,
+				VehicleID:  ta.VehicleID,
+				Reason:     "cargo lock tamper: " + ta.SerialNumber,
+				ReasonCode: lockdown.ReasonCargoTamper,
+				IssuedBy:   "automation",
+			}); err != nil && !errors.Is(err, lockdown.ErrAlreadyInFlight) {
+				// The alert was already raised; a lockdown request failure must
+				// not fail the lock event that is the source of truth.
+				logger.Warn("automatic lockdown request failed", "vehicle_id", ta.VehicleID, "error", err)
+			}
+		}
+		return nil
+	})
 	// Per-org feature gates (registry lives on App; shared by routes + workers).
 	featureGate := func(key string) func(http.Handler) http.Handler {
 		return features.Gate(app.Features, key, app.RenderFeatureGateError)
@@ -1840,6 +1880,10 @@ func run() error {
 			r.Route("/address-book", app.AddressBook.Routes)
 			// AI dispatch caller queue (voice calls, intents, attempts).
 			r.Route("/call-jobs", app.CallJobs.Routes)
+			// Cargo e-lock registry, tamper ledger and geofence unlock rules.
+			r.Route("/cargo-locks", app.CargoLocks.Routes)
+			// Approval-gated vehicle lockdown command lifecycle.
+			r.Route("/lockdowns", app.Lockdowns.Routes)
 			// Firmware release catalog, rollout campaigns and device jobs.
 			r.Route("/fota", app.FOTA.Routes)
 			// In-cab voice alert templates and the playback queue.

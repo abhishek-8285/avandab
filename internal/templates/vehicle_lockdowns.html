@@ -1,0 +1,118 @@
+{{template "page_header.html" (dict "Title" "Vehicle Lockdowns" "Subtitle" "Approval-gated LOCKDOWN / UNLOCK command lifecycle with an append-only audit")}}
+
+{{if .Error}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.Error}}</div>
+{{end}}
+{{if .Flash}}
+<div class="mb-5 p-4 rounded-xl bg-emerald-soft border border-emerald-500/20 text-emerald-strong text-sm font-medium">{{.Flash}}</div>
+{{end}}
+
+<form method="POST" action="/lockdowns" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 mb-5 flex flex-wrap items-end gap-3">
+    <div class="min-w-[180px] flex-1">
+        <label for="ld-vehicle" class="block text-xs font-semibold text-secondary mb-1">Vehicle id</label>
+        <input id="ld-vehicle" name="vehicle_id" required class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <div class="min-w-[180px] flex-1">
+        <label for="ld-alert" class="block text-xs font-semibold text-secondary mb-1">Source alert id (optional)</label>
+        <input id="ld-alert" name="alert_id" class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <div class="min-w-[180px] flex-1">
+        <label for="ld-reason" class="block text-xs font-semibold text-secondary mb-1">Reason</label>
+        <input id="ld-reason" name="reason" placeholder="cargo tamper" class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <div>
+        <label for="ld-ttl" class="block text-xs font-semibold text-secondary mb-1">TTL (min)</label>
+        <input id="ld-ttl" name="ttl_minutes" placeholder="30" class="w-20 px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+    </div>
+    <label class="flex items-center gap-2 text-sm text-secondary pb-2"><input type="checkbox" name="safe_stop" checked class="rounded border-border-subtle"> Safe stop</label>
+    <label class="flex items-center gap-2 text-sm text-secondary pb-2"><input type="checkbox" name="auto_approve" class="rounded border-border-subtle"> Auto-approve</label>
+    <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Request lockdown</button>
+</form>
+
+<div class="flex items-center justify-between mb-3">
+    <span class="text-sm text-secondary">{{len .Rows}} command{{if ne (len .Rows) 1}}s{{end}}</span>
+    <form method="POST" action="/lockdowns/expire"><button type="submit" class="px-3 py-1.5 rounded-lg border border-border-subtle text-sm font-semibold text-secondary hover:bg-surface-container-low transition">Expire stale</button></form>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                    <th class="px-4 py-3 font-semibold">Vehicle / mode</th>
+                    <th class="px-4 py-3 font-semibold">Status</th>
+                    <th class="px-4 py-3 font-semibold">Approval</th>
+                    <th class="px-4 py-3 font-semibold">Projection</th>
+                    <th class="px-4 py-3 font-semibold">Expires</th>
+                    <th class="px-4 py-3 font-semibold text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Rows}}
+                <tr class="border-b border-border-subtle/60 last:border-0 align-top">
+                    <td class="px-4 py-3">
+                        <div class="font-semibold text-on-surface">{{.Command.VehicleID}}</div>
+                        <div class="text-xs text-text-muted">{{.Command.RequestMode}} · {{.Command.CommandType}}</div>
+                        {{if .Command.SourceAlertID}}<div class="text-xs text-text-muted">alert {{.Command.SourceAlertID}}</div>{{end}}
+                        {{if .Command.OverrideOfCommandID}}<div class="text-xs text-text-muted">overrides {{.Command.OverrideOfCommandID}}</div>{{end}}
+                    </td>
+                    <td class="px-4 py-3">
+                        <span class="inline-flex items-center rounded-full bg-surface-container-high px-2 py-0.5 text-[11px] font-semibold text-on-surface">{{.Command.Status}}</span>
+                        {{if .Command.ResultCode}}<div class="text-xs text-text-muted mt-0.5">{{.Command.ResultCode}}</div>{{end}}
+                    </td>
+                    <td class="px-4 py-3">
+                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold {{if eq .Command.ApprovalStatus "approved"}}bg-emerald-soft text-emerald-strong{{else if eq .Command.ApprovalStatus "rejected"}}bg-red-soft text-red-strong{{else}}bg-surface-container-high text-on-surface{{end}}">{{if .Command.ApprovalStatus}}{{.Command.ApprovalStatus}}{{else}}legacy{{end}}</span>
+                        {{if .Command.ApprovedBy}}<div class="text-xs text-text-muted mt-0.5">{{.Command.ApprovedBy}}</div>{{end}}
+                    </td>
+                    <td class="px-4 py-3 text-xs">
+                        {{if .State}}
+                        <span class="inline-flex items-center rounded-full bg-surface-container-high px-2 py-0.5 font-semibold text-on-surface">{{.State.Status}}</span>
+                        {{if .State.ActiveCommandID}}<div class="text-text-muted mt-0.5 font-mono">{{.State.ActiveCommandID}}</div>{{end}}
+                        {{else}}<span class="text-text-muted">no state</span>{{end}}
+                    </td>
+                    <td class="px-4 py-3 text-secondary text-xs whitespace-nowrap">{{.Command.ExpiresLabel}}</td>
+                    <td class="px-4 py-3">
+                        <div class="flex flex-col items-end gap-2">
+                            {{if and (eq .Command.ApprovalStatus "pending") (eq .Command.Status "pending")}}
+                            <div class="flex items-center gap-2">
+                                <form method="POST" action="/lockdowns/{{.Command.ID}}/approve"><button type="submit" class="text-xs font-semibold text-emerald-strong hover:underline">Approve</button></form>
+                                <form method="POST" action="/lockdowns/{{.Command.ID}}/reject"><button type="submit" class="text-xs font-semibold text-red-mid hover:underline">Reject</button></form>
+                            </div>
+                            {{end}}
+                            {{if and (eq .Command.ApprovalStatus "approved") (eq .Command.Status "pending")}}
+                            <form method="POST" action="/lockdowns/{{.Command.ID}}/dispatch"><button type="submit" class="text-xs font-semibold text-primary hover:underline">Dispatch</button></form>
+                            {{end}}
+                            {{if eq .Command.Status "transmitted"}}
+                            <form method="POST" action="/lockdowns/{{.Command.ID}}/ack" class="flex items-center gap-1">
+                                <input name="device_command_id" placeholder="device cmd" class="w-24 px-2 py-1 rounded border border-border-subtle bg-surface text-xs">
+                                <input name="result_code" placeholder="OK" class="w-14 px-2 py-1 rounded border border-border-subtle bg-surface text-xs">
+                                <button type="submit" class="text-xs font-semibold text-primary hover:underline">Ack</button>
+                            </form>
+                            {{end}}
+                            {{if eq .Command.Status "acknowledged"}}
+                            <form method="POST" action="/lockdowns/{{.Command.ID}}/complete"><button type="submit" class="text-xs font-semibold text-primary hover:underline">Complete</button></form>
+                            {{end}}
+                            {{if or (eq .Command.Status "transmitted") (eq .Command.Status "acknowledged")}}
+                            <form method="POST" action="/lockdowns/{{.Command.ID}}/fail" class="flex items-center gap-1">
+                                <input name="result_code" placeholder="code" class="w-16 px-2 py-1 rounded border border-border-subtle bg-surface text-xs">
+                                <input name="error_message" placeholder="error" class="w-28 px-2 py-1 rounded border border-border-subtle bg-surface text-xs">
+                                <button type="submit" class="text-xs font-semibold text-red-mid hover:underline">Fail</button>
+                            </form>
+                            {{end}}
+                            {{if and .State (eq .State.Status "locked")}}
+                            <form method="POST" action="/lockdowns/vehicles/{{.Command.VehicleID}}/unlock" class="flex items-center gap-1">
+                                <input type="hidden" name="override_of" value="{{.State.ActiveCommandID}}">
+                                <input name="reason" placeholder="release reason" class="w-28 px-2 py-1 rounded border border-border-subtle bg-surface text-xs">
+                                <button type="submit" class="text-xs font-semibold text-emerald-strong hover:underline">Unlock</button>
+                            </form>
+                            {{end}}
+                        </div>
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="6" class="px-4 py-10 text-center text-secondary">No lockdown commands yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
