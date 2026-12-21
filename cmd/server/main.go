@@ -1439,6 +1439,9 @@ func run() error {
 		coachingHandlers.RegisterAPIRoutes(r)
 		// Weekly coaching reports (00198) JSON API — tenant-scoped, reuses scorecard RBAC.
 		app.CoachingReports.RegisterAPIRoutes(r)
+		// Hours of service board, duty records and violations JSON API —
+		// tenant-scoped, reuses drivers RBAC.
+		app.HOS.RegisterAPIRoutes(r)
 		// Spec 18 Wave A — route optimization API (tenant-scoped, permission-gated)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "create")).Post("/api/v1/routes/optimize", app.Routes.Optimize)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "read")).Get("/api/v1/routes/optimize/jobs", app.Routes.OptimizeJobs)
@@ -2037,6 +2040,8 @@ func run() error {
 			// Weekly coaching reports (00198): runs, frozen driver reports,
 			// manual generation and delivery retry.
 			r.Route("/coaching-reports", app.CoachingReports.Routes)
+			// Hours of service board: duty status, remaining clocks, violations.
+			r.Route("/hos", app.HOS.Routes)
 			r.Route("/tyres", app.Tyres.Routes)
 			r.Route("/inventory", app.Inventory.Routes)
 			r.Route("/freight-audit", app.FreightAudit.Routes)
@@ -2395,6 +2400,12 @@ func run() error {
 		runLeadered("safety_engine", func(ctx context.Context) {
 			safetyEngine.Run(ctx)
 		})
+	}
+
+	// HOS derivation: promote telemetry movement to driving, close stopped
+	// intervals and refresh rule violations for every active tenant.
+	if app.HOS != nil {
+		runLeadered("hos_derive", app.HOS.Run)
 	}
 
 	// Nightly scorecard sweep (Spec 03 §4.3): recompute every driver with

@@ -837,14 +837,14 @@ CREATE TABLE driver_advance_requests (
   decided_at    TIMESTAMP,
   settlement_id TEXT
 );
-CREATE TABLE driver_behaviour_events (
+CREATE TABLE "driver_behaviour_events" (
     id          TEXT PRIMARY KEY,
     driver_id   TEXT NOT NULL,
     trip_id     TEXT,
     vehicle_id  TEXT,
     event_type  TEXT NOT NULL CHECK (event_type IN
                   ('speeding','harsh_braking','harsh_accel','idling','night_driving',
-                   'fuel_theft_suspicion','odometer_rollback')),
+                   'harsh_cornering','fuel_theft_suspicion','odometer_rollback')),
     severity    TEXT NOT NULL DEFAULT 'medium' CHECK (severity IN ('low','medium','high')),
     weight      REAL NOT NULL DEFAULT 1.0,
     metadata    TEXT NOT NULL DEFAULT '{}',
@@ -888,6 +888,19 @@ CREATE TABLE driver_documents (
     verified_by   TEXT,
     verified_at   DATETIME,
     created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (driver_id) REFERENCES drivers(id)
+);
+CREATE TABLE driver_duty_records (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    driver_id   TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('off_duty','sleeper','driving','on_duty_not_driving')),
+    source      TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','app','telematics')),
+    started_at  DATETIME NOT NULL,
+    location    TEXT NOT NULL DEFAULT '',
+    note        TEXT NOT NULL DEFAULT '',
+    created_by  TEXT NOT NULL DEFAULT '',
+    created_at  DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (driver_id) REFERENCES drivers(id)
 );
 CREATE TABLE "driver_expenses" (
@@ -1958,6 +1971,20 @@ CREATE TABLE geofences (
     created_by  TEXT,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE hos_violations (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    driver_id    TEXT NOT NULL,
+    rule         TEXT NOT NULL,
+    severity     TEXT NOT NULL DEFAULT 'medium' CHECK (severity IN ('low','medium','high')),
+    detail       TEXT NOT NULL DEFAULT '',
+    window_start DATETIME NOT NULL,
+    window_end   DATETIME NOT NULL,
+    detected_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','resolved')),
+    dedupe_key   TEXT NOT NULL,
+    FOREIGN KEY (driver_id) REFERENCES drivers(id)
 );
 CREATE TABLE hsn_sac_master (
     code        TEXT PRIMARY KEY,
@@ -4628,6 +4655,10 @@ CREATE INDEX idx_drivers_tenant_status ON drivers(tenant_id, status);
 CREATE INDEX idx_drvdocs_driver ON driver_documents(driver_id);
 CREATE UNIQUE INDEX idx_dtc_dedupe ON dtc_events(vehicle_id, dtc_code, occurred_at);
 CREATE INDEX idx_dtc_vehicle ON dtc_events(vehicle_id, occurred_at);
+CREATE INDEX idx_duty_records_driver
+    ON driver_duty_records (tenant_id, driver_id, started_at DESC);
+CREATE INDEX idx_duty_records_tenant_time
+    ON driver_duty_records (tenant_id, started_at DESC);
 CREATE INDEX idx_dva_tenant_driver ON driver_vehicle_assignments(tenant_id, driver_id, status);
 CREATE INDEX idx_dva_tenant_vehicle ON driver_vehicle_assignments(tenant_id, vehicle_id, status);
 CREATE INDEX idx_email_send_log_provider_day
@@ -4761,6 +4792,10 @@ CREATE INDEX idx_geofence_suggestions_geofence
 CREATE INDEX idx_geofence_suggestions_tenant_status
     ON geofence_suggestions (tenant_id, status, created_at DESC);
 CREATE INDEX idx_geofences_tenant_active ON geofences(tenant_id, is_active);
+CREATE INDEX idx_hos_violations_driver
+    ON hos_violations (tenant_id, driver_id, detected_at DESC);
+CREATE INDEX idx_hos_violations_status
+    ON hos_violations (tenant_id, status, detected_at DESC);
 CREATE INDEX idx_hsn_sac_type ON hsn_sac_master(type, active);
 CREATE INDEX idx_import_jobs_tenant_status
     ON import_jobs (tenant_id, status, created_at DESC);
@@ -5264,6 +5299,8 @@ CREATE UNIQUE INDEX uq_epod_exceptions_live
     ON epod_exceptions (tenant_id, dedupe_key)
     WHERE status IN ('open', 'acknowledged');
 CREATE UNIQUE INDEX uq_error_reports_fp_tenant ON error_reports (fingerprint, tenant_id);
+CREATE UNIQUE INDEX uq_hos_violations_dedupe
+    ON hos_violations (tenant_id, dedupe_key);
 CREATE UNIQUE INDEX uq_journal_vouchers_reversal
     ON journal_vouchers (reversal_of_voucher_id) WHERE reversal_of_voucher_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_journal_vouchers_source_live
@@ -6022,6 +6059,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for drivers.tenant_id') END;
 END;
+CREATE TRIGGER trg_duty_records_tenant_fk_insert
+BEFORE INSERT ON driver_duty_records
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_duty_records.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_duty_records_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON driver_duty_records
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_duty_records.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_engine_runtime_sessions_tenant_fk_insert
 BEFORE INSERT ON engine_runtime_sessions
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -6521,6 +6572,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for geofences.tenant_id') END;
+END;
+CREATE TRIGGER trg_hos_violations_tenant_fk_insert
+BEFORE INSERT ON hos_violations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'hos_violations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_hos_violations_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON hos_violations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'hos_violations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_import_jobs_tenant_fk_insert
 BEFORE INSERT ON import_jobs

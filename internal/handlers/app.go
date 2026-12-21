@@ -232,6 +232,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.EV = NewEVHandlers(app)
 	app.ColdChain = NewColdChainHandlers(app)
 	app.Video = NewVideoTelematicsHandlers(app)
+	app.HOS = NewHOSHandlers(app)
 
 	return app
 }

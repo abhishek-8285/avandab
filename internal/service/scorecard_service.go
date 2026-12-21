@@ -37,6 +37,7 @@ var defaultBehaviourWeights = map[string]float64{
 	"speeding":             8,
 	"harsh_braking":        6,
 	"harsh_accel":          6,
+	"harsh_cornering":      5,
 	"idling":               3,
 	"night_driving":        2,
 	"fuel_theft_suspicion": 25,

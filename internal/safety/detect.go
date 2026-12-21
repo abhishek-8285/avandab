@@ -7,24 +7,33 @@ import (
 )
 
 const (
-	EventSpeeding     = "speeding"
-	EventHarshBraking = "harsh_braking"
-	EventHarshAccel   = "harsh_accel"
-	EventIdling       = "idling"
-	EventNightDriving = "night_driving"
+	EventSpeeding       = "speeding"
+	EventHarshBraking   = "harsh_braking"
+	EventHarshAccel     = "harsh_accel"
+	EventIdling         = "idling"
+	EventNightDriving   = "night_driving"
+	EventHarshCornering = "harsh_cornering"
 )
 
 type snapshot struct {
-	id        string
-	tripID    string
-	vehicleID string
-	driverID  string
-	ts        time.Time
-	speed     float64
-	lat       float64
-	lng       float64
-	accuracy  float64
-	ignition  *bool
+	id         string
+	tripID     string
+	vehicleID  string
+	driverID   string
+	ts         time.Time
+	speed      float64
+	lat        float64
+	lng        float64
+	accuracy   float64
+	ignition   *bool
+	heading    float64
+	hasHeading bool
+}
+
+// headingSample is one GPS heading observation used by the cornering window.
+type headingSample struct {
+	ts      time.Time
+	heading float64
 }
 
 type detectedEvent struct {
@@ -48,6 +57,10 @@ type vehicleState struct {
 	idleEmitted bool
 	lastEventAt map[string]time.Time
 	driverID    string
+
+	// headingSamples is the rolling cornering window; bounded by the
+	// policy window so it can never grow with the data stream.
+	headingSamples []headingSample
 }
 
 func newState() *vehicleState {
@@ -120,6 +133,7 @@ func detect(policy SafetyPolicy, st *vehicleState, s snapshot, loc *time.Locatio
 		st.speedStreak = 0
 		st.speeding = false
 		st.idleStart = time.Time{}
+		st.headingSamples = nil
 	} else if policy.SpeedLimitKmh > 0 {
 		events = append(events, evalSpeeding(policy, st, s, dt)...)
 		events = append(events, evalHarshBraking(policy, st, s, dt)...)
@@ -127,6 +141,7 @@ func detect(policy SafetyPolicy, st *vehicleState, s snapshot, loc *time.Locatio
 		events = append(events, evalIdling(policy, st, s, dt)...)
 	}
 	events = append(events, evalNightDriving(policy, st, s, loc)...)
+	events = append(events, evalCornering(policy, st, s)...)
 
 	if s.driverID != "" {
 		st.driverID = s.driverID
@@ -284,6 +299,84 @@ func evalIdling(policy SafetyPolicy, st *vehicleState, s snapshot, _ time.Durati
 		occurredAt: s.ts,
 		metadata: fmt.Sprintf(`{"idle_minutes":%.0f,"speed_kmh":%.1f}`,
 			minutes, s.speed),
+	}}
+}
+
+// normalizeHeadingDelta folds a heading difference into [-180, 180] so a
+// 350° -> 10° turn reads as +20°, not -340°.
+func normalizeHeadingDelta(d float64) float64 {
+	for d > 180 {
+		d -= 360
+	}
+	for d < -180 {
+		d += 360
+	}
+	return d
+}
+
+// evalCornering flags a cumulative heading change above the policy threshold
+// within a short rolling window while the vehicle is moving fast enough for
+// heading to be meaningful. Positive deltas are right turns (heading is
+// clockwise from north), negative are left. One event per window: the samples
+// are cleared after emitting and the shared harsh cooldown suppresses repeats.
+func evalCornering(policy SafetyPolicy, st *vehicleState, s snapshot) []detectedEvent {
+	if !s.hasHeading {
+		st.headingSamples = nil
+		return nil
+	}
+	if policy.CorneringMinDeg <= 0 || policy.CorneringWindowSec <= 0 {
+		return nil
+	}
+	if s.speed < policy.CorneringMinSpeedKmh {
+		// Slow-speed heading is dominated by GPS noise and parking turns.
+		st.headingSamples = nil
+		return nil
+	}
+
+	st.headingSamples = append(st.headingSamples, headingSample{ts: s.ts, heading: s.heading})
+	cutoff := s.ts.Add(-time.Duration(policy.CorneringWindowSec * float64(time.Second)))
+	first := 0
+	for first < len(st.headingSamples)-1 && st.headingSamples[first].ts.Before(cutoff) {
+		first++
+	}
+	st.headingSamples = st.headingSamples[first:]
+	if len(st.headingSamples) < 2 {
+		return nil
+	}
+
+	cumulative := 0.0
+	for i := 1; i < len(st.headingSamples); i++ {
+		cumulative += normalizeHeadingDelta(st.headingSamples[i].heading - st.headingSamples[i-1].heading)
+	}
+	if math.Abs(cumulative) < policy.CorneringMinDeg {
+		return nil
+	}
+	if st.onCooldown(EventHarshCornering, s.ts, time.Duration(policy.HarshCooldownSec)*time.Second) {
+		return nil
+	}
+
+	direction := "right"
+	if cumulative < 0 {
+		direction = "left"
+	}
+	sev := "medium"
+	if math.Abs(cumulative) >= policy.CorneringMinDeg*1.5 {
+		sev = "high"
+	}
+	weight := policy.Weights[EventHarshCornering]
+	if weight <= 0 {
+		weight = 5.0
+	}
+	window := st.headingSamples[len(st.headingSamples)-1].ts.Sub(st.headingSamples[0].ts).Seconds()
+	st.markEvent(EventHarshCornering, s.ts)
+	st.headingSamples = nil
+	return []detectedEvent{{
+		eventType:  EventHarshCornering,
+		severity:   sev,
+		weight:     weight,
+		occurredAt: s.ts,
+		metadata: fmt.Sprintf(`{"heading_change_deg":%.1f,"direction":"%s","window_s":%.1f,"speed_kmh":%.1f}`,
+			math.Abs(cumulative), direction, window, s.speed),
 	}}
 }
 

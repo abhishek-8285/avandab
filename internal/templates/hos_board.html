@@ -1,0 +1,121 @@
+{{template "page_header.html" (dict "Title" "Hours of Service" "Subtitle" "Driver duty status, remaining drive/rest clocks and rule breaches")}}
+
+{{$user := .User}}
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs p-4 mb-6">
+    <div class="text-sm font-semibold text-on-surface">Rule set (configurable per company)</div>
+    <p class="text-xs text-secondary mt-1">
+        {{.RuleBreakAfter}} drive → {{.RuleBreak}} break · {{.RuleDailyDrive}} daily drive ·
+        {{.RuleDailyRest}} daily rest inside {{.RuleDailyWindow}} · {{.RuleWeekly}} weekly drive over {{.RuleWeeklyWindow}}.
+        This is a fleet policy engine, not a legal certification of any regulation.
+    </p>
+</div>
+
+{{if can $user "drivers" "update"}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs p-4 mb-6">
+    <h3 class="text-base font-semibold text-on-surface mb-1">Record a duty status</h3>
+    <p class="text-xs text-secondary mb-3">Duty rows are append-only and backdated entries are rejected. Telematics-derived rows are promoted automatically from vehicle movement.</p>
+    <form method="post" action="/hos/status" class="flex flex-wrap items-end gap-3">
+        <label class="text-xs text-secondary">Driver
+            <select name="driver_id" class="mt-1 block rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                {{range .Drivers}}<option value="{{.DriverID}}">{{.Code}} — {{.Name}}</option>{{end}}
+            </select>
+        </label>
+        <label class="text-xs text-secondary">Status
+            <select name="status" class="mt-1 block rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                <option value="off_duty">Off duty</option>
+                <option value="sleeper">Sleeper berth</option>
+                <option value="driving">Driving</option>
+                <option value="on_duty_not_driving">On duty (not driving)</option>
+            </select>
+        </label>
+        <label class="text-xs text-secondary">Note
+            <input type="text" name="note" maxlength="200" class="mt-1 block rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <button type="submit" class="rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-semibold">Save</button>
+    </form>
+</div>
+{{end}}
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle">
+        <h3 class="text-base font-semibold text-on-surface">Driver board</h3>
+        <p class="text-xs text-secondary mt-1">Current duty status and remaining time before the next required break or rest.</p>
+    </div>
+    {{if .Drivers}}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                <tr>
+                    <th class="text-left px-4 py-2 font-medium">Driver</th>
+                    <th class="text-left px-4 py-2 font-medium">Status</th>
+                    <th class="text-left px-4 py-2 font-medium">Source</th>
+                    <th class="text-left px-4 py-2 font-medium">Since</th>
+                    <th class="text-right px-4 py-2 font-medium">Until break</th>
+                    <th class="text-right px-4 py-2 font-medium">Daily left</th>
+                    <th class="text-right px-4 py-2 font-medium">Weekly left</th>
+                    <th class="text-right px-4 py-2 font-medium">Rest due in</th>
+                    <th class="text-right px-4 py-2 font-medium">Open breaches</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Drivers}}
+                <tr class="hover:bg-surface-container-low/50">
+                    <td class="px-4 py-2">
+                        <div class="font-medium text-on-surface">{{.Code}}</div>
+                        <div class="text-xs text-secondary">{{.Name}}</div>
+                    </td>
+                    <td class="px-4 py-2"><span class="badge {{.Badge}}">{{.StatusLabel}}</span></td>
+                    <td class="px-4 py-2 text-secondary">{{.Source}}</td>
+                    <td class="px-4 py-2 text-secondary">{{.Since}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.RemainingBreak}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.RemainingDaily}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.RemainingWeek}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.RestDue}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums {{if .OpenViolations}}text-alert font-semibold{{end}}">{{.OpenViolations}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="p-8 text-center text-sm text-secondary">No active drivers in this organisation.</div>
+    {{end}}
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden">
+    <div class="p-4 border-b border-border-subtle">
+        <h3 class="text-base font-semibold text-on-surface">Open violations</h3>
+        <p class="text-xs text-secondary mt-1">Raised through the alerts pipeline; one row per breach episode.</p>
+    </div>
+    {{if .Violations}}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                <tr>
+                    <th class="text-left px-4 py-2 font-medium">Detected</th>
+                    <th class="text-left px-4 py-2 font-medium">Driver</th>
+                    <th class="text-left px-4 py-2 font-medium">Rule</th>
+                    <th class="text-left px-4 py-2 font-medium">Severity</th>
+                    <th class="text-left px-4 py-2 font-medium">Detail</th>
+                    <th class="text-left px-4 py-2 font-medium">Status</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Violations}}
+                <tr class="hover:bg-surface-container-low/50">
+                    <td class="px-4 py-2 text-secondary whitespace-nowrap">{{.DetectedAt}}</td>
+                    <td class="px-4 py-2 text-secondary">{{.DriverID}}</td>
+                    <td class="px-4 py-2 text-on-surface">{{.RuleLabel}}</td>
+                    <td class="px-4 py-2"><span class="badge {{.SeverityBadge}}">{{.Severity}}</span></td>
+                    <td class="px-4 py-2 text-secondary">{{.Detail}}</td>
+                    <td class="px-4 py-2 text-secondary">{{.Status}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="p-8 text-center text-sm text-secondary">No open violations.</div>
+    {{end}}
+</div>
