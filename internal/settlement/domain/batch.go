@@ -35,6 +35,9 @@ var (
 	// ErrBatchStateConflict means a concurrent decision changed the batch
 	// between the read and the compare-and-set write (e.g. reject vs approve).
 	ErrBatchStateConflict = errors.New("settlement batch state changed concurrently")
+	// ErrBatchPayoutExists blocks rejecting a failed batch whose payout was
+	// already dispatched: its source rows must stay locked until reconciled.
+	ErrBatchPayoutExists = errors.New("settlement batch already has a payout instruction")
 )
 
 // CanTransitionTo enforces the batch state machine:
@@ -208,4 +211,7 @@ type SettlementBatchRepository interface {
 
 	// LinkPayoutInstruction stamps payout_instructions.settlement_batch_id.
 	LinkPayoutInstruction(ctx context.Context, tenantID, batchID, payoutID string) error
+	// HasPayoutInstruction reports whether a payout was already created for
+	// the batch (money may have moved even when the local state says failed).
+	HasPayoutInstruction(ctx context.Context, tenantID, batchID string) (bool, error)
 }

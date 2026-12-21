@@ -360,3 +360,24 @@ func TestSettlementBatch_RejectFailedReleasesSources(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, batch.ID, next.ID)
 }
+
+// A failed batch whose payout was dispatched must not be rejected: rejecting
+// releases its sources, and the money may already have moved.
+func TestSettlementBatch_RejectFailedWithPayoutIsBlocked(t *testing.T) {
+	db, svc := newBatchTestHarness(t)
+	from, to := batchPeriod()
+
+	batch, err := svc.PrepareBatch(context.Background(), "tenant-1", "u-maker", application.PrepareBatchRequest{PayeeID: "drv-settle-1", From: from, To: to})
+	require.NoError(t, err)
+	_, err = svc.ApproveBatch(context.Background(), "tenant-1", batch.ID, "u-checker")
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE settlement_batches SET status = 'failed' WHERE id = ?`, batch.ID)
+	require.NoError(t, err)
+
+	_, err = svc.RejectBatch(context.Background(), "tenant-1", batch.ID, "u-checker", "give up")
+	assert.ErrorIs(t, err, domain.ErrBatchPayoutExists)
+
+	still, err := svc.GetBatch(context.Background(), "tenant-1", batch.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.BatchFailed, still.Status)
+}

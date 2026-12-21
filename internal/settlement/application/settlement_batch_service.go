@@ -258,6 +258,17 @@ func (s *SettlementBatchService) RejectBatch(ctx context.Context, tenantID, batc
 	if batch.CreatedBy == approverID {
 		return batch, domain.ErrBatchMakerChecker
 	}
+	// Releasing sources is only safe when no payout was dispatched: a failed
+	// batch with a payout must be retried/reconciled, never re-batched.
+	if batch.Status == domain.BatchFailed || batch.Status == domain.BatchApproved {
+		has, err := s.repo.HasPayoutInstruction(ctx, tenantID, batchID)
+		if err != nil {
+			return batch, err
+		}
+		if has {
+			return batch, domain.ErrBatchPayoutExists
+		}
+	}
 	if err := batch.Status.CanTransitionTo(domain.BatchRejected); err != nil {
 		return batch, err
 	}

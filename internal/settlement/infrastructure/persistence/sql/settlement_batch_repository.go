@@ -363,6 +363,20 @@ func (r *SQLSettlementBatchRepository) PullAdvanceDebits(ctx context.Context, te
 	return out, rows.Err()
 }
 
+func (r *SQLSettlementBatchRepository) HasPayoutInstruction(ctx context.Context, tenantID, batchID string) (bool, error) {
+	var n int
+	err := r.q(ctx).QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM payout_instructions
+		WHERE tenant_id = $1 AND settlement_batch_id = $2`, tenantID, batchID).Scan(&n)
+	if err != nil {
+		if strings.Contains(err.Error(), "settlement_batch_id") {
+			return false, nil // older schema: no link column means no linked payout
+		}
+		return false, err
+	}
+	return n > 0, nil
+}
+
 func (r *SQLSettlementBatchRepository) LinkPayoutInstruction(ctx context.Context, tenantID, batchID, payoutID string) error {
 	res, err := r.q(ctx).ExecContext(ctx, `
 		UPDATE payout_instructions
