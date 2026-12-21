@@ -199,6 +199,11 @@ func (r *Repository) InsertLog(ctx context.Context, l *Log) (bool, error) {
 		nullable(l.DriverID), nullable(l.VehicleID), l.Language, l.Action, l.Status,
 		nullable(l.VoiceQueueID), details, DBTime(l.TriggeredAt))
 	if err != nil {
+		if isUniqueViolation(err) {
+			// uq_voice_escalation_log_live: a concurrent evaluator opened the
+			// live attempt first; false sends the caller to that attempt.
+			return false, nil
+		}
 		return false, fmt.Errorf("insert escalation log: %w", err)
 	}
 	n, _ := res.RowsAffected()
@@ -378,4 +383,15 @@ func (r *Repository) InCabStatus(ctx context.Context, tenantID, queueID string) 
 		return "", fmt.Errorf("load in-cab status: %w", err)
 	}
 	return status, nil
+}
+
+// isUniqueViolation normalizes SQLite and Postgres unique errors.
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unique constraint failed") ||
+		strings.Contains(msg, "duplicate key") ||
+		strings.Contains(msg, "23505")
 }

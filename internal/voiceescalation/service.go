@@ -327,8 +327,8 @@ func (s *Service) execute(ctx context.Context, tenantID string, alert *Alert, le
 			log.Status = StatusSkipped
 			snap.Reason = "no voice template"
 		default:
-			// shortcut: one-live-attempt is a check plus this dedupe key, not a
-			// unique index (00205 owns the schema); concurrent evaluators could race.
+			// uq_voice_escalation_log_live (00233) backs the one-live-attempt
+			// invariant; the dedupe key keeps the in-cab queue single too.
 			item, _, err := s.inCab.Enqueue(ctx, incabvoice.EnqueueInput{
 				TenantID:  tenantID,
 				VehicleID: vehicleID,

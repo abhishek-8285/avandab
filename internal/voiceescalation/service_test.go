@@ -325,3 +325,29 @@ func TestInsertLogDedupesLiveAttempt(t *testing.T) {
 	assert.False(t, inserted)
 	assert.Equal(t, 1, countLogs(t, db, "tenant-a"))
 }
+
+// TestInsertLogMapsLiveAttemptUniqueViolation simulates the race the
+// insert-select cannot see: another evaluator opens the live attempt between
+// the NOT EXISTS check and our insert. uq_voice_escalation_log_live rejects it
+// and InsertLog reports the loss as (false, nil), not a raw driver error.
+func TestInsertLogMapsLiveAttemptUniqueViolation(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	insertAlert(t, db, "al-race", "tenant-a", "critical", now, "{}")
+
+	_, err := db.Exec(`CREATE TRIGGER race_live_attempt BEFORE INSERT ON voice_escalation_log
+		WHEN NEW.alert_id IS NOT NULL AND NEW.id != 'vel-racer'
+		BEGIN
+			INSERT INTO voice_escalation_log (id, tenant_id, alert_id, level, action, status)
+			VALUES ('vel-racer', NEW.tenant_id, NEW.alert_id, NEW.level, 'VOICE', 'SENT');
+		END`)
+	require.NoError(t, err)
+
+	l := &Log{ID: "vel-outer", TenantID: "tenant-a", AlertID: "al-race", Level: 1,
+		Action: ActionVoice, Status: StatusSent, TriggeredAt: now}
+	inserted, err := repo.InsertLog(ctx, l)
+	require.NoError(t, err)
+	assert.False(t, inserted)
+}
