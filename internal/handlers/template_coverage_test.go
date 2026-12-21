@@ -16,6 +16,7 @@ import (
 	alertsdomain "transport-app/internal/alerts/domain"
 	"transport-app/internal/auth"
 	bookingapp "transport-app/internal/booking/application"
+	"transport-app/internal/coaching"
 	"transport-app/internal/coldchain"
 	"transport-app/internal/collection"
 	ctdomain "transport-app/internal/controltower/domain"
@@ -473,6 +474,74 @@ func TestAllTemplatesRender(t *testing.T) {
 			"Token": "tok-1", "TripNumber": "TRP-001", "TripStatus": "in_transit",
 			"DataEndpoint": "/share/tok-1/data", "MapConfig": mapConfig, "Version": AppVersion,
 		}},
+
+		// ---- Coaching delivery ----
+		{"coaching_assignments", "coaching_assignments.html", map[string]interface{}{
+			"Assignments": []coaching.AssignmentView{{
+				Assignment: coaching.Assignment{
+					ID: "a-1", TenantID: "tenant-A", DriverID: "d-1", ModuleID: "m-1",
+					Source: "MANUAL", ContentHash: "hash", Status: "ASSIGNED",
+					CreatedAt: now, UpdatedAt: now,
+				},
+				DriverName: "Ravi Kumar", DriverPhone: "+919800000011",
+				ModuleTitle: "Safe driving", ModuleCode: "SAFE-1",
+			}},
+			"Drivers": []coaching.Driver{{
+				ID: "d-1", TenantID: "tenant-A", Code: "DRV-1", Name: "Ravi Kumar",
+				Phone: "+919800000011", PreferredLocale: "en", CoachingOptIn: true,
+			}},
+			"Modules": []coaching.Module{{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving",
+				Status: "PUBLISHED", QuizPassPercent: 80,
+			}},
+			"Status": "ASSIGNED", "User": user,
+		}},
+		{"coaching_assignment_detail", "coaching_assignment_detail.html", map[string]interface{}{
+			"Assignment": &coaching.AssignmentView{
+				Assignment: coaching.Assignment{
+					ID: "a-1", TenantID: "tenant-A", DriverID: "d-1", ModuleID: "m-1",
+					ContentJSON: `{"module_id":"m-1","title":"Safe driving","quiz_pass_percent":80,"steps":[{"type":"policy","title":"Policy","body":"Keep distance."}]}`,
+					ContentHash: "hash", Status: "ASSIGNED", CreatedAt: now, UpdatedAt: now,
+				},
+				DriverName: "Ravi Kumar", DriverPhone: "+919800000011",
+				ModuleTitle: "Safe driving", ModuleCode: "SAFE-1",
+			},
+			"Invitations": []coaching.Invitation{{
+				ID: "i-1", TenantID: "tenant-A", AssignmentID: "a-1", DriverID: "d-1",
+				Channel: "WHATSAPP", ExpiresAt: now.Add(24 * time.Hour), DeliveryStatus: "SENT",
+				SentAt: &now, CreatedAt: now,
+			}},
+			"Snapshot": &coaching.Snapshot{
+				ModuleID: "m-1", Title: "Safe driving", Locale: "en", QuizPassPercent: 80,
+				Steps: []coaching.ContentStep{{Type: "policy", Title: "Policy", Body: "Keep distance."}},
+			},
+			"Progress": coaching.Progress{AssignmentID: "a-1", Status: "ASSIGNED", LastActivityAt: now},
+			"User":     user,
+		}},
+		{"coaching_public", "coaching_public.html", newCoachingPublicPage("tok-1", &coaching.Landing{
+			Token: "tok-1",
+			Invitation: &coaching.Invitation{
+				ID: "i-1", Channel: "WHATSAPP", ExpiresAt: now.Add(24 * time.Hour), DeliveryStatus: "SENT",
+			},
+			Assignment: &coaching.AssignmentView{
+				Assignment: coaching.Assignment{
+					ID: "a-1", TenantID: "tenant-A", DriverID: "d-1", ModuleID: "m-1",
+					Status: "IN_PROGRESS", CreatedAt: now, UpdatedAt: now,
+				},
+				DriverName: "Ravi Kumar", ModuleTitle: "Safe driving", ModuleCode: "SAFE-1",
+			},
+			Driver: &coaching.Driver{ID: "d-1", Name: "Ravi Kumar", PreferredLocale: "en", CoachingOptIn: true},
+			Snapshot: &coaching.Snapshot{
+				ModuleID: "m-1", Title: "Safe driving", Description: "Short safety module",
+				Locale: "en", DurationSeconds: 120, QuizPassPercent: 80,
+				Steps: []coaching.ContentStep{
+					{Type: "video", Title: "Watch", Body: "Hazard clip", MediaURL: "https://cdn.example/v.mp4"},
+					{Type: "policy", Title: "Policy", Body: "Keep distance."},
+					{Type: "quiz", Title: "Check", Question: "Safe gap?", Options: []string{"One second", "Three seconds"}, CorrectIndex: 1},
+				},
+			},
+			Progress: coaching.Progress{AssignmentID: "a-1", Status: "IN_PROGRESS", Viewed: true, Started: true, LastActivityAt: now},
+		})},
 		{"tracking", "tracking.html", map[string]interface{}{
 			"MapAssets":    true,
 			"MapConfig":    mapConfig,

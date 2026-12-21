@@ -1185,6 +1185,9 @@ func run() error {
 	// Gear-usage insights, gearbox profile admin and coaching (00220). Built
 	// here instead of on App to keep handlers/app.go at its line ratchet.
 	gearHandlers := &handlers.GearHandlers{App: app}
+	// Coaching module delivery (00197-00200): assignments, hashed-token
+	// WhatsApp/SMS invitations and the public landing page.
+	coachingHandlers := handlers.NewCoachingHandlers(app)
 	// SIM-based tracking (00216): registry UI, carrier ingest and the
 	// low-accuracy map fallback.
 	simHandlers := handlers.NewSimTrackingHandlers(app, database)
@@ -1306,6 +1309,8 @@ func run() error {
 		app.Video.RegisterAPIRoutes(r)
 		// Gear-usage insights, gearbox profiles and driver coaching (00220) JSON API — tenant-scoped, reuses scorecard/vehicles RBAC.
 		gearHandlers.RegisterAPIRoutes(r)
+		// Coaching delivery (00200) JSON API — tenant-scoped, reuses drivers RBAC.
+		coachingHandlers.RegisterAPIRoutes(r)
 		// Spec 18 Wave A — route optimization API (tenant-scoped, permission-gated)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "create")).Post("/api/v1/routes/optimize", app.Routes.Optimize)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "read")).Get("/api/v1/routes/optimize/jobs", app.Routes.OptimizeJobs)
@@ -1700,6 +1705,14 @@ func run() error {
 			r.Get("/epod/{tripId}/stops/{stopId}", app.Trips.PublicEPODCertificate)
 		})
 
+		// Public coaching landing (login-free, no app install). The URL token
+		// is the only credential: hashed at rest, multi-use until expiry.
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.ContentSecurityPolicy(cfg.LiveMap.CSPEnabled))
+			r.Use(middleware.RateLimitDistributed(appCache, 30))
+			coachingHandlers.PublicRoutes(r)
+		})
+
 		// Public Digital Freight Invoice Payment Portal (Spec 11 §5.1) — login-free.
 		// GET is rate-limited too: the page renders customer PII and invoice
 		// totals keyed by invoice ID, so cap bulk enumeration.
@@ -1839,6 +1852,7 @@ func run() error {
 			r.Route("/cold-chain", app.ColdChain.Routes)
 			r.Route("/video", app.Video.Routes)
 			r.Route("/gear", gearHandlers.Routes)
+			r.Route("/coaching", coachingHandlers.Routes)
 			r.Route("/tyres", app.Tyres.Routes)
 			r.Route("/inventory", app.Inventory.Routes)
 			r.Route("/freight-audit", app.FreightAudit.Routes)
