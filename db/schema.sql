@@ -2393,6 +2393,29 @@ CREATE TABLE ops_alerts (
     resolution_note TEXT,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE order_intake_staging (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    channel            TEXT NOT NULL CHECK (channel IN ('api', 'csv', 'email')),
+    external_reference TEXT NOT NULL DEFAULT '',
+    idempotency_key    TEXT NOT NULL,
+    content_hash       TEXT NOT NULL,
+    raw_payload        TEXT NOT NULL DEFAULT '{}',
+    mapping_json       TEXT NOT NULL DEFAULT '{}',
+    normalized_json    TEXT NOT NULL DEFAULT '{}',
+    status             TEXT NOT NULL DEFAULT 'received'
+                       CHECK (status IN ('received', 'validated', 'rejected', 'converted')),
+    errors_json        TEXT NOT NULL DEFAULT '[]',
+    booking_id         TEXT NOT NULL DEFAULT '',
+    reject_reason      TEXT NOT NULL DEFAULT '',
+    source_meta        TEXT NOT NULL DEFAULT '{}',
+    created_by         TEXT NOT NULL DEFAULT '',
+    received_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    validated_at       DATETIME,
+    converted_at       DATETIME,
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE outbox_events (
     id TEXT PRIMARY KEY,
     aggregate_id TEXT NOT NULL,
@@ -4745,6 +4768,8 @@ CREATE INDEX idx_ops_alerts_status ON ops_alerts(tenant_id, status);
 CREATE INDEX idx_ops_alerts_type   ON ops_alerts(tenant_id, alert_type);
 CREATE INDEX idx_optimization_jobs_status ON route_optimization_jobs(status);
 CREATE INDEX idx_optimization_jobs_tenant ON route_optimization_jobs(tenant_id, created_at);
+CREATE INDEX idx_order_intake_inbox
+    ON order_intake_staging (tenant_id, status, created_at DESC);
 CREATE INDEX idx_outbox_published_created_at ON outbox_events(created_at) WHERE published_at IS NOT NULL;
 CREATE INDEX idx_outbox_unpublished ON outbox_events(published_at) WHERE published_at IS NULL;
 CREATE INDEX idx_part_bills_tenant_facility
@@ -5165,6 +5190,14 @@ CREATE UNIQUE INDEX uq_load_plans_trip_live
     WHERE trip_id IS NOT NULL AND status NOT IN ('COMPLETED','CANCELLED');
 CREATE UNIQUE INDEX uq_money_ledger_voucher_line
     ON money_ledger (voucher_id, line_no) WHERE voucher_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_order_intake_content
+    ON order_intake_staging (tenant_id, content_hash)
+    WHERE status IN ('received', 'validated', 'converted');
+CREATE UNIQUE INDEX uq_order_intake_external_ref
+    ON order_intake_staging (tenant_id, channel, external_reference)
+    WHERE external_reference <> '' AND status <> 'rejected';
+CREATE UNIQUE INDEX uq_order_intake_idempotency
+    ON order_intake_staging (tenant_id, idempotency_key);
 CREATE UNIQUE INDEX uq_tpms_readings_sensor_time
     ON tpms_readings (tenant_id, sensor_id, observed_at);
 CREATE UNIQUE INDEX uq_trips_parent_leg
@@ -6783,6 +6816,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for ops_alerts.tenant_id') END;
+END;
+CREATE TRIGGER trg_order_intake_tenant_fk_insert
+BEFORE INSERT ON order_intake_staging
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'order_intake_staging.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_order_intake_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON order_intake_staging
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'order_intake_staging.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_part_purchase_bills_tenant_fk_insert
 BEFORE INSERT ON part_purchase_bills

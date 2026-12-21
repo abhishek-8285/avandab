@@ -2488,6 +2488,29 @@ type OpsAlert struct {
 	CreatedAt      time.Time      `json:"created_at"`
 }
 
+type OrderIntakeStaging struct {
+	ID                string       `json:"id"`
+	TenantID          string       `json:"tenant_id"`
+	Channel           string       `json:"channel"`
+	ExternalReference string       `json:"external_reference"`
+	IdempotencyKey    string       `json:"idempotency_key"`
+	ContentHash       string       `json:"content_hash"`
+	RawPayload        string       `json:"raw_payload"`
+	MappingJson       string       `json:"mapping_json"`
+	NormalizedJson    string       `json:"normalized_json"`
+	Status            string       `json:"status"`
+	ErrorsJson        string       `json:"errors_json"`
+	BookingID         string       `json:"booking_id"`
+	RejectReason      string       `json:"reject_reason"`
+	SourceMeta        string       `json:"source_meta"`
+	CreatedBy         string       `json:"created_by"`
+	ReceivedAt        time.Time    `json:"received_at"`
+	ValidatedAt       sql.NullTime `json:"validated_at"`
+	ConvertedAt       sql.NullTime `json:"converted_at"`
+	CreatedAt         time.Time    `json:"created_at"`
+	UpdatedAt         time.Time    `json:"updated_at"`
+}
+
 type OutboxEvent struct {
 	ID            string       `json:"id"`
 	AggregateID   string       `json:"aggregate_id"`

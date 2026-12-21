@@ -118,6 +118,9 @@ type handlerGroups struct {
 	// MasterImport powers CSV master imports with mapping templates and
 	// per-row validation for vehicles/drivers/customers/routes/freight rates.
 	MasterImport *MasterImportHandlers
+	// OrderIntake powers multi-source order intake (API, CSV, email webhook)
+	// with a per-tenant staging inbox and conversion through the booking service.
+	OrderIntake *OrderIntakeHandlers
 	// ReportBuilder powers custom fleet report builder and scheduled delivery (P3 3.4).
 	ReportBuilder *ReportBuilderHandlers
 	// RFQ powers Request For Quotation lane bidding and multi-round counter-offers (P3 3.5).
