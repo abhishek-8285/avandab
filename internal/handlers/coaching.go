@@ -462,6 +462,8 @@ func coachingAPIError(w http.ResponseWriter, err error) {
 	case errors.Is(err, coaching.ErrAlreadyOpen), errors.Is(err, coaching.ErrAssignmentClosed),
 		errors.Is(err, coaching.ErrConsentRequired), errors.Is(err, coaching.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case errors.Is(err, coaching.ErrInvalidTransition):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	default:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}

@@ -32,6 +32,7 @@ import (
 	"transport-app/internal/apiversion"
 	"transport-app/internal/apm"
 	"transport-app/internal/availability"
+	"transport-app/internal/coaching"
 	"transport-app/internal/shared/resilience"
 
 	dbmigr "transport-app/db"
@@ -1311,6 +1312,8 @@ func run() error {
 		gearHandlers.RegisterAPIRoutes(r)
 		// Coaching delivery (00200) JSON API — tenant-scoped, reuses drivers RBAC.
 		coachingHandlers.RegisterAPIRoutes(r)
+		// Weekly coaching reports (00198) JSON API — tenant-scoped, reuses scorecard RBAC.
+		app.CoachingReports.RegisterAPIRoutes(r)
 		// Spec 18 Wave A — route optimization API (tenant-scoped, permission-gated)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "create")).Post("/api/v1/routes/optimize", app.Routes.Optimize)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "read")).Get("/api/v1/routes/optimize/jobs", app.Routes.OptimizeJobs)
@@ -1853,6 +1856,9 @@ func run() error {
 			r.Route("/video", app.Video.Routes)
 			r.Route("/gear", gearHandlers.Routes)
 			r.Route("/coaching", coachingHandlers.Routes)
+			// Weekly coaching reports (00198): runs, frozen driver reports,
+			// manual generation and delivery retry.
+			r.Route("/coaching-reports", app.CoachingReports.Routes)
 			r.Route("/tyres", app.Tyres.Routes)
 			r.Route("/inventory", app.Inventory.Routes)
 			r.Route("/freight-audit", app.FreightAudit.Routes)
@@ -2206,6 +2212,10 @@ func run() error {
 			}
 		})
 	}
+
+	// Weekly coaching reports (00198): the run is idempotent per tenant+week,
+	// so the hourly tick only generates on the first tick of a new week.
+	runLeadered("coaching_weekly_reports", coaching.NewWeeklyReportJob(database, logger).Run)
 
 	// Vendor document expiry sweep: PENDING/VERIFIED vendor documents whose
 	// expiry date passed become EXPIRED, tenant by tenant, once a day.
