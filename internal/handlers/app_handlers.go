@@ -83,6 +83,9 @@ type handlerGroups struct {
 	AddressBook *AddressBookHandlers
 	// CallJobs is the AI dispatch caller queue (dispatch RBAC).
 	CallJobs *CallJobsHandlers
+	// FOTA powers firmware releases, rollout campaigns and device update jobs
+	// (telemetry RBAC).
+	FOTA *FOTAHandlers
 	// LoadPlan builds and sequences vehicle loads (trips RBAC).
 	LoadPlan *LoadPlanHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).
@@ -121,6 +124,7 @@ type handlerGroups struct {
 func (a *App) initWaveHandlers() {
 	a.AddressBook = NewAddressBookHandlers(a)
 	a.CallJobs = NewCallJobsHandlers(a)
+	a.FOTA = NewFOTAHandlers(a)
 	a.LoadPlan = NewLoadPlanHandlers(a)
 	a.CoachingReports = NewCoachingReportHandlers(a)
 }

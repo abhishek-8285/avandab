@@ -1202,6 +1202,9 @@ func run() error {
 			telemetry.RegisterGeocodeRoute(r, cfg.LiveMap.NominatimURL)
 			simHandlers.RegisterAPIRoutes(r)
 		})
+		// Device-reported FOTA progress: bearer auth only (TenantResolver
+		// scopes every read/write), no permission gate.
+		r.Route("/api/v1/fota", app.FOTA.RegisterAPIRoutes)
 		r.Get("/api/v1/telemetry/stream", realtime.StreamHandler(sseHub, cfg.LiveMap.SSEEnabled))
 		r.With(featureGate("pnl")).Group(func(r chi.Router) {
 			pnl.RegisterRoutes(r, pnl.NewService(database), authSvc)
@@ -1799,6 +1802,8 @@ func run() error {
 			r.Route("/address-book", app.AddressBook.Routes)
 			// AI dispatch caller queue (voice calls, intents, attempts).
 			r.Route("/call-jobs", app.CallJobs.Routes)
+			// Firmware release catalog, rollout campaigns and device jobs.
+			r.Route("/fota", app.FOTA.Routes)
 			// 3D load building & unload sequencing.
 			r.Route("/load-plans", app.LoadPlan.Routes)
 			r.Route("/routes", app.Routes.Routes)
