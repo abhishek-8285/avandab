@@ -489,6 +489,13 @@ func (h *BooksHandlers) APIPostVoucher(w http.ResponseWriter, r *http.Request) {
 		writeBooksError(w, accounting.ErrInvalid)
 		return
 	}
+	// Identity and source document are server-owned: a client must not be
+	// able to claim another user posted the voucher or forge idempotency.
+	in.PostedBy = ""
+	in.SourceTable, in.SourceID = "", ""
+	if user, _ := h.getUserFromContext(r); user != nil {
+		in.PostedBy = user.UserID
+	}
 	v, err := svc.PostVoucher(r.Context(), in)
 	if err != nil {
 		writeBooksError(w, err)
