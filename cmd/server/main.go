@@ -1773,6 +1773,8 @@ func run() error {
 			r.Route("/vendor-portal", app.VendorPortal.PortalRoutes)
 			// Reusable address directory (customer/depot pickup-drop contacts).
 			r.Route("/address-book", app.AddressBook.Routes)
+			// 3D load building & unload sequencing.
+			r.Route("/load-plans", app.LoadPlan.Routes)
 			r.Route("/routes", app.Routes.Routes)
 
 			// Dispatch planner (multi-route dispatch — Spec D2 §4)
