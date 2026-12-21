@@ -1,0 +1,96 @@
+{{template "page_header.html" (dict "Title" "Voice Escalation Ladder" "Subtitle" "Ordered multilingual steps per alert type and severity" )}}
+
+{{if .Error}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.Error}}</div>
+{{end}}
+{{if .Flash}}
+<div class="mb-5 p-4 rounded-xl bg-emerald-soft border border-emerald-500/20 text-emerald-strong text-sm font-medium">{{.Flash}}</div>
+{{end}}
+
+<div class="grid gap-5 lg:grid-cols-2 mb-5">
+    <form method="POST" action="/voice-escalation/levels" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Save a ladder rung</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <input name="alert_type" required placeholder="alert type (low_fuel)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <select name="severity" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <option value="warning">warning</option><option value="critical">critical</option><option value="info">info</option>
+            </select>
+            <input name="level" required placeholder="level (1)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="after_seconds" required placeholder="after seconds" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <select name="action" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <option value="IN_CAB_TTS">IN_CAB_TTS</option>
+                <option value="PTT_ANNOUNCE">PTT_ANNOUNCE</option>
+                <option value="TTS_CALL_DRIVER">TTS_CALL_DRIVER</option>
+                <option value="TTS_CALL_SUPERVISOR">TTS_CALL_SUPERVISOR</option>
+                <option value="NOTIFY">NOTIFY</option>
+                <option value="SMS">SMS</option>
+                <option value="ESCALATE">ESCALATE</option>
+            </select>
+            <input name="target_role" placeholder="target role (implied by action)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="template_id" placeholder="template id (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <label class="flex items-center gap-2 text-sm text-secondary"><input type="checkbox" name="enabled" value="1" checked> enabled</label>
+        </div>
+        <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Save rung</button>
+    </form>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Advance an alert</h2>
+        <form method="POST" action="" onsubmit="this.action='/voice-escalation/api/evaluate/'+this.alert_id.value" class="flex gap-2">
+            <input name="alert_id" required placeholder="alert id" class="flex-1 px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Evaluate</button>
+        </form>
+        <p class="text-xs text-text-muted">Evaluation takes the lowest due rung; a live attempt is never duplicated.</p>
+    </div>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden mb-5">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Ladder</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Alert type</th><th class="px-4 py-3">Severity</th><th class="px-4 py-3">Level</th><th class="px-4 py-3">Delay</th><th class="px-4 py-3">Action</th><th class="px-4 py-3">Role</th><th class="px-4 py-3">Enabled</th>
+            </tr></thead>
+            <tbody>
+            {{range .Levels}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3 font-mono text-xs">{{.AlertType}}</td>
+                    <td class="px-4 py-3">{{.Severity}}</td>
+                    <td class="px-4 py-3">{{.Level}}</td>
+                    <td class="px-4 py-3">{{.AfterSeconds}}s</td>
+                    <td class="px-4 py-3">{{.LadderAction}}</td>
+                    <td class="px-4 py-3">{{.TargetRole}}</td>
+                    <td class="px-4 py-3">{{if .Enabled}}yes{{else}}no{{end}}</td>
+                </tr>
+            {{else}}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-text-muted">No rungs configured.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Attempt log</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">When</th><th class="px-4 py-3">Alert</th><th class="px-4 py-3">Level</th><th class="px-4 py-3">Language</th><th class="px-4 py-3">Action</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Details</th>
+            </tr></thead>
+            <tbody>
+            {{range .Logs}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3 text-text-muted">{{.TriggeredAt}}</td>
+                    <td class="px-4 py-3 font-mono text-xs"><a class="underline" href="/voice-escalation/api/log/{{.ID}}">{{.AlertID}}</a></td>
+                    <td class="px-4 py-3">{{.Level}}</td>
+                    <td class="px-4 py-3">{{.Language}}</td>
+                    <td class="px-4 py-3">{{.Action}}</td>
+                    <td class="px-4 py-3">{{.Status}}</td>
+                    <td class="px-4 py-3 text-text-muted font-mono text-xs">{{.Details}}</td>
+                </tr>
+            {{else}}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-text-muted">No attempts yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

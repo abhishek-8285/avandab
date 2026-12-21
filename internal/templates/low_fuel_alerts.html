@@ -1,0 +1,82 @@
+{{template "page_header.html" (dict "Title" "Low Fuel Alerts" "Subtitle" "Latched low-fuel state, hysteresis and the transition ledger" )}}
+
+{{if .Error}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.Error}}</div>
+{{end}}
+{{if .Flash}}
+<div class="mb-5 p-4 rounded-xl bg-emerald-soft border border-emerald-500/20 text-emerald-strong text-sm font-medium">{{.Flash}}</div>
+{{end}}
+
+<div class="grid gap-5 lg:grid-cols-2 mb-5">
+    <form method="POST" action="/low-fuel/evaluate" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Feed a manual sample</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <input name="vehicle_id" required placeholder="vehicle id" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="driver_id" placeholder="driver id (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="level" required placeholder="fuel level" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <select name="unit" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <option value="">tenant unit</option><option value="percent">percent</option><option value="litres">litres</option>
+            </select>
+        </div>
+        <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Evaluate</button>
+    </form>
+
+    <form method="POST" action="/low-fuel/sweep" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Sweep stale latches</h2>
+        <p class="text-sm text-text-muted">Warning states with no sample inside the window are cleared and their alert resolved.</p>
+        <input name="stale_minutes" value="120" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Sweep</button>
+    </form>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden mb-5">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Latched vehicle state</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Vehicle</th><th class="px-4 py-3">State</th><th class="px-4 py-3">Smoothed %</th><th class="px-4 py-3">Below</th><th class="px-4 py-3">Above</th><th class="px-4 py-3">Alert</th><th class="px-4 py-3">Last evaluated</th>
+            </tr></thead>
+            <tbody>
+            {{range .States}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3 font-mono text-xs"><a class="underline" href="/low-fuel/vehicles/{{.VehicleID}}">{{.VehicleID}}</a></td>
+                    <td class="px-4 py-3">{{.State}}</td>
+                    <td class="px-4 py-3">{{with .SmoothedLevelPct}}{{printf "%.1f" .}}{{else}}—{{end}}</td>
+                    <td class="px-4 py-3">{{.ConsecutiveBelow}}</td>
+                    <td class="px-4 py-3">{{.ConsecutiveAbove}}</td>
+                    <td class="px-4 py-3 font-mono text-xs">{{if .ActiveAlertID}}{{.ActiveAlertID}}{{else}}—{{end}}</td>
+                    <td class="px-4 py-3 text-text-muted">{{.LastEvaluatedAt}}</td>
+                </tr>
+            {{else}}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-text-muted">No latched vehicles yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Transition ledger</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">When</th><th class="px-4 py-3">Vehicle</th><th class="px-4 py-3">Event</th><th class="px-4 py-3">Level %</th><th class="px-4 py-3">Smoothed %</th><th class="px-4 py-3">Threshold</th><th class="px-4 py-3">Details</th>
+            </tr></thead>
+            <tbody>
+            {{range .Events}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3 text-text-muted">{{.OccurredAt}}</td>
+                    <td class="px-4 py-3 font-mono text-xs">{{.VehicleID}}</td>
+                    <td class="px-4 py-3">{{.EventType}}</td>
+                    <td class="px-4 py-3">{{with .FuelLevelPct}}{{printf "%.1f" .}}{{else}}—{{end}}</td>
+                    <td class="px-4 py-3">{{with .SmoothedLevelPct}}{{printf "%.1f" .}}{{else}}—{{end}}</td>
+                    <td class="px-4 py-3">{{printf "%.1f" .ThresholdPct}}</td>
+                    <td class="px-4 py-3 text-text-muted font-mono text-xs">{{.Details}}</td>
+                </tr>
+            {{else}}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-text-muted">No transitions yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
