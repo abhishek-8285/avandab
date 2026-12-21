@@ -428,3 +428,51 @@ func TestIngestValidation(t *testing.T) {
 		t.Fatalf("want ErrTenantRequired, got %v", err)
 	}
 }
+
+// A recorder failure must leave the item retryable: the proposal is accepted
+// but the item is not marked matched/resolved until the money is posted.
+func TestAcceptProposalRetriesPaymentAfterRecorderFailure(t *testing.T) {
+	svc, db, rec := newTestService(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	seedInvoice(t, db, "inv-1", "INV-A", "Acme", "t1", 500, now)
+	it := ingestOne(t, svc, "t1", "bank_statement", "NEFT-1", 50000, now)
+	ps, err := svc.GenerateProposals(ctx, "t1", it.ID)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	p := findProposal(ps, "invoices", "inv-1")
+	if p == nil {
+		t.Fatalf("no invoice proposal in %+v", ps)
+	}
+
+	rec.err = errors.New("recorder down")
+	cmd := AcceptCommand{TenantID: "t1", ProposalID: p.ID, DecidedBy: "admin-1", ApplyPayment: true}
+	if _, err := svc.AcceptProposal(ctx, cmd); err == nil {
+		t.Fatal("want recorder error")
+	}
+	var status string
+	if err := db.QueryRow(`SELECT status FROM reconciliation_items WHERE id = ?`, it.ID).Scan(&status); err != nil {
+		t.Fatalf("item status: %v", err)
+	}
+	if status == "matched" || status == "resolved" {
+		t.Fatalf("item settled before payment was recorded: %s", status)
+	}
+	if len(rec.calls) != 0 {
+		t.Fatalf("no payment should be recorded, got %d", len(rec.calls))
+	}
+
+	rec.err = nil
+	if _, err := svc.AcceptProposal(ctx, cmd); err != nil {
+		t.Fatalf("retry after recorder failure: %v", err)
+	}
+	if len(rec.calls) != 1 {
+		t.Fatalf("want exactly 1 payment on retry, got %d", len(rec.calls))
+	}
+	if err := db.QueryRow(`SELECT status FROM reconciliation_items WHERE id = ?`, it.ID).Scan(&status); err != nil {
+		t.Fatalf("item status: %v", err)
+	}
+	if status != "resolved" {
+		t.Fatalf("want resolved after payment, got %s", status)
+	}
+}
