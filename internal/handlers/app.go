@@ -215,6 +215,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Backhaul = &BackhaulHandlers{App: app, BackhaulSvc: service.NewBackhaulService(db)}
 	app.AddressBook = NewAddressBookHandlers(app)
 	app.CallJobs = NewCallJobsHandlers(app)
+	app.LoadPlan = NewLoadPlanHandlers(app)
 	stoRepo := sto.NewSQLRepository(db)
 	app.STO = &STOHandlers{App: app, STOSvc: sto.NewService(stoRepo, db)}
 	fuelCardRepo := fuel.NewSQLFuelCardRepository(db)

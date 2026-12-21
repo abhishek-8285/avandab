@@ -83,6 +83,8 @@ type handlerGroups struct {
 	AddressBook *AddressBookHandlers
 	// CallJobs is the AI dispatch caller queue (dispatch RBAC).
 	CallJobs *CallJobsHandlers
+	// LoadPlan builds and sequences vehicle loads (trips RBAC).
+	LoadPlan *LoadPlanHandlers
 	// STO powers Stock Transfer Orders and Load Board syndication (B8).
 	STO *STOHandlers
 	// FuelCards powers commercial fuel cards and accounting sync (B10).

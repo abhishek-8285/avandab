@@ -36,6 +36,7 @@ import (
 	"transport-app/internal/integration/sap"
 	"transport-app/internal/inventory"
 	invoiceapp "transport-app/internal/invoice/application"
+	"transport-app/internal/loadplan"
 	maintenancedomain "transport-app/internal/maintenance/domain"
 	opserrors "transport-app/internal/operations/errors"
 	"transport-app/internal/reconciliation"
@@ -50,8 +51,8 @@ import (
 	tripapp "transport-app/internal/trip/application"
 	"transport-app/internal/tyre"
 	vehicleapp "transport-app/internal/vehicle/application"
-	"transport-app/internal/videotelematics"
 	"transport-app/internal/vendorportal"
+	"transport-app/internal/videotelematics"
 	"transport-app/internal/yard"
 )
 
@@ -376,6 +377,29 @@ func TestAllTemplatesRender(t *testing.T) {
 		}},
 		{"maintenance_work_order_form", "maintenance_work_order_form.html", map[string]interface{}{
 			"VehicleID": "veh-1",
+		}},
+
+		{"loadplan_list", "loadplan_list.html", map[string]interface{}{
+			"Plans": []loadplan.Plan{{ID: "lp-1", PlanNumber: "LP-20261221-ABC123", Status: loadplan.StatusDraft,
+				TripID: "trip-1", VehicleID: "veh-1", UtilizationPct: 42.5, PayloadWeightKG: 1200, CreatedAt: now}},
+			"Trips": []loadplan.TripOption{{ID: "trip-1", TripNumber: "TRIP-001", Status: "draft", VehicleID: "veh-1"}},
+		}},
+		{"loadplan_view", "loadplan_view.html", map[string]interface{}{
+			"Plan": &loadplan.Plan{ID: "lp-1", PlanNumber: "LP-20261221-ABC123", Status: loadplan.StatusDraft,
+				BayCode: "BAY-1", BayLengthMM: ptrFloat(6000), BayWidthMM: ptrFloat(2400), BayHeightMM: ptrFloat(2600),
+				MaxPayloadKG: ptrFloat(5000), TripID: "trip-1", VehicleID: "veh-1"},
+			"Items": []loadPlanItemView{{
+				Item: loadplan.Item{ID: "it-1", HandlingUnitCode: "HU-1", SourceType: loadplan.SourceManual,
+					LengthMM: 1000, WidthMM: 800, HeightMM: 600, WeightKG: 100},
+				Style: "left:0%;top:0%;width:10%;height:10%;", Label: "HU-1",
+			}},
+			"Util": loadPlanUtilView{VolumeM3: 1, WeightKG: 100, VolumePct: 10, WeightPct: 5,
+				RawPct: 10, VolumeBar: 10, WeightBar: 5},
+			"Groups": []loadplan.SequenceGroup{{StopSequence: 2, StopName: "Drop A", StopType: "drop",
+				Items: []loadplan.Item{{ID: "it-1", HandlingUnitCode: "HU-1", UnloadSequence: 2001}}}},
+			"NextStatuses": loadplan.NextStatuses(loadplan.StatusDraft),
+			"HasBay":       true,
+			"BayLabel":     "6000 × 2400 mm",
 		}},
 
 		// ---- Dashboard row partials (also served by GET /dashboard/tables) ----
@@ -1857,7 +1881,7 @@ func TestAllTemplatesRender(t *testing.T) {
 		"import_index.html", "import_job.html",
 		"accounting_coa.html", "accounting_account_ledger.html", "accounting_trial_balance.html", "accounting_balance_sheet.html",
 		"acc_money", "acc_node", "acc_bs_section", "gear_dashboard.html", "address_book.html", "address_book_form.html", "address_book_analytics.html",
-		"inspection_list.html", "inspection_review.html", "inspection_start.html", "inspection_template_edit.html", "inspection_templates.html", "inspection_view.html", "workflow_definition_editor.html", "workflow_definitions.html", "workflow_inbox.html", "workflow_instance.html", "workflow_step_row", 
+		"inspection_list.html", "inspection_review.html", "inspection_start.html", "inspection_template_edit.html", "inspection_templates.html", "inspection_view.html", "workflow_definition_editor.html", "workflow_definitions.html", "workflow_inbox.html", "workflow_instance.html", "workflow_step_row",
 	} {
 		covered[n] = true
 	}
