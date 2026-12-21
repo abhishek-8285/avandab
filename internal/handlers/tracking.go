@@ -6,6 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"transport-app/internal/config"
+	"transport-app/internal/middleware"
 	"transport-app/internal/shared"
 	"transport-app/internal/simtracking"
 )
@@ -34,20 +35,25 @@ func (h *TrackingHandlers) Page(w http.ResponseWriter, r *http.Request) {
 	h.renderPage(w, r, "tracking.html", PageData{
 		Title: "Live Tracking",
 		User:  session,
-		Extra: map[string]interface{}{
-			"MapAssets": true,
-			// SIM fallback markers carry a low-accuracy badge; count them so
-			// the badge only appears when the tenant actually has LBS data.
-			"SimFallbackCount": h.simFallbackCount(r),
-			"MapConfig": map[string]interface{}{
-				"Provider":    cfg.LiveMap.MapTileProvider,
-				"GoogleStyle": cfg.LiveMap.MapGoogleStyle,
-				"GL":          cfg.LiveMap.MapGL,
-				"OSMUrl":      cfg.LiveMap.MapOSMURL,
-				"PollSec":     cfg.LiveMap.MapPollSec,
-			},
-			"LiveEndpoint": "/api/v1/telemetry/live",
-		},
+		Extra: func() map[string]interface{} {
+			extra := map[string]interface{}{
+				"MapAssets": true,
+				// SIM fallback markers carry a low-accuracy badge; count them so
+				// the badge only appears when the tenant actually has LBS data.
+				"SimFallbackCount": h.simFallbackCount(r),
+				"MapConfig": map[string]interface{}{
+					"Provider":    cfg.LiveMap.MapTileProvider,
+					"GoogleStyle": cfg.LiveMap.MapGoogleStyle,
+					"GL":          cfg.LiveMap.MapGL,
+					"OSMUrl":      cfg.LiveMap.MapOSMURL,
+					"PollSec":     cfg.LiveMap.MapPollSec,
+				},
+				"LiveEndpoint": "/api/v1/telemetry/live",
+			}
+			// Auto-geofence review + unknown-POI dwell, gated by geofences:read.
+			h.addInsightData(r, extra)
+			return extra
+		}(),
 	})
 }
 
@@ -65,7 +71,11 @@ func (h *TrackingHandlers) simFallbackCount(r *http.Request) int {
 	return n
 }
 
-// Routes mounts the tracking page inside the protected web group.
+// Routes mounts the tracking page inside the protected web group. The insight
+// actions reuse the geofence permissions of the CRUD UI.
 func (h *TrackingHandlers) Routes(r chi.Router) {
 	r.Get("/", h.Page)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "geofences", "create")).Post("/suggestions/generate", h.GenerateSuggestions)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "geofences", "update")).Post("/suggestions/{id}/approve", h.ApproveSuggestion)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "geofences", "update")).Post("/suggestions/{id}/reject", h.RejectSuggestion)
 }

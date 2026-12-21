@@ -1283,6 +1283,9 @@ func run() error {
 		r.Route("/api/v1/voice-alerts", app.VoiceAlerts.RegisterAPIRoutes)
 		r.Route("/api/v1/ptt", app.PTT.RegisterAPIRoutes)
 		r.Get("/api/v1/telemetry/stream", realtime.StreamHandler(sseHub, cfg.LiveMap.SSEEnabled))
+		// Tracking insights + map assignment: auto-geofence review, unknown-POI
+		// dwell report and driver assignment (reuses geofences/vehicles guards).
+		app.Tracking.RegisterAPIRoutes(r)
 		r.With(featureGate("pnl")).Group(func(r chi.Router) {
 			pnl.RegisterRoutes(r, pnl.NewService(database), authSvc)
 			if app.PNL != nil {
