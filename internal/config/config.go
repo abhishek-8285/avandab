@@ -420,7 +420,7 @@ func Load() *Config {
 	// Database: driver defaults to sqlite with the legacy file DSN. Setting
 	// DATABASE_DRIVER=postgres plus a matching DATABASE_URL switches
 	// engines without touching code (pool knobs are optional).
-	dbURL := getEnv("DATABASE_URL", "file:transport.db?mode=rwc&cache=shared&_foreign_keys=on&_journal_mode=WAL")
+	dbURL := getEnv("DATABASE_URL", "file:transport.db?mode=rwc&_foreign_keys=on&_journal_mode=WAL")
 	dbDriver := strings.ToLower(getEnv("DATABASE_DRIVER", "sqlite"))
 	maxOpenConns := 0
 	if v := os.Getenv("DB_MAX_OPEN_CONNS"); v != "" {

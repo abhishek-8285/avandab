@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,6 +62,21 @@ var sqlDrivers = map[string]string{
 // (tests, sidecars) report sqlite semantics.
 var drivers sync.Map // map[*sql.DB]string
 
+// withImmediateTxLock makes SQLite write transactions BEGIN IMMEDIATE.
+// Deferred transactions take a read lock first and can fail with SQLITE_BUSY
+// when upgrading to a write lock - a case busy_timeout does not cover. Under
+// ten concurrent registrations only one used to commit; all ten do now.
+func withImmediateTxLock(dsn string) string {
+	if strings.Contains(dsn, "_txlock=") {
+		return dsn
+	}
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	return dsn + sep + "_txlock=immediate"
+}
+
 // IsPostgres reports whether db was opened for the postgres driver.
 func IsPostgres(db *sql.DB) bool {
 	if d, ok := drivers.Load(db); ok {
@@ -108,7 +124,11 @@ func Open(ctx context.Context, cfg Settings, logger *slog.Logger) (*sql.DB, erro
 		return nil, fmt.Errorf("database: empty DSN for driver %q", driver)
 	}
 
-	db, err := sql.Open(regName, cfg.GetURL())
+	dsn := cfg.GetURL()
+	if driver == DriverSQLite {
+		dsn = withImmediateTxLock(dsn)
+	}
+	db, err := sql.Open(regName, dsn)
 	if err != nil {
 		return nil, fmt.Errorf("database: open %s: %w", driver, err)
 	}
