@@ -30,17 +30,31 @@ type Options struct {
 	BackoffBase    time.Duration
 	TwiMLURL       string
 	Now            func() time.Time
+	// AutoIVRAlertTypes enables automatic alert IVR for these alert types
+	// (default: cargo_lock_tamper). AutoIVRCooldown is the per alert+number
+	// window (default 15 minutes).
+	AutoIVRAlertTypes []string
+	AutoIVRCooldown   time.Duration
 }
+
+// DefaultAutoIVRCooldown is the alert+number re-call window.
+const DefaultAutoIVRCooldown = 15 * time.Minute
+
+// DefaultAutoIVRAlertTypes are the critical alert types that open an IVR call
+// automatically. Cargo-lock tamper is the shipped baseline.
+var DefaultAutoIVRAlertTypes = []string{"cargo_lock_tamper"}
 
 // Service owns call job lifecycle, attempts, intent capture and retry.
 type Service struct {
-	db             *sql.DB
-	provider       Provider
-	driverCommands *driverapp.DriverAppService
-	maxAttempts    int
-	backoffBase    time.Duration
-	twimlURL       string
-	now            func() time.Time
+	db              *sql.DB
+	provider        Provider
+	driverCommands  *driverapp.DriverAppService
+	maxAttempts     int
+	backoffBase     time.Duration
+	twimlURL        string
+	now             func() time.Time
+	autoIVRTypes    map[string]bool
+	autoIVRCooldown time.Duration
 }
 
 func NewService(db *sql.DB, opts Options) *Service {
@@ -67,6 +81,20 @@ func NewService(db *sql.DB, opts Options) *Service {
 	}
 	if s.now == nil {
 		s.now = time.Now
+	}
+	types := opts.AutoIVRAlertTypes
+	if len(types) == 0 {
+		types = DefaultAutoIVRAlertTypes
+	}
+	s.autoIVRTypes = make(map[string]bool, len(types))
+	for _, t := range types {
+		if t = strings.TrimSpace(t); t != "" {
+			s.autoIVRTypes[t] = true
+		}
+	}
+	s.autoIVRCooldown = opts.AutoIVRCooldown
+	if s.autoIVRCooldown <= 0 {
+		s.autoIVRCooldown = DefaultAutoIVRCooldown
 	}
 	return s
 }
@@ -185,6 +213,10 @@ type CreateFromAlertInput struct {
 	ManualPhone   string
 	RecipientName string
 	RecipientType string
+	// Cooldown rejects a new call for the same alert+number inside the
+	// window. Zero keeps the historical behaviour (call as soon as no live
+	// call owns the number).
+	Cooldown time.Duration
 }
 
 // CreateFromAlert resolves the on-call phone (manual -> alert metadata ->
@@ -225,17 +257,6 @@ func (s *Service) CreateFromAlert(ctx context.Context, in CreateFromAlertInput) 
 	switch status.String {
 	case "resolved", "closed":
 		return nil, fmt.Errorf("%w: alert is %s", ErrValidation, status.String)
-	}
-
-	var live int
-	if err := tx.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM call_jobs
-		WHERE tenant_id = $1 AND alert_id = $2
-		  AND status IN ('queued', 'dialing', 'in_progress')`, tenantID, alertID).Scan(&live); err != nil {
-		return nil, fmt.Errorf("check live call: %w", err)
-	}
-	if live > 0 {
-		return nil, ErrLiveCallExists
 	}
 
 	// Phone resolution, most specific first. Every miss is recorded in
@@ -279,6 +300,33 @@ func (s *Service) CreateFromAlert(ctx context.Context, in CreateFromAlertInput) 
 	if phone == "" {
 		return nil, ErrNoPhone
 	}
+
+	// One live call per alert+number (uq_call_jobs_alert_phone_live is the
+	// authoritative guard; this check gives the typed answer).
+	var live int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM call_jobs
+		WHERE tenant_id = $1 AND alert_id = $2 AND recipient_phone = $3
+		  AND status IN ('queued', 'dialing', 'in_progress')`,
+		tenantID, alertID, phone).Scan(&live); err != nil {
+		return nil, fmt.Errorf("check live call: %w", err)
+	}
+	if live > 0 {
+		return nil, ErrLiveCallExists
+	}
+	if in.Cooldown > 0 {
+		cutoff := s.now().UTC().Add(-in.Cooldown)
+		var recent int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM call_jobs
+			WHERE tenant_id = $1 AND alert_id = $2 AND recipient_phone = $3
+			  AND created_at > $4`, tenantID, alertID, phone, cutoff).Scan(&recent); err != nil {
+			return nil, fmt.Errorf("check ivr cooldown: %w", err)
+		}
+		if recent > 0 {
+			return nil, ErrCooldownActive
+		}
+	}
 	name := strings.TrimSpace(in.RecipientName)
 	if name == "" {
 		for _, cand := range []string{userName, driverName, title.String} {
@@ -306,6 +354,11 @@ func (s *Service) CreateFromAlert(ctx context.Context, in CreateFromAlertInput) 
 		VALUES ($1, $2, 'alert_ivr', $3, $4, NULLIF($5, ''), $6, 'on_call', $7, $8, $9, 'queued', $10, $10, $10)`,
 		id, tenantID, alertID, recipientType, recipientID, name, phone, source, s.provider.Name(), now)
 	if err != nil {
+		if isUniqueViolation(err) {
+			// uq_call_jobs_alert_phone_live: a concurrent creator opened a
+			// live call for this alert+number.
+			return nil, ErrLiveCallExists
+		}
 		return nil, fmt.Errorf("create call job: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -328,6 +381,159 @@ func resolveAlertPhone(manual, meta, user, driver string) (phone, source string)
 		return d, "driver_profile"
 	}
 	return "", ""
+}
+
+// autoIVRStep mirrors the subset of the escalation schedule AutoIVR reads.
+type autoIVRStep struct {
+	TargetRole string   `json:"target_role"`
+	Recipients []string `json:"recipients"`
+}
+
+// AutoIVR opens IVR calls for a newly raised critical alert of a configured
+// type. Recipients come from the rule's escalation schedule (explicit phone
+// recipients and target-role user phones); when the schedule yields no phone
+// it falls back to CreateFromAlert's alert-target resolution. One live call
+// per alert+number and the cooldown are enforced by CreateFromAlert, so a
+// repeated hook invocation is a no-op inside the window.
+func (s *Service) AutoIVR(ctx context.Context, tenantID, alertID string) ([]*Job, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return nil, ErrTenantRequired
+	}
+	alertID = strings.TrimSpace(alertID)
+	if alertID == "" {
+		return nil, fmt.Errorf("%w: alert id required", ErrValidation)
+	}
+	var alertType, severity, status, ruleID string
+	err := s.db.QueryRowContext(ctx, `SELECT alert_type, severity, status, COALESCE(rule_id, '')
+		FROM alerts WHERE id = $1 AND tenant_id = $2`, alertID, tenantID).
+		Scan(&alertType, &severity, &status, &ruleID)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load alert for auto ivr: %w", err)
+	}
+	if status == "resolved" || status == "closed" || severity != "critical" || !s.autoIVRTypes[alertType] {
+		return nil, nil
+	}
+
+	phones := []string{}
+	seen := map[string]bool{}
+	add := func(raw string) {
+		p := normalizePhone(raw)
+		if p == "" || seen[p] || len(phones) >= 5 {
+			return
+		}
+		seen[p] = true
+		phones = append(phones, p)
+	}
+
+	if ruleID != "" {
+		var schedule sql.NullString
+		err := s.db.QueryRowContext(ctx, `SELECT escalation_schedule FROM alert_rules WHERE id = $1`, ruleID).
+			Scan(&schedule)
+		if err != nil && err != sql.ErrNoRows {
+			return nil, fmt.Errorf("load escalation schedule: %w", err)
+		}
+		if schedule.Valid && strings.TrimSpace(schedule.String) != "" {
+			var steps []autoIVRStep
+			if json.Unmarshal([]byte(schedule.String), &steps) == nil {
+				for _, step := range steps {
+					for _, raw := range step.Recipients {
+						if looksLikePhone(raw) {
+							add(raw)
+							continue
+						}
+						// A user id recipient resolves to that tenant user's phone.
+						var phone string
+						_ = s.db.QueryRowContext(ctx, `SELECT COALESCE(phone, '') FROM users
+							WHERE id = $1 AND tenant_id = $2`, raw, tenantID).Scan(&phone)
+						add(phone)
+					}
+					if role := strings.TrimSpace(step.TargetRole); role != "" {
+						for _, phone := range s.rolePhones(ctx, tenantID, role) {
+							add(phone)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if len(phones) == 0 {
+		job, err := s.CreateFromAlert(ctx, CreateFromAlertInput{
+			TenantID: tenantID, AlertID: alertID, Cooldown: s.autoIVRCooldown,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return []*Job{job}, nil
+	}
+
+	var jobs []*Job
+	var firstErr error
+	for _, phone := range phones {
+		job, err := s.CreateFromAlert(ctx, CreateFromAlertInput{
+			TenantID: tenantID, AlertID: alertID, ManualPhone: phone, Cooldown: s.autoIVRCooldown,
+		})
+		switch {
+		case err == nil:
+			jobs = append(jobs, job)
+		case errors.Is(err, ErrLiveCallExists), errors.Is(err, ErrCooldownActive), errors.Is(err, ErrNoPhone):
+			// Expected: the number already has a live or recent call.
+		default:
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return jobs, firstErr
+}
+
+// rolePhones resolves up to three active tenant users of a role with a phone.
+func (s *Service) rolePhones(ctx context.Context, tenantID, role string) []string {
+	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(u.phone, '')
+		FROM users u JOIN roles ro ON ro.id = u.role_id
+		WHERE u.tenant_id = $1 AND u.status = 'active'
+		  AND lower(ro.name) = lower($2) AND COALESCE(u.phone, '') != ''
+		ORDER BY u.created_at LIMIT 3`, tenantID, role)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var phone string
+		if rows.Scan(&phone) == nil {
+			out = append(out, phone)
+		}
+	}
+	return out
+}
+
+// normalizePhone keeps a dialable E.164-ish number: a leading + and digits.
+func normalizePhone(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	var b strings.Builder
+	for i, r := range raw {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == '+' && i == 0:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func looksLikePhone(raw string) bool {
+	p := normalizePhone(raw)
+	digits := strings.TrimPrefix(p, "+")
+	return len(digits) >= 8 && len(digits) <= 15
 }
 
 // Get returns one tenant-scoped job; foreign ids read as ErrNotFound.

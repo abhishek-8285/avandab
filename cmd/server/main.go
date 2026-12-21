@@ -28,6 +28,7 @@ import (
 	"transport-app/internal/agent"
 	"transport-app/internal/agent/rl"
 	alertchannels "transport-app/internal/alerts/channels"
+	alertsdomain "transport-app/internal/alerts/domain"
 	alertpipeline "transport-app/internal/alerts/pipeline"
 	alertsqlite "transport-app/internal/alerts/repository/sqlite"
 	"transport-app/internal/apiversion"
@@ -83,6 +84,7 @@ import (
 	settlementMonitor "transport-app/internal/settlement/monitor"
 	rzpxPayout "transport-app/internal/settlement/payout/razorpayx"
 	"transport-app/internal/telemetry"
+	"transport-app/internal/tyre"
 
 	// Vertical-slice use cases
 	bookingApp "transport-app/internal/booking/application"
@@ -663,6 +665,15 @@ func run() error {
 	resetTokens := auth.NewResetTokenStore(0).WithPersistence(database, "password_reset")
 	app := handlers.NewApp(services, cfg, authStore, database, authSvc, resetTokens)
 	app.OTPStore = auth.NewOTPStoreWithCache(0, appCache)
+
+	// Automatic alert IVR: a newly created critical alert of a configured
+	// type opens an alert_ivr call job for the escalation schedule's
+	// recipients. calljobs keeps one live call per alert+number and its
+	// cooldown makes repeated alerts a no-op inside the window.
+	alertEngine.SetEscalationHook(func(ctx context.Context, a *alertsdomain.Alert) error {
+		_, err := app.CallJobs.Svc.AutoIVR(ctx, a.TenantID, a.ID)
+		return err
+	})
 	// Email-verification tokens live apart from password-reset tokens (a
 	// verify link must never redeem as a reset). 24h window: inbox delays.
 	app.VerifyTokens = auth.NewResetTokenStore(24*time.Hour).WithPersistence(database, "email_verify")
@@ -2628,6 +2639,38 @@ func run() error {
 		logger,
 	)
 	runLeadered("report_scheduler", reportScheduler.Run)
+
+	// TPMS offline/missing sweep: a sensor that stopped reporting, or a tyre
+	// spec whose bound sensor never reported, raises through the same alert
+	// pipeline. Rule cooldowns keep repeated sweeps from storming the inbox.
+	tpmsStore := tyre.NewSQLRepository(database)
+	tpmsSvc := tyre.NewTPMSService(tpmsStore).WithAlerter(func(ctx context.Context, a tyre.TPMSAlert) error {
+		return alertEngine.Ingest(ctx, alertpipeline.IngestEvent{
+			Source: "telemetry", AlertType: a.AlertType, Severity: a.Severity,
+			Title: a.Title, Message: a.Message, EntityType: a.EntityType,
+			EntityID: a.EntityID, TenantID: a.TenantID, Metadata: a.Metadata,
+		})
+	})
+	runLeadered("tpms_offline_sweep", func(c context.Context) {
+		ticker := time.NewTicker(15 * time.Minute)
+		defer ticker.Stop()
+		for {
+			tenants, err := tpmsStore.ListSensorTenants(c)
+			if err != nil {
+				logger.Error("tpms tenant scan failed", "error", err)
+			}
+			for _, tenantID := range tenants {
+				if _, err := tpmsSvc.CheckOffline(c, tenantID, time.Now().UTC()); err != nil {
+					logger.Warn("tpms offline sweep failed", "tenant_id", tenantID, "error", err)
+				}
+			}
+			select {
+			case <-c.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	})
 
 	// AI dispatch caller: drain due call jobs (retry/backoff via
 	// next_attempt_at). Only when a voice provider is actually configured;

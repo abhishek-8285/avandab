@@ -34,6 +34,9 @@ var (
 	ErrProviderNotConfigured = errors.New("call provider not configured")
 	// ErrInvalidWebhookSignature rejects unsigned or tampered callbacks.
 	ErrInvalidWebhookSignature = errors.New("invalid webhook signature")
+	// ErrCooldownActive means an IVR call for this alert/number was opened
+	// inside the configured cooldown window.
+	ErrCooldownActive = errors.New("alert IVR cooldown is active")
 )
 
 const (

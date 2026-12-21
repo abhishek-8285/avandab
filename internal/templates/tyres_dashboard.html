@@ -78,6 +78,66 @@
     </div>
 </div>
 
+<!-- TPMS Per-Wheel Section -->
+{{$tpms := .TPMSReadings}}
+{{if and (not $tpms) .Extra}}{{$tpms = .Extra.TPMSReadings}}{{end}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h3 class="text-base font-semibold text-on-surface">TPMS &mdash; Live Wheel Pressure</h3>
+            <p class="text-xs text-secondary mt-0.5">Latest per-sensor pressure, temperature and battery; rules raise alerts through the alert pipeline</p>
+        </div>
+        <span class="text-xs text-secondary">{{len $tpms}} sensor{{if ne (len $tpms) 1}}s{{end}} reporting</span>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="border-b border-border-subtle bg-surface-container-low text-secondary text-xs uppercase tracking-wider">
+                    <th class="py-3 px-4 font-semibold">Sensor</th>
+                    <th class="py-3 px-4 font-semibold">Tyre / Vehicle</th>
+                    <th class="py-3 px-4 font-semibold">Position</th>
+                    <th class="py-3 px-4 font-semibold">Pressure</th>
+                    <th class="py-3 px-4 font-semibold">Temp</th>
+                    <th class="py-3 px-4 font-semibold">Battery</th>
+                    <th class="py-3 px-4 font-semibold">Observed</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle text-on-surface">
+                {{if $tpms}}
+                {{range $tpms}}
+                <tr class="hover:bg-surface-container-low/60 transition">
+                    <td class="py-3 px-4 font-mono text-xs">{{.SensorID}}</td>
+                    <td class="py-3 px-4 text-xs">
+                        <div class="font-medium">{{if .TyreID}}{{.TyreID}}{{else}}unmounted{{end}}</div>
+                        <div class="text-secondary">{{if .VehicleID}}{{.VehicleID}}{{else}}&mdash;{{end}}</div>
+                    </td>
+                    <td class="py-3 px-4 text-xs">{{if .AxlePosition}}{{.AxlePosition}}{{else}}&mdash;{{end}}</td>
+                    <td class="py-3 px-4 tabular-nums">{{printf "%.0f" .PressureKPA}} kPa</td>
+                    <td class="py-3 px-4 tabular-nums">{{printf "%.1f" .TempC}} &deg;C</td>
+                    <td class="py-3 px-4 tabular-nums">{{if .BatteryPct}}{{.BatteryPct}}%{{else}}&mdash;{{end}}</td>
+                    <td class="py-3 px-4 text-xs text-secondary whitespace-nowrap">{{.ObservedAt.Format "02-01-2006 15:04"}}</td>
+                    <td class="py-3 px-4">
+                        {{if eq .Status "OK"}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-soft text-emerald-mid border border-emerald-500/20">OK</span>
+                        {{else if eq .Status "LOW"}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-soft text-amber-mid border border-amber-500/20">LOW</span>
+                        {{else if eq .Status "OFFLINE"}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-surface-container-high text-secondary border border-border-subtle">OFFLINE</span>
+                        {{else}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-rose-soft text-rose-mid border border-rose-500/20">{{.Status}}</span>
+                        {{end}}
+                    </td>
+                </tr>
+                {{end}}
+                {{else}}
+                <tr><td colspan="8" class="py-6 px-4 text-center text-secondary text-sm">No TPMS readings yet. Sensor frames arrive on POST /api/v1/tyres/tpms/frames.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
 <!-- Tyres Table Section -->
 <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
     <div class="p-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-4">

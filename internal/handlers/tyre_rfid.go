@@ -262,6 +262,9 @@ func (h *TyreHandlers) WebTyresDashboard(w http.ResponseWriter, r *http.Request)
 	readers, _ := h.rfidService().ListReaders(r.Context(), tenantID)
 	exceptions, exceptionTotal, _ := h.rfidService().ListExceptions(r.Context(), tenantID, 10, 0)
 
+	// TPMS latest projection (00235). Also read-only and best-effort.
+	tpmsReadings, _ := h.tpmsService().Latest(r.Context(), tenantID, "")
+
 	data := PageData{
 		Title: "Tyre Management",
 		User:  user,
@@ -273,6 +276,7 @@ func (h *TyreHandlers) WebTyresDashboard(w http.ResponseWriter, r *http.Request)
 			"RFIDReaders":        readers,
 			"RFIDExceptions":     exceptions,
 			"RFIDExceptionTotal": exceptionTotal,
+			"TPMSReadings":       tpmsReadings,
 		},
 	}
 

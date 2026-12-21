@@ -25,12 +25,18 @@ type realClock struct{}
 
 func (realClock) Now() time.Time { return time.Now().UTC() }
 
+// EscalationHook runs after a new canonical alert is created. It is the
+// automatic-IVR seam: the hook may open calls, but its failure never undoes
+// the alert. Deduplicated occurrences do not invoke it.
+type EscalationHook func(ctx context.Context, alert *domain.Alert) error
+
 // Engine is the core alert ingestion, deduplication, and storm-batching engine (Spec 05 §1, §4).
 type Engine struct {
 	repo     repository.AlertRepository
 	channels map[string]channels.Provider
 	logger   *slog.Logger
 	clock    Clock
+	hook     EscalationHook
 }
 
 // NewEngine creates a new alert pipeline Engine.
@@ -54,6 +60,11 @@ func (e *Engine) SetClock(c Clock) {
 // SetChannels updates the active channel providers.
 func (e *Engine) SetChannels(channelMap map[string]channels.Provider) {
 	e.channels = channelMap
+}
+
+// SetEscalationHook installs the post-create automatic escalation hook.
+func (e *Engine) SetEscalationHook(h EscalationHook) {
+	e.hook = h
 }
 
 // IngestEvent represents a normalized event passed to the pipeline.
@@ -251,6 +262,14 @@ func (e *Engine) Ingest(ctx context.Context, ev IngestEvent) error {
 
 	// 6. Dispatch to active channels
 	e.dispatchToChannels(ctx, alert, rule, override)
+
+	// 7. Automatic escalation (alert IVR). Runs only for a newly created
+	// alert; a hook failure is logged and never fails the alert itself.
+	if e.hook != nil {
+		if err := e.hook(ctx, alert); err != nil {
+			e.logger.Warn("escalation hook failed", "alert_id", alert.ID, "error", err)
+		}
+	}
 
 	return nil
 }
