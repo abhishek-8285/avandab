@@ -309,6 +309,54 @@ func TestTenantIsolationAndLifecycle(t *testing.T) {
 	assert.Equal(t, loadplan.StatusCompleted, done.Status)
 }
 
+// Terminal plans are frozen: no add, remove or resequence.
+func TestTerminalPlanRejectsItemMutations(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	s := seedFleet(t, db, "tenant-a", "term", false)
+	seedStops(t, db, "tenant-a", s.tripID)
+	svc := loadplan.NewService(db)
+	plan, err := svc.CreatePlan(ctx, "tenant-a", loadplan.CreatePlanInput{
+		TripID: s.tripID, BayLengthMM: ptr(3000), BayWidthMM: ptr(3000), BayHeightMM: ptr(2000), MaxPayloadKG: ptr(1000),
+	})
+	require.NoError(t, err)
+	it := addItem(t, svc, "tenant-a", plan.ID, loadplan.ItemInput{
+		HandlingUnitCode: "HU-1", LengthMM: 1000, WidthMM: 1000, HeightMM: 500,
+	})
+	for _, st := range []loadplan.Status{
+		loadplan.StatusPlanning, loadplan.StatusPlanned, loadplan.StatusDispatched,
+		loadplan.StatusInTransit, loadplan.StatusCompleted,
+	} {
+		_, err = svc.Transition(ctx, "tenant-a", plan.ID, st)
+		require.NoError(t, err)
+	}
+	assert.ErrorIs(t, svc.RemoveItem(ctx, "tenant-a", plan.ID, it.ID), loadplan.ErrInvalidTransition)
+	_, err = svc.Sequence(ctx, "tenant-a", plan.ID)
+	assert.ErrorIs(t, err, loadplan.ErrInvalidTransition)
+}
+
+// Cross-tenant vehicle/facility ids must be rejected at plan creation.
+func TestCreatePlanRejectsForeignVehicleAndFacility(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	own := seedFleet(t, db, "tenant-a", "own", false)
+	other := seedFleet(t, db, "tenant-b", "other", false)
+	_, err := db.Exec(`INSERT INTO facilities (id, tenant_id, facility_code, name)
+		VALUES ('fac-b','tenant-b','FB','Branch B')`)
+	require.NoError(t, err)
+	svc := loadplan.NewService(db)
+
+	_, err = svc.CreatePlan(ctx, "tenant-a", loadplan.CreatePlanInput{VehicleID: other.vehicleID})
+	assert.ErrorIs(t, err, loadplan.ErrNotFound)
+
+	_, err = svc.CreatePlan(ctx, "tenant-a", loadplan.CreatePlanInput{FacilityID: "fac-b"})
+	assert.ErrorIs(t, err, loadplan.ErrNotFound)
+
+	plan, err := svc.CreatePlan(ctx, "tenant-a", loadplan.CreatePlanInput{VehicleID: own.vehicleID})
+	require.NoError(t, err)
+	assert.Equal(t, own.vehicleID, plan.VehicleID)
+}
+
 func TestSTOItemResolvesMaterial(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

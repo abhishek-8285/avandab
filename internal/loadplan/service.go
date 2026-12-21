@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"transport-app/internal/database"
 )
 
 // Service is the tenant-scoped application layer over the load building tables.
@@ -318,6 +320,19 @@ func (s *Service) createPlanTx(ctx context.Context, q querier, tenantID string, 
 		}
 	}
 
+	// FK columns are tenant-scoped by hand: a bare EXISTS would accept
+	// another tenant's vehicle or facility id.
+	if vehicleID != "" {
+		if err := requireRef(ctx, q, tenantID, `SELECT 1 FROM vehicles WHERE tenant_id = $1 AND id = $2`, vehicleID); err != nil {
+			return nil, err
+		}
+	}
+	if facilityID := strings.TrimSpace(in.FacilityID); facilityID != "" {
+		if err := requireRef(ctx, q, tenantID, `SELECT 1 FROM facilities WHERE tenant_id = $1 AND id = $2`, facilityID); err != nil {
+			return nil, err
+		}
+	}
+
 	// Bay snapshot from the vehicle satellite table; explicit input wins.
 	var (
 		bayL, bayW, bayH sql.NullInt64
@@ -510,6 +525,11 @@ func (s *Service) addItemTx(ctx context.Context, q querier, tenantID, planID str
 	if err := in.normalize(); err != nil {
 		return nil, err
 	}
+	// Serialize placement against concurrent adds: the validation below
+	// reads a snapshot, so an unlocked peer could insert an overlapping item.
+	if err := lockPlanRow(ctx, q, s.db, tenantID, planID); err != nil {
+		return nil, err
+	}
 	plan, err := loadPlanWithItems(ctx, q, tenantID, planID)
 	if err != nil {
 		return nil, err
@@ -582,6 +602,9 @@ func (s *Service) PlaceItem(ctx context.Context, tenantID, planID, itemID string
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := lockPlanRow(ctx, tx, s.db, tenantID, planID); err != nil {
+		return nil, err
+	}
 	plan, err := loadPlanWithItems(ctx, tx, tenantID, planID)
 	if err != nil {
 		return nil, err
@@ -657,6 +680,9 @@ func (s *Service) RemoveItem(ctx context.Context, tenantID, planID, itemID strin
 	if err != nil {
 		return err
 	}
+	if plan.Status.Terminal() {
+		return fmt.Errorf("%w: plan is %s", ErrInvalidTransition, plan.Status)
+	}
 	idx := -1
 	for i := range plan.Items {
 		if plan.Items[i].ID == itemID {
@@ -701,17 +727,31 @@ func (s *Service) Transition(ctx context.Context, tenantID, planID string, to St
 		return nil, fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, plan.Status, to)
 	}
 	now := time.Now()
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE load_plans SET status=$1, updated_at=$2,
-			planned_at = CASE WHEN $1='PLANNED' AND planned_at IS NULL THEN $2 ELSE planned_at END,
-			dispatched_at = CASE WHEN $1='DISPATCHED' AND dispatched_at IS NULL THEN $2 ELSE dispatched_at END
-		 WHERE tenant_id=$3 AND id=$4`, string(to), now, tenantID, planID); err != nil {
+	if err := updatePlanStatus(ctx, tx, tenantID, planID, plan.Status, to, now); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return s.GetPlan(ctx, tenantID, planID)
+}
+
+// updatePlanStatus applies a lifecycle move only while the row is still in
+// from; a concurrent transition that already moved it loses here instead of
+// silently overwriting.
+func updatePlanStatus(ctx context.Context, q querier, tenantID, planID string, from, to Status, now time.Time) error {
+	res, err := q.ExecContext(ctx,
+		`UPDATE load_plans SET status=$1, updated_at=$2,
+			planned_at = CASE WHEN $1='PLANNED' AND planned_at IS NULL THEN $2 ELSE planned_at END,
+			dispatched_at = CASE WHEN $1='DISPATCHED' AND dispatched_at IS NULL THEN $2 ELSE dispatched_at END
+		 WHERE tenant_id=$3 AND id=$4 AND status=$5`, string(to), now, tenantID, planID, string(from))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: plan status changed concurrently", ErrInvalidTransition)
+	}
+	return nil
 }
 
 func persistUtilization(ctx context.Context, q querier, plan *Plan) error {
@@ -737,6 +777,9 @@ func (s *Service) Sequence(ctx context.Context, tenantID, planID string) ([]Sequ
 	plan, stops, err := s.sequenceInputs(ctx, tx, tenantID, planID)
 	if err != nil {
 		return nil, err
+	}
+	if plan.Status.Terminal() {
+		return nil, fmt.Errorf("%w: plan is %s", ErrInvalidTransition, plan.Status)
 	}
 	groups := BuildSequence(plan.Items, stops)
 	for _, g := range groups {
@@ -801,4 +844,35 @@ func nullString(v string) any {
 		return nil
 	}
 	return v
+}
+
+// requireRef checks id exists in the tenant through query (which must select
+// from a tenant-scoped table with $1 tenant and $2 id).
+func requireRef(ctx context.Context, q querier, tenantID, query, id string) error {
+	var one int
+	err := q.QueryRowContext(ctx, query, tenantID, id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	return err
+}
+
+// lockPlanRow serializes item writes on one plan. Postgres takes a row lock;
+// SQLite has no FOR UPDATE, so a no-op write upgrades the transaction to a
+// write lock and the peer waits instead of validating a stale snapshot.
+func lockPlanRow(ctx context.Context, q querier, db *sql.DB, tenantID, planID string) error {
+	if database.IsPostgres(db) {
+		var id string
+		err := q.QueryRowContext(ctx,
+			`SELECT id FROM load_plans WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+			tenantID, planID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	_, err := q.ExecContext(ctx,
+		`UPDATE load_plans SET updated_at = updated_at WHERE tenant_id = $1 AND id = $2`,
+		tenantID, planID)
+	return err
 }
