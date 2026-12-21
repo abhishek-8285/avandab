@@ -153,11 +153,14 @@ type Config struct {
 	Cache            CacheConfig
 	Storage          StorageConfig
 	WorkerLeaderLock bool
-	Notify           NotifyConfig
-	Comm             CommConfig
-	Google           GoogleConfig
-	FCM              FCMConfig
-	Turnstile        TurnstileConfig
+	// CoachingMonitorWindowDays is the symmetric pre/post risk-event window
+	// (days) used when a coaching assignment completes. Default 30.
+	CoachingMonitorWindowDays int
+	Notify                    NotifyConfig
+	Comm                      CommConfig
+	Google                    GoogleConfig
+	FCM                       FCMConfig
+	Turnstile                 TurnstileConfig
 }
 
 // CommConfig controls the durable outbound queue (comm_outbox, migration
@@ -450,38 +453,39 @@ func Load() *Config {
 			MaxIdleConns:    maxIdleConns,
 			ConnMaxLifetime: getEnvDuration("DB_CONN_MAX_LIFETIME", 15*time.Minute),
 		},
-		CookieSecret:           getEnv("COOKIE_SECRET", "dev-secret-key-change-in-production-32b!"),
-		APITokenSecret:         getEnv("API_SECRET", ""),
-		PublicBaseURL:          strings.TrimRight(getEnv("APP_PUBLIC_URL", "https://avandab.com"), "/"),
-		SessionMaxAge:          sessionMaxAge,
-		CookieSecure:           cookieSecure,
-		LogLevel:               getEnv("LOG_LEVEL", "info"),
-		UploadDir:              getEnv("UPLOAD_DIR", "./uploads"),
-		StaticDir:              getEnv("STATIC_DIR", "internal/static"),
-		MaxUploadSize:          maxUpload,
-		ExportMaxRows:          getEnvInt("EXPORT_MAX_ROWS", 50000),
-		DashboardSSEEnabled:    getEnvBool("DASHBOARD_SSE_ENABLED", true),
-		DashboardSSEInterval:   time.Duration(getEnvInt("DASHBOARD_SSE_INTERVAL_SEC", 5)) * time.Second,
-		PWAEnabled:             getEnvBool("PWA_ENABLED", false),
-		UptimeSampleInterval:   getEnvDuration("UPTIME_SAMPLE_INTERVAL", time.Minute),
-		UptimeSLACheckInterval: getEnvDuration("UPTIME_SLA_CHECK_INTERVAL", 15*time.Minute),
-		RetentionWorkerEnabled: getEnvBool("RETENTION_WORKER_ENABLED", true),
-		RetentionInterval:      getEnvDuration("RETENTION_INTERVAL", 24*time.Hour),
-		KYCPostTenureRetention: getEnvDuration("KYC_POST_TENURE_RETENTION", 3*365*24*time.Hour),
-		PayoutRailEnabled:      getEnvBool("PAYOUT_RAIL_ENABLED", false),
-		PayoutStuckAfter:       getEnvDuration("PAYOUT_STUCK_AFTER", 24*time.Hour),
-		PayoutSweepInterval:    getEnvDuration("PAYOUT_SWEEP_INTERVAL", time.Hour),
-		PayoutProvider:         getEnv("PAYOUT_PROVIDER", ""),
-		PayoutAccountNumber:    os.Getenv("RAZORPAYX_ACCOUNT_NUMBER"),
-		PayoutWebhookSecret:    getEnv("PAYOUT_WEBHOOK_SECRET", os.Getenv("RAZORPAYX_WEBHOOK_SECRET")),
-		RazorpayXKeyID:         getEnv("RAZORPAYX_KEY_ID", os.Getenv("RAZORPAY_KEY_ID")),
-		RazorpayXKeySecret:     getEnv("RAZORPAYX_KEY_SECRET", os.Getenv("RAZORPAY_KEY_SECRET")),
-		RazorpayKeyID:          getEnv("RAZORPAY_KEY_ID", ""),
-		RazorpayKeySecret:      getEnv("RAZORPAY_KEY_SECRET", ""),
-		RazorpayWebhook:        os.Getenv("RAZORPAY_WEBHOOK_SECRET"),
-		OCRProvider:            getEnv("OCR_PROVIDER", "mock"),
-		OCRHTTPURL:             getEnv("OCR_HTTP_URL", ""),
-		OCRHTTPKey:             getEnv("OCR_HTTP_KEY", ""),
+		CookieSecret:              getEnv("COOKIE_SECRET", "dev-secret-key-change-in-production-32b!"),
+		APITokenSecret:            getEnv("API_SECRET", ""),
+		PublicBaseURL:             strings.TrimRight(getEnv("APP_PUBLIC_URL", "https://avandab.com"), "/"),
+		SessionMaxAge:             sessionMaxAge,
+		CookieSecure:              cookieSecure,
+		LogLevel:                  getEnv("LOG_LEVEL", "info"),
+		UploadDir:                 getEnv("UPLOAD_DIR", "./uploads"),
+		StaticDir:                 getEnv("STATIC_DIR", "internal/static"),
+		MaxUploadSize:             maxUpload,
+		ExportMaxRows:             getEnvInt("EXPORT_MAX_ROWS", 50000),
+		DashboardSSEEnabled:       getEnvBool("DASHBOARD_SSE_ENABLED", true),
+		DashboardSSEInterval:      time.Duration(getEnvInt("DASHBOARD_SSE_INTERVAL_SEC", 5)) * time.Second,
+		PWAEnabled:                getEnvBool("PWA_ENABLED", false),
+		UptimeSampleInterval:      getEnvDuration("UPTIME_SAMPLE_INTERVAL", time.Minute),
+		UptimeSLACheckInterval:    getEnvDuration("UPTIME_SLA_CHECK_INTERVAL", 15*time.Minute),
+		RetentionWorkerEnabled:    getEnvBool("RETENTION_WORKER_ENABLED", true),
+		RetentionInterval:         getEnvDuration("RETENTION_INTERVAL", 24*time.Hour),
+		KYCPostTenureRetention:    getEnvDuration("KYC_POST_TENURE_RETENTION", 3*365*24*time.Hour),
+		PayoutRailEnabled:         getEnvBool("PAYOUT_RAIL_ENABLED", false),
+		CoachingMonitorWindowDays: getEnvInt("COACHING_MONITOR_WINDOW_DAYS", 30),
+		PayoutStuckAfter:          getEnvDuration("PAYOUT_STUCK_AFTER", 24*time.Hour),
+		PayoutSweepInterval:       getEnvDuration("PAYOUT_SWEEP_INTERVAL", time.Hour),
+		PayoutProvider:            getEnv("PAYOUT_PROVIDER", ""),
+		PayoutAccountNumber:       os.Getenv("RAZORPAYX_ACCOUNT_NUMBER"),
+		PayoutWebhookSecret:       getEnv("PAYOUT_WEBHOOK_SECRET", os.Getenv("RAZORPAYX_WEBHOOK_SECRET")),
+		RazorpayXKeyID:            getEnv("RAZORPAYX_KEY_ID", os.Getenv("RAZORPAY_KEY_ID")),
+		RazorpayXKeySecret:        getEnv("RAZORPAYX_KEY_SECRET", os.Getenv("RAZORPAY_KEY_SECRET")),
+		RazorpayKeyID:             getEnv("RAZORPAY_KEY_ID", ""),
+		RazorpayKeySecret:         getEnv("RAZORPAY_KEY_SECRET", ""),
+		RazorpayWebhook:           os.Getenv("RAZORPAY_WEBHOOK_SECRET"),
+		OCRProvider:               getEnv("OCR_PROVIDER", "mock"),
+		OCRHTTPURL:                getEnv("OCR_HTTP_URL", ""),
+		OCRHTTPKey:                getEnv("OCR_HTTP_KEY", ""),
 
 		OCRAlibabaRegionID:        getEnv("OCR_ALIBABA_REGION_ID", "ap-southeast-1"),
 		OCRAlibabaAccessKeyID:     getEnv("OCR_ALIBABA_ACCESS_KEY_ID", ""),

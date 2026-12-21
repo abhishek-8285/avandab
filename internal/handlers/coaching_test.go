@@ -264,3 +264,31 @@ func TestCoachingMonitoring_APIAndTenantScoped404(t *testing.T) {
 	w = call("user-A", "tenant-A", http.MethodPost, "/api/v1/coaching/monitor-windows/"+window.ID+"/evaluate")
 	assert.Equal(t, http.StatusOK, w.Code)
 }
+
+func TestCoachingAssignmentDetail_ShowsTriggerAndMonitorOutcome(t *testing.T) {
+	db := newMaintHandlerTestDB(t)
+	app := newMaintHandlerApp(t, db, maintAllowAuthSvc{})
+	seedCoachingHandlerOrg(t, db)
+	h := NewCoachingHandlers(app)
+
+	a, err := h.service().Assign(context.Background(), "tenant-A", coaching.AssignInput{
+		DriverID: "drv-A", ModuleID: "mod-A", Source: coaching.SourceRiskEvent, TriggerEventID: "evt-risk-1",
+	})
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE coaching_assignments SET status = 'COMPLETED', completed_at = datetime('now','-31 days') WHERE id = $1`, a.ID)
+	require.NoError(t, err)
+	window, _, err := h.service().EnsureMonitorWindow(context.Background(), "tenant-A", a.ID)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE coaching_monitor_windows SET outcome = 'IMPROVED' WHERE id = $1`, window.ID)
+	require.NoError(t, err)
+
+	r := chi.NewRouter()
+	r.Route("/coaching", h.Routes)
+	req := withCoachingSession(httptest.NewRequest(http.MethodGet, "/coaching/assignments/"+a.ID, nil), "user-A", "tenant-A")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "evt-risk-1")
+	assert.Contains(t, w.Body.String(), "IMPROVED")
+	assert.Contains(t, w.Body.String(), "30d pre / 30d post")
+}

@@ -42,11 +42,12 @@ func (c CommOutbox) EnqueueSMS(ctx context.Context, tenantID, phone, template, m
 
 // AssignInput is the console request to give a module to a driver.
 type AssignInput struct {
-	DriverID  string
-	ModuleID  string
-	Source    string
-	CreatedBy string
-	DueAt     *time.Time
+	DriverID       string
+	ModuleID       string
+	Source         string
+	CreatedBy      string
+	DueAt          *time.Time
+	TriggerEventID string
 }
 
 // QuizResult is the outcome of a public quiz submission.
@@ -77,14 +78,25 @@ type Service struct {
 	now           func() time.Time
 	inviteTTL     time.Duration
 	publicBaseURL string
+
+	// Post-coaching monitoring window (symmetric pre/post).
+	monitorWindowDays int
+	// Auto-coaching throttles.
+	autoCooldown  time.Duration
+	autoWeeklyMax int
+	autoLookback  time.Duration
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{
-		repo:          repo,
-		now:           time.Now,
-		inviteTTL:     DefaultInvitationTTL,
-		publicBaseURL: "https://avandab.com",
+		repo:              repo,
+		now:               time.Now,
+		inviteTTL:         DefaultInvitationTTL,
+		publicBaseURL:     "https://avandab.com",
+		monitorWindowDays: DefaultMonitorWindowDays,
+		autoCooldown:      DefaultAutoCooldown,
+		autoWeeklyMax:     DefaultAutoWeeklyMax,
+		autoLookback:      DefaultAutoLookback,
 	}
 }
 
@@ -114,6 +126,41 @@ func (s *Service) WithInvitationTTL(ttl time.Duration) *Service {
 func (s *Service) WithPublicBaseURL(base string) *Service {
 	if b := strings.TrimRight(strings.TrimSpace(base), "/"); b != "" {
 		s.publicBaseURL = b
+	}
+	return s
+}
+
+// WithMonitorWindowDays overrides the symmetric pre/post monitoring window.
+func (s *Service) WithMonitorWindowDays(days int) *Service {
+	if days > 0 && days <= 365 {
+		s.monitorWindowDays = days
+	}
+	return s
+}
+
+// MonitorWindowDays returns the configured pre (and post) window length.
+func (s *Service) MonitorWindowDays() int { return s.monitorWindowDays }
+
+// WithAutoCooldown overrides the per-event-type assignment cooldown.
+func (s *Service) WithAutoCooldown(d time.Duration) *Service {
+	if d > 0 {
+		s.autoCooldown = d
+	}
+	return s
+}
+
+// WithAutoWeeklyMax overrides the assignments-per-driver-per-week cap.
+func (s *Service) WithAutoWeeklyMax(n int) *Service {
+	if n > 0 {
+		s.autoWeeklyMax = n
+	}
+	return s
+}
+
+// WithAutoLookback overrides how far back the worker scans for new events.
+func (s *Service) WithAutoLookback(d time.Duration) *Service {
+	if d > 0 {
+		s.autoLookback = d
 	}
 	return s
 }
@@ -176,7 +223,8 @@ func (s *Service) Assign(ctx context.Context, tenantID string, in AssignInput) (
 	now := s.now().UTC()
 	a := &Assignment{
 		ID: uuid.NewString(), TenantID: tenantID, DriverID: in.DriverID, ModuleID: in.ModuleID,
-		Source: source, ContentJSON: content, ContentHash: hash, Status: StatusAssigned,
+		Source: source, TriggerEventID: in.TriggerEventID, ContentJSON: content,
+		ContentHash: hash, Status: StatusAssigned,
 		DueAt: in.DueAt, CreatedBy: in.CreatedBy, CreatedAt: now, UpdatedAt: now,
 	}
 	ok, err := s.repo.InsertAssignment(ctx, a)

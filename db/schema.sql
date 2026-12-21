@@ -361,7 +361,7 @@ CREATE TABLE coaching_assignments (
     created_by     TEXT NOT NULL DEFAULT '',
     created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at     DATETIME NOT NULL DEFAULT (datetime('now'))
-);
+, trigger_event_id TEXT);
 CREATE TABLE coaching_invitations (
     id                  TEXT PRIMARY KEY,
     tenant_id           TEXT NOT NULL,
@@ -4298,6 +4298,8 @@ CREATE INDEX idx_coaching_assets_module
     ON coaching_module_assets (tenant_id, module_id, asset_type);
 CREATE INDEX idx_coaching_assignments_driver
     ON coaching_assignments (tenant_id, driver_id, status);
+CREATE INDEX idx_coaching_assignments_driver_created
+    ON coaching_assignments (tenant_id, driver_id, created_at);
 CREATE INDEX idx_coaching_assignments_due
     ON coaching_assignments (status, due_at);
 CREATE INDEX idx_coaching_assignments_module
@@ -5032,6 +5034,9 @@ CREATE UNIQUE INDEX uq_call_jobs_dispatch_live
     ON call_jobs (tenant_id, dispatch_offer_id)
     WHERE purpose = 'dispatch_ai' AND dispatch_offer_id IS NOT NULL
       AND status IN ('queued','dialing','in_progress');
+CREATE UNIQUE INDEX uq_coaching_assignments_trigger_event
+    ON coaching_assignments (tenant_id, trigger_event_id, module_id)
+    WHERE trigger_event_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_error_reports_fp_tenant ON error_reports (fingerprint, tenant_id);
 CREATE UNIQUE INDEX uq_journal_vouchers_reversal
     ON journal_vouchers (reversal_of_voucher_id) WHERE reversal_of_voucher_id IS NOT NULL;

@@ -229,7 +229,7 @@ func (r *SQLRepository) ListCompletedAssignmentsWithoutWindow(ctx context.Contex
 	return out, rows.Err()
 }
 
-func (r *SQLRepository) ListMonitorTenantIDs(ctx context.Context) ([]string, error) {
+func (r *SQLRepository) ListActiveTenantIDs(ctx context.Context) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id FROM tenants WHERE status = 'active' ORDER BY id`)
 	if err != nil {
 		return nil, err

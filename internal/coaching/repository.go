@@ -64,7 +64,14 @@ type Repository interface {
 	UpdateMonitorWindowResult(ctx context.Context, tenantID, id string, pre, post int, outcome string, evaluatedAt *time.Time, now time.Time) error
 	CountMappedRiskEvents(ctx context.Context, tenantID, driverID string, start, end time.Time, videoTypes, behaviourTypes []string) (int, error)
 	ListCompletedAssignmentsWithoutWindow(ctx context.Context, tenantID string) ([]Assignment, error)
-	ListMonitorTenantIDs(ctx context.Context) ([]string, error)
+	ListActiveTenantIDs(ctx context.Context) ([]string, error)
+
+	// Auto-coaching trigger (00235): risk events without an assignment yet,
+	// reverse module mapping and the throttle counters.
+	ListUnprocessedRiskEvents(ctx context.Context, tenantID string, since, until time.Time, limit int) ([]RiskEvent, error)
+	ListModulesForRiskEvent(ctx context.Context, tenantID, source, eventType string) ([]ModuleRiskEvent, error)
+	CountRecentAutoAssignments(ctx context.Context, tenantID, driverID string, since time.Time) (int, error)
+	CountEventTypeAssignmentsSince(ctx context.Context, tenantID, driverID, source, eventType string, since time.Time) (int, error)
 
 	InsertInvitation(ctx context.Context, inv *Invitation) error
 	InvitationByHash(ctx context.Context, tokenHash string) (*Invitation, error)
@@ -103,6 +110,12 @@ func timePtr(n sql.NullTime) *time.Time {
 	}
 	t := n.Time
 	return &t
+}
+
+// nullString keeps optional text columns NULL instead of an empty string so
+// partial unique indexes (trigger_event_id) ignore manual assignments.
+func nullString(s string) sql.NullString {
+	return sql.NullString{String: s, Valid: s != ""}
 }
 
 // ---- modules ----
@@ -252,15 +265,16 @@ func (r *SQLRepository) InsertAssignment(ctx context.Context, a *Assignment) (bo
 	// INSERT ... WHERE NOT EXISTS predicate (no read-then-write race).
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO coaching_assignments
-			(id, tenant_id, driver_id, module_id, source, content_json, content_hash,
-			 status, due_at, created_by, created_at, updated_at)
-		SELECT $1, $2, $3, $4, $5, $6, $7, 'ASSIGNED', $8, $9, $10, $10
+			(id, tenant_id, driver_id, module_id, source, trigger_event_id, content_json,
+			 content_hash, status, due_at, created_by, created_at, updated_at)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, 'ASSIGNED', $9, $10, $11, $11
 		WHERE NOT EXISTS (
 			SELECT 1 FROM coaching_assignments
 			WHERE tenant_id = $2 AND driver_id = $3 AND module_id = $4
-			  AND status IN ('ASSIGNED','IN_PROGRESS'))`,
-		a.ID, a.TenantID, a.DriverID, a.ModuleID, a.Source, a.ContentJSON, a.ContentHash,
-		nullTime(a.DueAt), a.CreatedBy, dbTimestamp(a.CreatedAt))
+			  AND status IN ('ASSIGNED','IN_PROGRESS'))
+		ON CONFLICT DO NOTHING`,
+		a.ID, a.TenantID, a.DriverID, a.ModuleID, a.Source, nullString(a.TriggerEventID),
+		a.ContentJSON, a.ContentHash, nullTime(a.DueAt), a.CreatedBy, dbTimestamp(a.CreatedAt))
 	if err != nil {
 		return false, err
 	}
@@ -269,29 +283,34 @@ func (r *SQLRepository) InsertAssignment(ctx context.Context, a *Assignment) (bo
 }
 
 const assignmentSelect = `
-	SELECT a.id, a.tenant_id, a.driver_id, a.module_id, a.source, a.content_json,
-	       a.content_hash, a.status, a.quiz_score, a.due_at, a.acknowledged_at,
-	       a.completed_at, a.created_by, a.created_at, a.updated_at,
+	SELECT a.id, a.tenant_id, a.driver_id, a.module_id, a.source, a.trigger_event_id,
+	       a.content_json, a.content_hash, a.status, a.quiz_score, a.due_at,
+	       a.acknowledged_at, a.completed_at, a.created_by, a.created_at, a.updated_at,
 	       COALESCE(d.first_name || ' ' || d.last_name, ''), COALESCE(d.phone, ''),
-	       COALESCE(m.title, ''), COALESCE(m.code, '')
+	       COALESCE(m.title, ''), COALESCE(m.code, ''), COALESCE(w.outcome, '')
 	FROM coaching_assignments a
 	LEFT JOIN drivers d ON d.id = a.driver_id AND d.tenant_id = a.tenant_id
-	LEFT JOIN coaching_modules m ON m.id = a.module_id AND m.tenant_id = a.tenant_id`
+	LEFT JOIN coaching_modules m ON m.id = a.module_id AND m.tenant_id = a.tenant_id
+	LEFT JOIN coaching_monitor_windows w ON w.assignment_id = a.id AND w.tenant_id = a.tenant_id`
 
 func scanAssignment(row rowScanner) (*AssignmentView, error) {
 	var v AssignmentView
 	var quiz sql.NullInt64
 	var due, ack, done sql.NullTime
-	err := row.Scan(&v.ID, &v.TenantID, &v.DriverID, &v.ModuleID, &v.Source,
+	var trigger sql.NullString
+	err := row.Scan(&v.ID, &v.TenantID, &v.DriverID, &v.ModuleID, &v.Source, &trigger,
 		&v.ContentJSON, &v.ContentHash, &v.Status, &quiz, &due, &ack, &done,
 		&v.CreatedBy, &v.CreatedAt, &v.UpdatedAt,
-		&v.DriverName, &v.DriverPhone, &v.ModuleTitle, &v.ModuleCode)
+		&v.DriverName, &v.DriverPhone, &v.ModuleTitle, &v.ModuleCode, &v.MonitorOutcome)
 	if err != nil {
 		return nil, err
 	}
 	if quiz.Valid {
 		n := int(quiz.Int64)
 		v.QuizScore = &n
+	}
+	if trigger.Valid {
+		v.TriggerEventID = trigger.String
 	}
 	v.DueAt = timePtr(due)
 	v.AcknowledgedAt = timePtr(ack)

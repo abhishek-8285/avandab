@@ -33,7 +33,8 @@ func (h *CoachingHandlers) Monitoring(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, _ := h.getUserFromContext(r)
-	windows, total, err := h.service().ListMonitorWindows(r.Context(), tenant, coaching.MonitorFilter{
+	svc := h.service()
+	windows, total, err := svc.ListMonitorWindows(r.Context(), tenant, coaching.MonitorFilter{
 		Outcome: r.URL.Query().Get("outcome"), Limit: 100,
 	})
 	if err != nil {
@@ -44,10 +45,11 @@ func (h *CoachingHandlers) Monitoring(w http.ResponseWriter, r *http.Request) {
 		Title: "Coaching Monitoring",
 		User:  session,
 		Extra: map[string]interface{}{
-			"Windows":  windows,
-			"Total":    total,
-			"Outcome":  r.URL.Query().Get("outcome"),
-			"Outcomes": coaching.MonitorOutcomes(),
+			"Windows":    windows,
+			"Total":      total,
+			"Outcome":    r.URL.Query().Get("outcome"),
+			"Outcomes":   coaching.MonitorOutcomes(),
+			"WindowDays": svc.MonitorWindowDays(),
 		},
 	})
 }

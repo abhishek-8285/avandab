@@ -373,21 +373,22 @@ type CargoLockUnlockRule struct {
 }
 
 type CoachingAssignment struct {
-	ID             string        `json:"id"`
-	TenantID       string        `json:"tenant_id"`
-	DriverID       string        `json:"driver_id"`
-	ModuleID       string        `json:"module_id"`
-	Source         string        `json:"source"`
-	ContentJson    string        `json:"content_json"`
-	ContentHash    string        `json:"content_hash"`
-	Status         string        `json:"status"`
-	QuizScore      sql.NullInt64 `json:"quiz_score"`
-	DueAt          sql.NullTime  `json:"due_at"`
-	AcknowledgedAt sql.NullTime  `json:"acknowledged_at"`
-	CompletedAt    sql.NullTime  `json:"completed_at"`
-	CreatedBy      string        `json:"created_by"`
-	CreatedAt      time.Time     `json:"created_at"`
-	UpdatedAt      time.Time     `json:"updated_at"`
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	DriverID       string         `json:"driver_id"`
+	ModuleID       string         `json:"module_id"`
+	Source         string         `json:"source"`
+	ContentJson    string         `json:"content_json"`
+	ContentHash    string         `json:"content_hash"`
+	Status         string         `json:"status"`
+	QuizScore      sql.NullInt64  `json:"quiz_score"`
+	DueAt          sql.NullTime   `json:"due_at"`
+	AcknowledgedAt sql.NullTime   `json:"acknowledged_at"`
+	CompletedAt    sql.NullTime   `json:"completed_at"`
+	CreatedBy      string         `json:"created_by"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	TriggerEventID sql.NullString `json:"trigger_event_id"`
 }
 
 type CoachingInvitation struct {

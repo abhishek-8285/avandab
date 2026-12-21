@@ -19,6 +19,10 @@
                 <div><dt class="text-secondary">Due</dt><dd class="font-medium m-0">{{derefTime $a.DueAt}}</dd></div>
                 <div><dt class="text-secondary">Completed</dt><dd class="font-medium m-0">{{derefTime $a.CompletedAt}}</dd></div>
                 <div><dt class="text-secondary">Acknowledged</dt><dd class="font-medium m-0">{{derefTime $a.AcknowledgedAt}}</dd></div>
+                <div><dt class="text-secondary">Source</dt><dd class="font-medium m-0">{{$a.Source}}</dd></div>
+                <div><dt class="text-secondary">Trigger event</dt><dd class="font-medium m-0 break-all">{{if $a.TriggerEventID}}{{$a.TriggerEventID}}{{else}}&mdash;{{end}}</dd></div>
+                <div><dt class="text-secondary">Monitor outcome</dt><dd class="font-medium m-0">{{if $a.MonitorOutcome}}{{$a.MonitorOutcome}}{{else}}&mdash;{{end}}</dd></div>
+                <div><dt class="text-secondary">Monitor window</dt><dd class="font-medium m-0">{{.WindowDays}}d pre / {{.WindowDays}}d post</dd></div>
             </dl>
             <div class="mt-4 flex flex-wrap gap-2 text-xs text-secondary">
                 <span>Viewed: {{yesNo $progress.Viewed}}</span>

@@ -4,7 +4,7 @@
     <div class="p-4 border-b border-border-subtle flex items-center justify-between gap-3 flex-wrap">
         <div>
             <h2 class="text-base font-semibold text-on-surface m-0">Monitoring windows</h2>
-            <p class="text-xs text-secondary mt-1 mb-0">One window per completed assignment: 14 days before vs 14 days after completion.</p>
+            <p class="text-xs text-secondary mt-1 mb-0">One window per completed assignment: {{.WindowDays}} days before vs {{.WindowDays}} days after completion.</p>
         </div>
         <form method="GET" action="/coaching/monitoring" class="flex items-center gap-2">
             <select name="outcome" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">

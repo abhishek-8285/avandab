@@ -50,8 +50,8 @@ func TestMonitorWindow_CreatedOnCompletionOnce(t *testing.T) {
 	assert.Equal(t, MonitorPending, window.Outcome)
 	assert.Equal(t, a.DriverID, window.DriverID)
 	assert.Equal(t, a.ModuleID, window.ModuleID)
-	assert.WithinDuration(t, f.now.AddDate(0, 0, -MonitorPreDays), window.WindowStart, time.Second)
-	assert.WithinDuration(t, f.now.AddDate(0, 0, MonitorPostDays), window.WindowEnd, time.Second)
+	assert.WithinDuration(t, f.now.AddDate(0, 0, -DefaultMonitorWindowDays), window.WindowStart, time.Second)
+	assert.WithinDuration(t, f.now.AddDate(0, 0, DefaultMonitorWindowDays), window.WindowEnd, time.Second)
 
 	var count int
 	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM coaching_monitor_windows WHERE assignment_id = $1`, a.ID).Scan(&count))
@@ -79,11 +79,11 @@ func TestMonitorEvaluation_CountMathAndTenantIsolation(t *testing.T) {
 	require.NoError(t, err)
 
 	a := f.assign(t, "drv-A", "mod-1", nil)
-	completion := f.now.AddDate(0, 0, -15)
+	completion := f.now.AddDate(0, 0, -31) // the 30-day post period has elapsed
 	window := &MonitorWindow{
 		ID: "win-1", TenantID: "tenant-A", AssignmentID: a.ID, DriverID: "drv-A", ModuleID: "mod-1",
-		WindowStart: completion.AddDate(0, 0, -MonitorPreDays),
-		WindowEnd:   completion.AddDate(0, 0, MonitorPostDays),
+		WindowStart: completion.AddDate(0, 0, -DefaultMonitorWindowDays),
+		WindowEnd:   completion.AddDate(0, 0, DefaultMonitorWindowDays),
 	}
 	created, err := f.repo.InsertMonitorWindow(ctx, window)
 	require.NoError(t, err)
@@ -156,7 +156,7 @@ func TestMonitorNightly_BackfillsAndEvaluates(t *testing.T) {
 	require.NoError(t, err)
 
 	// Completed assignment without a window: the nightly pass backfills it.
-	completion := f.now.AddDate(0, 0, -20)
+	completion := f.now.AddDate(0, 0, -31) // the 30-day post period has elapsed
 	_, err = f.db.Exec(`INSERT INTO coaching_assignments (id, tenant_id, driver_id, module_id, status, completed_at)
 		VALUES ('asg-night', 'tenant-A', 'drv-A', 'mod-1', 'COMPLETED', $1)`, dbTimestamp(completion))
 	require.NoError(t, err)
@@ -182,4 +182,33 @@ func TestMonitorNightly_BackfillsAndEvaluates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0, created)
 	assert.Equal(t, 0, evaluated)
+}
+
+func TestMonitorWindow_ThirtyDayDefaultAndConfigurable(t *testing.T) {
+	f := newFixture(t)
+	seedModule(t, f.db, "tenant-A", "mod-1", "SAFE-1", false, 80)
+	complete := func() *AssignmentView {
+		a := f.assign(t, "drv-A", "mod-1", nil)
+		_, err := f.db.Exec(`UPDATE coaching_assignments SET status = 'COMPLETED', completed_at = $2 WHERE id = $1`,
+			a.ID, dbTimestamp(f.now))
+		require.NoError(t, err)
+		return a
+	}
+
+	a := complete()
+	window, created, err := f.svc.EnsureMonitorWindow(context.Background(), "tenant-A", a.ID)
+	require.NoError(t, err)
+	require.True(t, created)
+	assert.Equal(t, f.now.AddDate(0, 0, -30), window.WindowStart, "30-day pre window")
+	assert.Equal(t, f.now.AddDate(0, 0, 30), window.WindowEnd, "30-day post window")
+	assert.Equal(t, f.now, window.MonitorCompletion())
+
+	f.svc.WithMonitorWindowDays(45)
+	a2 := complete()
+	window2, created, err := f.svc.EnsureMonitorWindow(context.Background(), "tenant-A", a2.ID)
+	require.NoError(t, err)
+	require.True(t, created)
+	assert.Equal(t, f.now.AddDate(0, 0, -45), window2.WindowStart)
+	assert.Equal(t, f.now.AddDate(0, 0, 45), window2.WindowEnd)
+	assert.Equal(t, f.now, window2.MonitorCompletion())
 }

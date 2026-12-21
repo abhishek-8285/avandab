@@ -13,13 +13,11 @@ const (
 	MonitorInsufficient = "INSUFFICIENT_DATA"
 )
 
-// Monitor window shape: the pre window is [completion-14d, completion), the
-// post window is [completion, completion+14d]. Fixed offsets keep the delta
-// comparable across assignments.
-const (
-	MonitorPreDays  = 14
-	MonitorPostDays = 14
-)
+// DefaultMonitorWindowDays is the symmetric pre/post monitoring window: the
+// pre period is [completion-30d, completion), the post period is
+// [completion, completion+30d]. The service can override it per deployment;
+// equal lengths keep the delta comparable across assignments.
+const DefaultMonitorWindowDays = 30
 
 // MonitorOutcomes lists the valid outcome values.
 func MonitorOutcomes() []string {
@@ -53,10 +51,15 @@ type MonitorFilter struct {
 	Offset       int
 }
 
-// MonitorCompletion is the completion instant derived from the window bounds
-// (start + pre days == completion == end - post days).
+// MonitorCompletion is the completion instant derived from the window bounds.
+// Pre and post are the same length, so the midpoint is exact and old windows
+// created with a different length still resolve correctly.
 func (w MonitorWindow) MonitorCompletion() time.Time {
-	return w.WindowStart.AddDate(0, 0, MonitorPreDays)
+	span := w.WindowEnd.Sub(w.WindowStart)
+	if span <= 0 {
+		return w.WindowStart
+	}
+	return w.WindowStart.Add(span / 2)
 }
 
 // EvaluateMonitorOutcome applies the outcome rules to a measured delta:

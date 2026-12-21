@@ -134,6 +134,7 @@ type Assignment struct {
 	DriverID       string
 	ModuleID       string
 	Source         string
+	TriggerEventID string
 	ContentJSON    string
 	ContentHash    string
 	Status         string
@@ -149,10 +150,11 @@ type Assignment struct {
 // AssignmentView joins the assignment with display fields for the console.
 type AssignmentView struct {
 	Assignment
-	DriverName  string
-	DriverPhone string
-	ModuleTitle string
-	ModuleCode  string
+	DriverName     string
+	DriverPhone    string
+	ModuleTitle    string
+	ModuleCode     string
+	MonitorOutcome string
 }
 
 // Invitation is a coaching_invitations row. TokenHash is the only token form

@@ -2344,7 +2344,16 @@ func run() error {
 
 	// Post-coaching monitoring (00201): nightly backfill + outcome evaluation;
 	// window creation is unique per assignment and evaluation skips finished ones.
-	runLeadered("coaching_monitor_eval", coaching.NewMonitorJob(database, logger).Run)
+	// The pre/post window is symmetric and operator-configurable (default 30d).
+	runLeadered("coaching_monitor_eval",
+		coaching.NewMonitorJob(database, logger).
+			WithWindowDays(cfg.CoachingMonitorWindowDays).Run)
+
+	// Auto-coaching trigger (00235): a mapped video-safety/behaviour event opens
+	// the coaching module, throttled per driver+module, event type and week.
+	runLeadered("coaching_auto_trigger",
+		coaching.NewAutoCoachingJob(database, logger).
+			WithPublicBaseURL(cfg.PublicBaseURL).Run)
 
 	// Vendor document expiry sweep: PENDING/VERIFIED vendor documents whose
 	// expiry date passed become EXPIRED, tenant by tenant, once a day.

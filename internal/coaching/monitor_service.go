@@ -22,7 +22,7 @@ func (s *Service) EnsureMonitorWindow(ctx context.Context, tenantID, assignmentI
 		return nil, false, fmt.Errorf("%w: assignment is %s, monitoring needs COMPLETED or ACKNOWLEDGED", ErrInvalidInput, assignment.Status)
 	}
 
-	window := monitorWindowFor(&assignment.Assignment, s.now().UTC())
+	window := s.monitorWindowFor(&assignment.Assignment, s.now().UTC())
 	created, err := s.repo.InsertMonitorWindow(ctx, window)
 	if err != nil {
 		return nil, false, err
@@ -131,7 +131,7 @@ func (s *Service) BackfillMonitorWindows(ctx context.Context, tenantID string) (
 	created := 0
 	var errs []error
 	for i := range assignments {
-		window := monitorWindowFor(&assignments[i], s.now().UTC())
+		window := s.monitorWindowFor(&assignments[i], s.now().UTC())
 		ok, err := s.repo.InsertMonitorWindow(ctx, window)
 		if err != nil {
 			errs = append(errs, err)
@@ -147,7 +147,7 @@ func (s *Service) BackfillMonitorWindows(ctx context.Context, tenantID string) (
 // RunMonitorNightly backfills windows and evaluates due ones for every active
 // tenant. The worker and manual triggers share this code path.
 func (s *Service) RunMonitorNightly(ctx context.Context) (created, evaluated int, err error) {
-	tenants, err := s.repo.ListMonitorTenantIDs(ctx)
+	tenants, err := s.repo.ListActiveTenantIDs(ctx)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -170,11 +170,15 @@ func (s *Service) RunMonitorNightly(ctx context.Context) (created, evaluated int
 	return created, evaluated, errors.Join(errs...)
 }
 
-// monitorWindowFor builds the window shape around an assignment completion.
-func monitorWindowFor(a *Assignment, now time.Time) *MonitorWindow {
+// monitorWindowFor builds the symmetric window around an assignment completion.
+func (s *Service) monitorWindowFor(a *Assignment, now time.Time) *MonitorWindow {
 	completion := now
 	if a.CompletedAt != nil {
 		completion = a.CompletedAt.UTC()
+	}
+	days := s.monitorWindowDays
+	if days <= 0 {
+		days = DefaultMonitorWindowDays
 	}
 	return &MonitorWindow{
 		ID:           newID(),
@@ -182,8 +186,8 @@ func monitorWindowFor(a *Assignment, now time.Time) *MonitorWindow {
 		AssignmentID: a.ID,
 		DriverID:     a.DriverID,
 		ModuleID:     a.ModuleID,
-		WindowStart:  completion.AddDate(0, 0, -MonitorPreDays),
-		WindowEnd:    completion.AddDate(0, 0, MonitorPostDays),
+		WindowStart:  completion.AddDate(0, 0, -days),
+		WindowEnd:    completion.AddDate(0, 0, days),
 		Outcome:      MonitorPending,
 	}
 }

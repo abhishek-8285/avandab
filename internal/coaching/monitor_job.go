@@ -40,6 +40,12 @@ func (j *MonitorJob) WithClock(now func() time.Time) *MonitorJob {
 	return j
 }
 
+// WithWindowDays overrides the symmetric pre/post window length.
+func (j *MonitorJob) WithWindowDays(days int) *MonitorJob {
+	j.svc.WithMonitorWindowDays(days)
+	return j
+}
+
 // RunOnce executes one nightly pass. Idempotent: already-evaluated windows are
 // skipped and window creation is unique per assignment.
 func (j *MonitorJob) RunOnce(ctx context.Context) (int, error) {

@@ -30,12 +30,15 @@ func NewCoachingHandlers(app *App) *CoachingHandlers { return &CoachingHandlers{
 // configured public origin for delivered links.
 func (h *CoachingHandlers) service() *coaching.Service {
 	base := ""
+	windowDays := 0
 	if h.Config != nil {
 		base = h.Config.PublicBaseURL
+		windowDays = h.Config.CoachingMonitorWindowDays
 	}
 	return coaching.NewService(coaching.NewSQLRepository(h.DB)).
 		WithOutbox(coaching.NewCommOutbox(h.DB)).
-		WithPublicBaseURL(base)
+		WithPublicBaseURL(base).
+		WithMonitorWindowDays(windowDays)
 }
 
 // Routes mounts the internal HTML console at /coaching.
@@ -166,6 +169,7 @@ func (h *CoachingHandlers) Detail(w http.ResponseWriter, r *http.Request) {
 			"Invitations": invitations,
 			"Snapshot":    snap,
 			"Progress":    coaching.ProgressOf(*a),
+			"WindowDays":  svc.MonitorWindowDays(),
 		},
 	})
 }
