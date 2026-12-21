@@ -420,6 +420,8 @@ func (h *TyreHandlers) RegisterAPIRoutes(r chi.Router) {
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/", h.APIListTyres)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/", h.APICreateTyre)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/summary", h.APIGetFleetSummary)
+		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/tpms", h.APIListTPMSReadings)
+		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/tpms/frames", h.APIIngestTPMSFrame)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/rotate", h.APIRotateTyres)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/{id}", h.APIGetTyre)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Put("/{id}", h.APIUpdateTyre)
@@ -430,6 +432,8 @@ func (h *TyreHandlers) RegisterAPIRoutes(r chi.Router) {
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/{id}/scrap", h.APIScrapTyre)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/{id}/activities", h.APIListActivities)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/{id}/inspections", h.APIListInspections)
+		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/{id}/tpms", h.APIGetTyreTPMS)
+		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/{id}/tpms/spec", h.APIUpsertPressureSpec)
 	})
 
 	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/api/v1/vehicles/{id}/tyres", h.APIGetVehicleTyres)

@@ -3260,6 +3260,27 @@ CREATE TABLE tenants (
     created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE tpms_latest_readings (
+    tenant_id   TEXT NOT NULL,
+    sensor_id   TEXT NOT NULL,
+    reading_id  TEXT NOT NULL REFERENCES tpms_readings(id) ON DELETE CASCADE,
+    observed_at DATETIME NOT NULL,
+    updated_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (tenant_id, sensor_id)
+);
+CREATE TABLE tpms_readings (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    sensor_id     TEXT NOT NULL,
+    tyre_id       TEXT REFERENCES tyres(id) ON DELETE SET NULL,
+    vehicle_id    TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    axle_position TEXT NOT NULL DEFAULT '',
+    pressure_kpa  REAL NOT NULL,
+    temp_c        REAL NOT NULL,
+    battery_pct   INTEGER CHECK (battery_pct IS NULL OR battery_pct BETWEEN 0 AND 100),
+    observed_at   DATETIME NOT NULL,
+    received_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE trailer_couplings (
     id                       TEXT PRIMARY KEY,
     tenant_id                TEXT NOT NULL,
@@ -3410,6 +3431,17 @@ CREATE TABLE tyre_inspections (
     FOREIGN KEY (tenant_id) REFERENCES tenants(id),
     FOREIGN KEY (tyre_id) REFERENCES tyres(id),
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
+);
+CREATE TABLE tyre_pressure_specs (
+    tyre_id               TEXT PRIMARY KEY REFERENCES tyres(id) ON DELETE CASCADE,
+    tenant_id             TEXT NOT NULL,
+    sensor_id             TEXT,
+    recommended_kpa       REAL NOT NULL DEFAULT 690,
+    min_kpa               REAL,
+    max_temp_c            REAL NOT NULL DEFAULT 80,
+    offline_after_seconds INTEGER NOT NULL DEFAULT 86400 CHECK (offline_after_seconds > 0),
+    created_at            DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at            DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE tyre_rfid_readers (
     id            TEXT PRIMARY KEY,
@@ -4892,6 +4924,10 @@ CREATE UNIQUE INDEX idx_tenant_subscriptions_active ON tenant_subscriptions(tena
 CREATE UNIQUE INDEX idx_tenant_usage_events_idem ON tenant_usage_events(tenant_id, idempotency_key);
 CREATE INDEX idx_tenant_usage_events_tenant_time ON tenant_usage_events(tenant_id, timestamp);
 CREATE UNIQUE INDEX idx_tenant_usage_meters_period ON tenant_usage_meters(tenant_id, quota_key, period_start, period_end);
+CREATE INDEX idx_tpms_readings_tyre
+    ON tpms_readings (tenant_id, tyre_id, observed_at DESC);
+CREATE INDEX idx_tpms_readings_vehicle
+    ON tpms_readings (tenant_id, vehicle_id, observed_at DESC);
 CREATE UNIQUE INDEX idx_trailer_couplings_active_tractor
     ON trailer_couplings(prime_mover_id) WHERE status = 'coupled';
 CREATE UNIQUE INDEX idx_trailer_couplings_active_trailer
@@ -4929,6 +4965,8 @@ CREATE INDEX idx_tyre_insp_tenant
     ON tyre_inspections(tenant_id, inspection_date DESC);
 CREATE INDEX idx_tyre_insp_tyre
     ON tyre_inspections(tyre_id, inspection_date DESC);
+CREATE INDEX idx_tyre_pressure_specs_tenant
+    ON tyre_pressure_specs (tenant_id);
 CREATE INDEX idx_tyre_rfid_readers_facility
     ON tyre_rfid_readers (tenant_id, facility_id, status);
 CREATE INDEX idx_tyre_rfid_reads_alert
@@ -5102,6 +5140,10 @@ CREATE UNIQUE INDEX uq_address_book_default_facility
     WHERE is_default = 1 AND facility_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_call_attempts_provider_call
     ON call_attempts (provider_call_id) WHERE provider_call_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_call_jobs_alert_phone_live
+    ON call_jobs (tenant_id, alert_id, recipient_phone)
+    WHERE purpose = 'alert_ivr' AND alert_id IS NOT NULL AND recipient_phone != ''
+      AND status IN ('queued','dialing','in_progress');
 CREATE UNIQUE INDEX uq_call_jobs_dispatch_live
     ON call_jobs (tenant_id, dispatch_offer_id)
     WHERE purpose = 'dispatch_ai' AND dispatch_offer_id IS NOT NULL
@@ -5123,8 +5165,13 @@ CREATE UNIQUE INDEX uq_load_plans_trip_live
     WHERE trip_id IS NOT NULL AND status NOT IN ('COMPLETED','CANCELLED');
 CREATE UNIQUE INDEX uq_money_ledger_voucher_line
     ON money_ledger (voucher_id, line_no) WHERE voucher_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_tpms_readings_sensor_time
+    ON tpms_readings (tenant_id, sensor_id, observed_at);
 CREATE UNIQUE INDEX uq_trips_parent_leg
     ON trips (tenant_id, parent_trip_id, leg_sequence) WHERE parent_trip_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_tyre_pressure_specs_sensor
+    ON tyre_pressure_specs (tenant_id, sensor_id)
+    WHERE sensor_id IS NOT NULL AND sensor_id != '';
 CREATE UNIQUE INDEX uq_tyre_rfid_readers_serial
     ON tyre_rfid_readers (serial_number) WHERE serial_number != '';
 CREATE UNIQUE INDEX uq_tyre_rfid_tags_active_epc
@@ -7201,6 +7248,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tenant_company_profiles.tenant_id') END;
 END;
+CREATE TRIGGER trg_tpms_readings_tenant_fk_insert
+BEFORE INSERT ON tpms_readings
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tpms_readings.tenant_id') END;
+END;
+CREATE TRIGGER trg_tpms_readings_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON tpms_readings
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tpms_readings.tenant_id') END;
+END;
 CREATE TRIGGER trg_trailer_couplings_tenant_fk_insert
 BEFORE INSERT ON trailer_couplings
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -7312,6 +7373,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_inspections.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_pressure_specs_tenant_fk_insert
+BEFORE INSERT ON tyre_pressure_specs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_pressure_specs.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_pressure_specs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON tyre_pressure_specs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_pressure_specs.tenant_id') END;
 END;
 CREATE TRIGGER trg_tyre_rfid_readers_tenant_fk_insert
 BEFORE INSERT ON tyre_rfid_readers
