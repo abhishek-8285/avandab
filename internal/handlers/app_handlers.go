@@ -158,5 +158,6 @@ func (a *App) initWaveHandlers() {
 	a.VoiceEscalation = NewVoiceEscalationHandlers(a)
 	a.PTT = NewPTTHandlers(a)
 	a.LoadPlan = NewLoadPlanHandlers(a)
+	a.HOS = NewHOSHandlers(a)
 	a.CoachingReports = NewCoachingReportHandlers(a)
 }

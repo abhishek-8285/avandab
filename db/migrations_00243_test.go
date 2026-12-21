@@ -20,7 +20,7 @@ func TestMigration00243_DriverPayroll(t *testing.T) {
 	defer db.Close()
 
 	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.UpTo(db, "migrations", 241))
+	require.NoError(t, goose.UpTo(db, "migrations", 243))
 
 	// Tenant trigger rejects an unknown tenant (00103 convention).
 	_, err = db.Exec(`INSERT INTO driver_attendance (id, tenant_id, driver_id, attendance_date, status)
@@ -54,7 +54,7 @@ func TestMigration00243_DriverPayroll(t *testing.T) {
 		VALUES ('bud-2', 't-payroll', '2026-01', 'fuel', 2000)`)
 	require.Error(t, err, "one budget per tenant+period+category")
 
-	require.NoError(t, goose.Down(db, "migrations"))
+	require.NoError(t, goose.DownTo(db, "migrations", 242))
 
 	_, err = db.Exec(`SELECT COUNT(*) FROM driver_attendance`)
 	require.Error(t, err, "expected driver_attendance gone after rollback")

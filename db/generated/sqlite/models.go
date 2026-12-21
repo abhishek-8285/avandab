@@ -986,6 +986,19 @@ type DriverDocument struct {
 	CreatedAt  time.Time      `json:"created_at"`
 }
 
+type DriverDutyRecord struct {
+	ID        string    `json:"id"`
+	TenantID  string    `json:"tenant_id"`
+	DriverID  string    `json:"driver_id"`
+	Status    string    `json:"status"`
+	Source    string    `json:"source"`
+	StartedAt time.Time `json:"started_at"`
+	Location  string    `json:"location"`
+	Note      string    `json:"note"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type DriverExpense struct {
 	ID                string          `json:"id"`
 	TripID            sql.NullString  `json:"trip_id"`
@@ -2033,6 +2046,20 @@ type GeofenceSuggestion struct {
 	ReviewedAt       sql.NullTime   `json:"reviewed_at"`
 	CreatedAt        time.Time      `json:"created_at"`
 	UpdatedAt        time.Time      `json:"updated_at"`
+}
+
+type HosViolation struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	DriverID    string    `json:"driver_id"`
+	Rule        string    `json:"rule"`
+	Severity    string    `json:"severity"`
+	Detail      string    `json:"detail"`
+	WindowStart time.Time `json:"window_start"`
+	WindowEnd   time.Time `json:"window_end"`
+	DetectedAt  time.Time `json:"detected_at"`
+	Status      string    `json:"status"`
+	DedupeKey   string    `json:"dedupe_key"`
 }
 
 type HsnSacMaster struct {

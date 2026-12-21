@@ -42,6 +42,7 @@ import (
 	maintenancedomain "transport-app/internal/maintenance/domain"
 	opserrors "transport-app/internal/operations/errors"
 	"transport-app/internal/orderintake"
+	"transport-app/internal/pnl"
 	"transport-app/internal/reconciliation"
 	"transport-app/internal/reportbuilder"
 	"transport-app/internal/repository"
@@ -1075,6 +1076,8 @@ func TestAllTemplatesRender(t *testing.T) {
 				"DriverPayouts": 30000.0, "FuelCosts": 20000.0, "NetProfit": 25000.0, "TripCount": 42,
 			}},
 			"From": "2026-07-20", "To": "2026-08-20", "User": user,
+			"Summary": pnl.DimensionPnL{Revenue: 120000, DirectCost: 95000, Margin: 25000, TripCount: 42},
+			"Tab":     "route", "RouteRollups": []pnl.DimensionPnL{}, "VehicleRollups": []pnl.DimensionPnL{},
 		}},
 		{"ops_alerts_list", "ops_alerts_list.html", map[string]interface{}{
 			"Alerts": []map[string]interface{}{{
@@ -2124,7 +2127,7 @@ func TestAllTemplatesRender(t *testing.T) {
 		"multistop_timeline.html",
 		"import_index.html", "import_job.html",
 		"accounting_coa.html", "accounting_account_ledger.html", "accounting_trial_balance.html", "accounting_balance_sheet.html",
-		"acc_money", "acc_node", "acc_bs_section", "gear_dashboard.html", "address_book.html", "address_book_form.html", "address_book_analytics.html", "call_jobs.html", "call_job_detail.html", "voice_escalation.html", "low_fuel_alerts.html", "coaching_monitoring.html", "doc_verify_queue.html", "doc_verify_detail.html", "cargo_locks.html", "cargo_lock_detail.html", "vehicle_lockdowns.html", "fota.html", "voice_alerts.html", "ptt.html",
+		"acc_money", "acc_node", "acc_bs_section", "gear_dashboard.html", "address_book.html", "address_book_form.html", "address_book_analytics.html", "call_jobs.html", "call_job_detail.html", "voice_escalation.html", "low_fuel_alerts.html", "coaching_monitoring.html", "doc_verify_queue.html", "doc_verify_detail.html", "payroll.html", "payroll_run_view.html", "hos_board.html", "cargo_locks.html", "cargo_lock_detail.html", "vehicle_lockdowns.html", "fota.html", "voice_alerts.html", "ptt.html",
 		"inspection_list.html", "inspection_review.html", "inspection_start.html", "inspection_template_edit.html", "inspection_templates.html", "inspection_view.html", "workflow_definition_editor.html", "workflow_definitions.html", "workflow_inbox.html", "workflow_instance.html", "workflow_step_row",
 	} {
 		covered[n] = true

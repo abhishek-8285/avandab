@@ -837,6 +837,20 @@ CREATE TABLE driver_advance_requests (
   decided_at    TIMESTAMP,
   settlement_id TEXT
 );
+CREATE TABLE driver_attendance (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    driver_id       TEXT NOT NULL,
+    attendance_date TEXT NOT NULL, -- YYYY-MM-DD
+    status          TEXT NOT NULL CHECK (status IN ('present','absent','leave','half_day','rest')),
+    source          TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','app')),
+    notes           TEXT NOT NULL DEFAULT '',
+    recorded_by     TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, driver_id, attendance_date),
+    FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
+);
 CREATE TABLE "driver_behaviour_events" (
     id          TEXT PRIMARY KEY,
     driver_id   TEXT NOT NULL,
@@ -2644,6 +2658,92 @@ CREATE TABLE payout_instructions (
     FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
     FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
 );
+CREATE TABLE payroll_budgets (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    period     TEXT NOT NULL, -- YYYY-MM
+    category   TEXT NOT NULL CHECK (category IN ('driver_salary','fuel','maintenance','kharcha','other')),
+    amount     REAL NOT NULL DEFAULT 0 CHECK (amount >= 0),
+    notes      TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, period, category)
+);
+CREATE TABLE payroll_salary_lines (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    run_id     TEXT NOT NULL,
+    line_type  TEXT NOT NULL CHECK (line_type IN ('earning','deduction')),
+    component  TEXT NOT NULL DEFAULT '',
+    label      TEXT NOT NULL DEFAULT '',
+    amount     REAL NOT NULL, -- signed: earnings positive, deductions negative
+    ref_id     TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (run_id) REFERENCES payroll_salary_runs(id) ON DELETE CASCADE
+);
+CREATE TABLE payroll_salary_runs (
+    id                     TEXT PRIMARY KEY,
+    tenant_id              TEXT NOT NULL,
+    driver_id              TEXT NOT NULL,
+    period                 TEXT NOT NULL, -- YYYY-MM
+    structure_id           TEXT NOT NULL DEFAULT '',
+    base_amount            REAL NOT NULL DEFAULT 0,
+    per_day_amount         REAL NOT NULL DEFAULT 0,
+    per_km_amount          REAL NOT NULL DEFAULT 0,
+    days_in_month          INTEGER NOT NULL DEFAULT 0,
+    payable_days           REAL NOT NULL DEFAULT 0,
+    total_km               REAL NOT NULL DEFAULT 0,
+    bonus_amount           REAL NOT NULL DEFAULT 0,
+    penalties_deducted     REAL NOT NULL DEFAULT 0,
+    advances_deducted      REAL NOT NULL DEFAULT 0,
+    gross_amount           REAL NOT NULL DEFAULT 0,
+    total_deductions       REAL NOT NULL DEFAULT 0,
+    net_amount             REAL NOT NULL DEFAULT 0,
+    status                 TEXT NOT NULL DEFAULT 'draft'
+                           CHECK (status IN ('draft','pending_approval','approved','rejected','paid','failed')),
+    created_by             TEXT NOT NULL DEFAULT '',
+    submitted_at           DATETIME,
+    approved_by            TEXT NOT NULL DEFAULT '',
+    approved_at            DATETIME,
+    rejected_by            TEXT NOT NULL DEFAULT '',
+    rejected_at            DATETIME,
+    reject_reason          TEXT NOT NULL DEFAULT '',
+    payout_instruction_id  TEXT NOT NULL DEFAULT '',
+    paid_at                DATETIME,
+    payslip_json           TEXT NOT NULL DEFAULT '{}',
+    created_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, driver_id, period),
+    FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
+);
+CREATE TABLE payroll_salary_structures (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    driver_id      TEXT NOT NULL DEFAULT '', -- '' = tenant default
+    base_monthly   REAL NOT NULL DEFAULT 0 CHECK (base_monthly >= 0),
+    per_day        REAL NOT NULL DEFAULT 0 CHECK (per_day >= 0),
+    per_km         REAL NOT NULL DEFAULT 0 CHECK (per_km >= 0),
+    currency       TEXT NOT NULL DEFAULT 'INR',
+    effective_from TEXT NOT NULL DEFAULT '', -- YYYY-MM-DD
+    is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    created_by     TEXT NOT NULL DEFAULT '',
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, driver_id)
+);
+CREATE TABLE payroll_tripsheet_adjustments (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    driver_id  TEXT NOT NULL,
+    period     TEXT NOT NULL, -- YYYY-MM
+    kind       TEXT NOT NULL CHECK (kind IN ('bonus','deduction')),
+    amount     REAL NOT NULL CHECK (amount > 0),
+    reason     TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
+);
 CREATE TABLE permissions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL UNIQUE,
@@ -2720,6 +2820,28 @@ CREATE TABLE planner_runs (
     created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
     committed_at DATETIME
 );
+CREATE TABLE pnl_ai_reports (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL DEFAULT '1',
+    title           TEXT NOT NULL DEFAULT '',
+    dimension       TEXT NOT NULL DEFAULT 'all',
+    from_date       DATE NOT NULL,
+    to_date         DATE NOT NULL,
+    filters_json    TEXT NOT NULL DEFAULT '{}',
+    snapshot_json   TEXT NOT NULL DEFAULT '{}',
+    snapshot_hash   TEXT NOT NULL,
+    model           TEXT NOT NULL DEFAULT '',
+    ai_available    INTEGER NOT NULL DEFAULT 0,
+    narrative       TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'pending_approval'
+                    CHECK (status IN ('pending_approval', 'approved', 'rejected')),
+    requested_by    TEXT NOT NULL DEFAULT '',
+    approved_by     TEXT NOT NULL DEFAULT '',
+    approved_at     DATETIME,
+    rejected_reason TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE pnl_daily (
     id              TEXT PRIMARY KEY,
     tenant_id       TEXT NOT NULL DEFAULT '1',
@@ -2736,6 +2858,26 @@ CREATE TABLE pnl_daily (
     vehicle_count   INTEGER NOT NULL DEFAULT 0,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (tenant_id, snapshot_date)
+);
+CREATE TABLE pnl_dimension_daily (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL DEFAULT '1',
+    snapshot_date    DATE NOT NULL,
+    dimension        TEXT NOT NULL CHECK (dimension IN ('route', 'vehicle')),
+    dimension_id     TEXT NOT NULL,
+    dimension_label  TEXT NOT NULL DEFAULT '',
+    revenue          REAL NOT NULL DEFAULT 0.0,
+    fuel_cost        REAL NOT NULL DEFAULT 0.0,
+    kharcha_cost     REAL NOT NULL DEFAULT 0.0,
+    settlement_cost  REAL NOT NULL DEFAULT 0.0,
+    toll_cost        REAL NOT NULL DEFAULT 0.0,
+    maintenance_cost REAL NOT NULL DEFAULT 0.0,
+    direct_cost      REAL NOT NULL DEFAULT 0.0,
+    margin           REAL NOT NULL DEFAULT 0.0,
+    trip_count       INTEGER NOT NULL DEFAULT 0,
+    created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, snapshot_date, dimension, dimension_id)
 );
 CREATE TABLE privacy_dsar_requests (
     id              TEXT PRIMARY KEY,
@@ -4621,6 +4763,8 @@ CREATE UNIQUE INDEX idx_dpv_tenant_vehicle_active
     WHERE unassigned_at IS NULL;
 CREATE INDEX idx_dpv_tenant_vehicle_history
     ON driver_preferred_vehicles(tenant_id, vehicle_id, assigned_at DESC);
+CREATE INDEX idx_driver_attendance_period
+    ON driver_attendance (tenant_id, driver_id, attendance_date);
 CREATE INDEX idx_driver_commands_driver ON driver_commands(tenant_id, driver_id, executed_at);
 CREATE INDEX idx_driver_compliance_documents_driver ON driver_compliance_documents(tenant_id, driver_id, document_type);
 CREATE INDEX idx_driver_expenses_driver ON driver_expenses(driver_id);
@@ -4931,6 +5075,12 @@ CREATE INDEX idx_payout_instructions_driver
 ON payout_instructions(tenant_id, driver_id, status);
 CREATE UNIQUE INDEX idx_payout_instructions_idemp
 ON payout_instructions(tenant_id, idempotency_key);
+CREATE INDEX idx_payroll_salary_lines_run
+    ON payroll_salary_lines (tenant_id, run_id);
+CREATE INDEX idx_payroll_salary_runs_period
+    ON payroll_salary_runs (tenant_id, period, status);
+CREATE INDEX idx_payroll_tripsheet_adj_period
+    ON payroll_tripsheet_adjustments (tenant_id, driver_id, period);
 CREATE INDEX idx_planned_routes_driver  ON planned_routes(tenant_id, driver_id)  WHERE driver_id IS NOT NULL;
 CREATE INDEX idx_planned_routes_run     ON planned_routes(tenant_id, run_id);
 CREATE INDEX idx_planned_routes_vehicle ON planned_routes(tenant_id, vehicle_id) WHERE vehicle_id IS NOT NULL;
@@ -4942,7 +5092,13 @@ CREATE INDEX idx_planned_stops_status    ON planned_stops(status);
 CREATE INDEX idx_planner_runs_job_id     ON planner_runs(job_id) WHERE job_id IS NOT NULL;
 CREATE INDEX idx_planner_runs_status     ON planner_runs(tenant_id, status);
 CREATE INDEX idx_planner_runs_tenant    ON planner_runs(tenant_id, created_at DESC);
+CREATE INDEX idx_pnl_ai_reports_hash
+    ON pnl_ai_reports (tenant_id, snapshot_hash);
+CREATE INDEX idx_pnl_ai_reports_tenant_status
+    ON pnl_ai_reports (tenant_id, status, created_at DESC);
 CREATE INDEX idx_pnl_daily_tenant_date ON pnl_daily(tenant_id, snapshot_date);
+CREATE INDEX idx_pnl_dim_tenant_dim_date
+    ON pnl_dimension_daily (tenant_id, dimension, snapshot_date);
 CREATE INDEX idx_positions_device_time ON telemetry_positions(device_time DESC);
 CREATE INDEX idx_positions_imei_time ON telemetry_positions(imei, device_time DESC);
 CREATE INDEX idx_positions_raw_event ON telemetry_positions(raw_event_id);
@@ -5988,6 +6144,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for driver_advance_requests.tenant_id') END;
+END;
+CREATE TRIGGER trg_driver_attendance_tenant_fk_insert
+BEFORE INSERT ON driver_attendance
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_attendance.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_driver_attendance_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON driver_attendance
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_attendance.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_driver_expenses_tenant_fk_insert
 BEFORE INSERT ON driver_expenses
@@ -7063,6 +7233,76 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for payments.tenant_id') END;
 END;
+CREATE TRIGGER trg_payroll_budgets_tenant_fk_insert
+BEFORE INSERT ON payroll_budgets
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_budgets.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_budgets_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_budgets
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_budgets.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_lines_tenant_fk_insert
+BEFORE INSERT ON payroll_salary_lines
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_lines.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_lines_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_salary_lines
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_lines.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_runs_tenant_fk_insert
+BEFORE INSERT ON payroll_salary_runs
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_runs.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_runs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_salary_runs
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_runs.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_structures_tenant_fk_insert
+BEFORE INSERT ON payroll_salary_structures
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_structures.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_structures_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_salary_structures
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_structures.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_tripsheet_adj_tenant_fk_insert
+BEFORE INSERT ON payroll_tripsheet_adjustments
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_tripsheet_adjustments.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_tripsheet_adj_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_tripsheet_adjustments
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_tripsheet_adjustments.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_planned_routes_tenant_fk_insert
 BEFORE INSERT ON planned_routes
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -7121,6 +7361,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for planner_runs.tenant_id') END;
 END;
+CREATE TRIGGER trg_pnl_ai_reports_tenant_fk_insert
+BEFORE INSERT ON pnl_ai_reports
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_ai_reports.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_pnl_ai_reports_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON pnl_ai_reports
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_ai_reports.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_pnl_daily_tenant_fk_insert
 BEFORE INSERT ON pnl_daily
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -7134,6 +7388,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for pnl_daily.tenant_id') END;
+END;
+CREATE TRIGGER trg_pnl_dimension_daily_tenant_fk_insert
+BEFORE INSERT ON pnl_dimension_daily
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_dimension_daily.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_pnl_dimension_daily_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON pnl_dimension_daily
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_dimension_daily.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_privacy_dsar_requests_tenant_fk_insert
 BEFORE INSERT ON privacy_dsar_requests
