@@ -18,7 +18,7 @@ import (
 )
 
 // newOutboxTestDB creates an in-memory SQLite with the comm_outbox schema
-// exactly as migration 00118 defines it.
+// exactly as migration 00118 defines it, widened by 00229 ('sms' channel).
 func newOutboxTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := fmt.Sprintf("file:comm_%d?mode=memory&cache=shared&_pragma=busy_timeout=5000", time.Now().UnixNano())
@@ -29,7 +29,7 @@ func newOutboxTestDB(t *testing.T) *sql.DB {
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS comm_outbox (
 		id              TEXT PRIMARY KEY,
 		tenant_id       TEXT NOT NULL,
-		channel         TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp')),
+		channel         TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'sms')),
 		recipient       TEXT NOT NULL,
 		template        TEXT NOT NULL,
 		payload_json    TEXT NOT NULL DEFAULT '{}',
@@ -79,6 +79,26 @@ func (f *fakeWhatsAppSender) SendWhatsApp(_ context.Context, phone, text string)
 }
 
 func (f *fakeWhatsAppSender) sent() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
+}
+
+// fakeSMSSender records calls and returns a configurable error.
+type fakeSMSSender struct {
+	mu    sync.Mutex
+	calls []string // "phone|text"
+	err   error
+}
+
+func (f *fakeSMSSender) Send(_ context.Context, to, message string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, to+"|"+message)
+	return f.err
+}
+
+func (f *fakeSMSSender) sent() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
@@ -134,6 +154,47 @@ func TestEnqueueWhatsApp_Validation(t *testing.T) {
 	require.Equal(t, "whatsapp", channel)
 	require.Equal(t, "+919876543210", recipient)
 	require.Contains(t, payload, "Trip Dispatched: Mumbai")
+}
+
+func TestEnqueueSMS_Validation(t *testing.T) {
+	db := newOutboxTestDB(t)
+	ctx := context.Background()
+
+	_, err := EnqueueSMS(ctx, db, "", "+919876543210", "coaching_invitation", "Msg")
+	require.ErrorContains(t, err, "tenantID required")
+
+	_, err = EnqueueSMS(ctx, db, "t1", "", "coaching_invitation", "Msg")
+	require.ErrorContains(t, err, "recipient phone required")
+
+	id, err := EnqueueSMS(ctx, db, "t1", "+919876543210", "coaching_invitation", "Open https://x/coach/tok")
+	require.NoError(t, err)
+	require.NotEmpty(t, id)
+
+	var channel, recipient, payload string
+	require.NoError(t, db.QueryRow(`SELECT channel, recipient, payload_json FROM comm_outbox WHERE id = ?`, id).
+		Scan(&channel, &recipient, &payload))
+	require.Equal(t, "sms", channel)
+	require.Equal(t, "+919876543210", recipient)
+	require.Contains(t, payload, "Open https://x/coach/tok")
+}
+
+func TestWorker_SMSDelivery(t *testing.T) {
+	db := newOutboxTestDB(t)
+	smsSender := &fakeSMSSender{}
+	w := NewWorker(db, nil, nil, nil)
+	w.SetSMSSender(smsSender)
+	w.interval = time.Hour
+
+	id, err := EnqueueSMS(context.Background(), db, "t1", "+919876543210", "coaching_invitation", "Your coaching link")
+	require.NoError(t, err)
+
+	w.process(context.Background())
+
+	status, attempts, _, lastErr := outboxRow(t, db, id)
+	require.Equal(t, "sent", status)
+	require.Equal(t, 1, attempts)
+	require.False(t, lastErr.Valid)
+	require.Equal(t, []string{"+919876543210|Your coaching link"}, smsSender.sent())
 }
 
 func TestWorker_HappyPath_EmailAndWhatsApp(t *testing.T) {

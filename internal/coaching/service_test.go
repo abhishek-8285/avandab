@@ -39,20 +39,30 @@ func newCoachingTestDB(t *testing.T) *sql.DB {
 }
 
 type fakeOutbox struct {
-	calls   int
-	lastMsg string
-	lastTo  string
-	fail    error
+	calls       int
+	lastMsg     string
+	lastTo      string
+	lastChannel string
+	fail        error
 }
 
-func (f *fakeOutbox) EnqueueWhatsApp(_ context.Context, _ string, phone, _, message string) (string, error) {
+func (f *fakeOutbox) enqueue(channel, phone, message string) (string, error) {
 	f.calls++
+	f.lastChannel = channel
 	f.lastTo = phone
 	f.lastMsg = message
 	if f.fail != nil {
 		return "", f.fail
 	}
 	return "provider-msg-1", nil
+}
+
+func (f *fakeOutbox) EnqueueWhatsApp(_ context.Context, _ string, phone, _, message string) (string, error) {
+	return f.enqueue("WHATSAPP", phone, message)
+}
+
+func (f *fakeOutbox) EnqueueSMS(_ context.Context, _ string, phone, _, message string) (string, error) {
+	return f.enqueue("SMS", phone, message)
 }
 
 type fixture struct {
@@ -351,16 +361,17 @@ func TestTenantIsolation(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNotFound)
 }
 
-func TestInvitation_SMSIsRecordedAsUnsupported(t *testing.T) {
+func TestInvitation_SMSGoesThroughOutbox(t *testing.T) {
 	f := newFixture(t)
 	seedModule(t, f.db, "tenant-A", "mod-1", "SAFE-1", false, 80)
 	a := f.assign(t, "drv-A", "mod-1", nil)
 
 	inv, raw, err := f.svc.CreateInvitation(context.Background(), "tenant-A", a.ID, ChannelSMS)
 	require.NoError(t, err)
-	assert.Equal(t, DeliveryFailed, inv.DeliveryStatus)
-	assert.Contains(t, inv.LastError, "comm_outbox")
-	assert.Zero(t, f.outbox.calls)
+	assert.Equal(t, DeliverySent, inv.DeliveryStatus)
+	assert.Equal(t, "SMS", f.outbox.lastChannel)
+	assert.Equal(t, "+919800000011", f.outbox.lastTo)
+	assert.Contains(t, f.outbox.lastMsg, "/coach/"+raw)
 	// The token itself is still valid if the link is shared another way.
 	_, err = f.svc.Redeem(context.Background(), raw)
 	require.NoError(t, err)

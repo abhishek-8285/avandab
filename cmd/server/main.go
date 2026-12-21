@@ -2195,6 +2195,9 @@ func run() error {
 		}
 		var activeWASender comm.WhatsAppSender = whatsappChannel
 		commWorker := comm.NewWorker(database, activeSender, activeWASender, logger)
+		if notifications.SMSConfigured(smsSender) {
+			commWorker.SetSMSSender(smsSender)
+		}
 		runLeadered("comm_outbox", commWorker.Run)
 	}
 

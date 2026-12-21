@@ -546,10 +546,10 @@ CREATE TABLE collection_runs (
     last_error     TEXT,
     created_at     DATETIME NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE comm_outbox (
+CREATE TABLE "comm_outbox" (
     id              TEXT PRIMARY KEY,
     tenant_id       TEXT NOT NULL,
-    channel         TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp')),
+    channel         TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'sms')),
     recipient       TEXT NOT NULL,
     template        TEXT NOT NULL,
     payload_json    TEXT NOT NULL DEFAULT '{}',
@@ -558,8 +558,9 @@ CREATE TABLE comm_outbox (
     next_attempt_at DATETIME NOT NULL DEFAULT (datetime('now')),
     last_error      TEXT,
     created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
-    sent_at         DATETIME
-, provider TEXT);
+    sent_at         DATETIME,
+    provider        TEXT
+);
 CREATE TABLE company_config (
     tenant_id  TEXT NOT NULL DEFAULT '1',
     key        TEXT NOT NULL,

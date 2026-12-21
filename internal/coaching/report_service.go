@@ -289,8 +289,8 @@ func (s *ReportService) deliver(ctx context.Context, rep *Report, d DriverRef, p
 }
 
 // ResolveDelivery applies the channel policy: in-app is always possible, email
-// needs an address, and WhatsApp requires a phone plus explicit coaching
-// opt-in. SMS is skipped because comm_outbox only carries email/whatsapp.
+// needs an address, and WhatsApp/SMS require a phone plus explicit coaching
+// opt-in.
 func ResolveDelivery(pref string, d DriverRef) (DeliveryChannel, string, string) {
 	switch strings.ToUpper(strings.TrimSpace(pref)) {
 	case "IN_APP":
@@ -304,7 +304,13 @@ func ResolveDelivery(pref string, d DriverRef) (DeliveryChannel, string, string)
 		}
 		return ChannelWhatsApp, d.Phone, ""
 	case "SMS":
-		return ChannelSMS, "", "sms skipped: comm_outbox supports email and whatsapp only"
+		if d.Phone == "" {
+			return ChannelSMS, "", "sms skipped: driver has no phone"
+		}
+		if !d.CoachingOptIn {
+			return ChannelSMS, "", "sms skipped: driver has not opted in to coaching messages"
+		}
+		return ChannelSMS, d.Phone, ""
 	case "EMAIL", "":
 		if d.Email == "" {
 			return ChannelInApp, "", ""

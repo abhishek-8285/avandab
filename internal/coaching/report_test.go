@@ -481,9 +481,14 @@ func TestResolveDelivery_ChannelPolicy(t *testing.T) {
 	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelWhatsApp), ch)
 	assert.Contains(t, skip, "opted in", "whatsapp needs explicit consent")
 
-	ch, _, skip = coaching.ResolveDelivery("SMS", withEmail)
+	ch, to, skip = coaching.ResolveDelivery("SMS", withEmail)
 	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelSMS), ch)
-	assert.NotEmpty(t, skip, "comm_outbox cannot carry SMS")
+	assert.Equal(t, "+9198", to)
+	assert.Empty(t, skip)
+
+	ch, _, skip = coaching.ResolveDelivery("SMS", coaching.DriverRef{})
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelSMS), ch)
+	assert.Contains(t, skip, "no phone")
 }
 
 func TestGenerateWeekly_WhatsAppRequiresOptIn(t *testing.T) {

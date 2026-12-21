@@ -21,12 +21,11 @@ const DefaultInvitationTTL = 7 * 24 * time.Hour
 // is the production path; tests can substitute a fake.
 type Outbox interface {
 	EnqueueWhatsApp(ctx context.Context, tenantID, phone, template, message string) (string, error)
+	EnqueueSMS(ctx context.Context, tenantID, phone, template, message string) (string, error)
 }
 
-// CommOutbox adapts comm_outbox (email/whatsapp channels) to Outbox.
-// Known limitation: comm_outbox.channel has a CHECK for email/whatsapp, so SMS
-// invitations cannot be queued there; the invitation row records the failure
-// instead of rebuilding the shared outbox table.
+// CommOutbox adapts comm_outbox (email/whatsapp/sms channels since 00229) to
+// Outbox.
 type CommOutbox struct {
 	DB *sql.DB
 }
@@ -35,6 +34,10 @@ func NewCommOutbox(db *sql.DB) CommOutbox { return CommOutbox{DB: db} }
 
 func (c CommOutbox) EnqueueWhatsApp(ctx context.Context, tenantID, phone, template, message string) (string, error) {
 	return comm.EnqueueWhatsApp(ctx, c.DB, tenantID, phone, template, message)
+}
+
+func (c CommOutbox) EnqueueSMS(ctx context.Context, tenantID, phone, template, message string) (string, error) {
+	return comm.EnqueueSMS(ctx, c.DB, tenantID, phone, template, message)
 }
 
 // AssignInput is the console request to give a module to a driver.
@@ -306,44 +309,39 @@ func (s *Service) CreateInvitation(ctx context.Context, tenantID, assignmentID, 
 	message := fmt.Sprintf("Hi %s, your fleet coaching module %q is ready. Open it here: %s",
 		firstName(driver.Name), a.ModuleTitle, link)
 
-	switch channel {
-	case ChannelWhatsApp:
-		if s.outbox == nil {
-			inv.DeliveryStatus = DeliveryFailed
-			inv.LastError = "delivery unavailable: no outbox configured"
-			if err := s.repo.MarkInvitationFailed(ctx, tenantID, inv.ID, inv.LastError); err != nil {
-				return nil, "", err
-			}
-			return inv, raw, nil
-		}
-		providerID, sendErr := s.outbox.EnqueueWhatsApp(ctx, tenantID, driver.Phone, "coaching_invitation", message)
-		if sendErr != nil {
-			inv.DeliveryStatus = DeliveryFailed
-			inv.LastError = "outbox enqueue failed: " + sendErr.Error()
-			if err := s.repo.MarkInvitationFailed(ctx, tenantID, inv.ID, inv.LastError); err != nil {
-				return nil, "", err
-			}
-			return inv, raw, nil
-		}
-		if err := s.repo.MarkInvitationSent(ctx, tenantID, inv.ID, providerID, now); err != nil {
-			return nil, "", err
-		}
-		inv.DeliveryStatus = DeliverySent
-		inv.ProviderMessageID = providerID
-		inv.SentAt = &now
-		return inv, raw, nil
-	default: // SMS
-		// comm_outbox.channel only allows email/whatsapp (migration 00118),
-		// so the SMS link cannot be queued without changing that shared
-		// table. Record the limitation on the invitation; the token still
-		// redeems if the link is shared through another channel.
+	if s.outbox == nil {
 		inv.DeliveryStatus = DeliveryFailed
-		inv.LastError = "SMS delivery unavailable: comm_outbox accepts email/whatsapp only"
+		inv.LastError = "delivery unavailable: no outbox configured"
 		if err := s.repo.MarkInvitationFailed(ctx, tenantID, inv.ID, inv.LastError); err != nil {
 			return nil, "", err
 		}
 		return inv, raw, nil
 	}
+	var (
+		providerID string
+		sendErr    error
+	)
+	switch channel {
+	case ChannelWhatsApp:
+		providerID, sendErr = s.outbox.EnqueueWhatsApp(ctx, tenantID, driver.Phone, "coaching_invitation", message)
+	case ChannelSMS:
+		providerID, sendErr = s.outbox.EnqueueSMS(ctx, tenantID, driver.Phone, "coaching_invitation", message)
+	}
+	if sendErr != nil {
+		inv.DeliveryStatus = DeliveryFailed
+		inv.LastError = "outbox enqueue failed: " + sendErr.Error()
+		if err := s.repo.MarkInvitationFailed(ctx, tenantID, inv.ID, inv.LastError); err != nil {
+			return nil, "", err
+		}
+		return inv, raw, nil
+	}
+	if err := s.repo.MarkInvitationSent(ctx, tenantID, inv.ID, providerID, now); err != nil {
+		return nil, "", err
+	}
+	inv.DeliveryStatus = DeliverySent
+	inv.ProviderMessageID = providerID
+	inv.SentAt = &now
+	return inv, raw, nil
 }
 
 // ResendInvitation is CreateInvitation with resend semantics (live links are

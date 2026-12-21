@@ -53,9 +53,8 @@ const (
 	DeliveryRevoked = "REVOKED"
 )
 
-// Invitation channels mirror coaching_invitations.channel. comm_outbox only
-// accepts email/whatsapp, so SMS invitations stay a known limitation rather
-// than rebuilding that table's CHECK.
+// Invitation channels mirror coaching_invitations.channel. Both are queued
+// through comm_outbox (SMS allowed since 00229).
 const (
 	ChannelWhatsApp = "WHATSAPP"
 	ChannelSMS      = "SMS"
