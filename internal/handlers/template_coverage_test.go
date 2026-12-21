@@ -2078,7 +2078,7 @@ func TestAllTemplatesRender(t *testing.T) {
 		"multistop_timeline.html",
 		"import_index.html", "import_job.html",
 		"accounting_coa.html", "accounting_account_ledger.html", "accounting_trial_balance.html", "accounting_balance_sheet.html",
-		"acc_money", "acc_node", "acc_bs_section", "gear_dashboard.html", "address_book.html", "address_book_form.html", "address_book_analytics.html", "call_jobs.html", "call_job_detail.html", "fota.html", "voice_alerts.html", "ptt.html",
+		"acc_money", "acc_node", "acc_bs_section", "gear_dashboard.html", "address_book.html", "address_book_form.html", "address_book_analytics.html", "call_jobs.html", "call_job_detail.html", "cargo_locks.html", "cargo_lock_detail.html", "fota.html", "voice_alerts.html", "ptt.html",
 		"inspection_list.html", "inspection_review.html", "inspection_start.html", "inspection_template_edit.html", "inspection_templates.html", "inspection_view.html", "workflow_definition_editor.html", "workflow_definitions.html", "workflow_inbox.html", "workflow_instance.html", "workflow_step_row",
 	} {
 		covered[n] = true

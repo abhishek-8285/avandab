@@ -83,6 +83,9 @@ type handlerGroups struct {
 	AddressBook *AddressBookHandlers
 	// CallJobs is the AI dispatch caller queue (dispatch RBAC).
 	CallJobs *CallJobsHandlers
+	// CargoLocks is the cargo e-lock registry, ledger and geofence unlock rules
+	// (vehicle RBAC, migration 00206).
+	CargoLocks *CargoLockHandlers
 	// FOTA powers firmware releases, rollout campaigns and device update jobs
 	// (telemetry RBAC).
 	FOTA *FOTAHandlers
@@ -129,6 +132,7 @@ type handlerGroups struct {
 func (a *App) initWaveHandlers() {
 	a.AddressBook = NewAddressBookHandlers(a)
 	a.CallJobs = NewCallJobsHandlers(a)
+	a.CargoLocks = NewCargoLockHandlers(a)
 	a.FOTA = NewFOTAHandlers(a)
 	a.VoiceAlerts = NewVoiceAlertHandlers(a)
 	a.PTT = NewPTTHandlers(a)

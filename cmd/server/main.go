@@ -32,6 +32,7 @@ import (
 	"transport-app/internal/apiversion"
 	"transport-app/internal/apm"
 	"transport-app/internal/availability"
+	"transport-app/internal/cargolock"
 	"transport-app/internal/coaching"
 	"transport-app/internal/shared/resilience"
 
@@ -642,6 +643,26 @@ func run() error {
 	if app.Compliance != nil {
 		app.Compliance.AttachRadar(complianceRadar)
 	}
+	// Cargo-lock tamper events raise through the EXISTING alert pipeline
+	// (dedup/cooldown/escalation handled there); the lock ledger stays the
+	// source of truth even if alert delivery fails.
+	app.CargoLocks.Svc.SetAlertSink(func(ctx context.Context, ta cargolock.TamperAlert) error {
+		return alertEngine.Ingest(ctx, alertpipeline.IngestEvent{
+			Source:     "telemetry",
+			AlertType:  "cargo_lock_tamper",
+			Severity:   "critical",
+			Title:      "Cargo lock tamper detected",
+			Message:    fmt.Sprintf("Cargo lock %s reported tampering", ta.SerialNumber),
+			EntityType: "cargo_lock",
+			EntityID:   ta.LockID,
+			TenantID:   ta.TenantID,
+			Metadata: map[string]interface{}{
+				"lock_event_id": ta.EventID,
+				"vehicle_id":    ta.VehicleID,
+				"occurred_at":   ta.OccurredAt.Format(time.RFC3339),
+			},
+		})
+	})
 	// Per-org feature gates (registry lives on App; shared by routes + workers).
 	featureGate := func(key string) func(http.Handler) http.Handler {
 		return features.Gate(app.Features, key, app.RenderFeatureGateError)
@@ -1813,6 +1834,8 @@ func run() error {
 			r.Route("/address-book", app.AddressBook.Routes)
 			// AI dispatch caller queue (voice calls, intents, attempts).
 			r.Route("/call-jobs", app.CallJobs.Routes)
+			// Cargo e-lock registry, tamper ledger and geofence unlock rules.
+			r.Route("/cargo-locks", app.CargoLocks.Routes)
 			// Firmware release catalog, rollout campaigns and device jobs.
 			r.Route("/fota", app.FOTA.Routes)
 			// In-cab voice alert templates and the playback queue.
