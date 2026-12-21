@@ -213,6 +213,14 @@ func (s *SettlementBatchService) ApproveBatch(ctx context.Context, tenantID, bat
 		return batch, err
 	}
 	if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, prior, domain.BatchProcessing, batch.SubmittedAt, nil); err != nil {
+		// A concurrent resume may have reached processing first; that is the
+		// same outcome, not a failure.
+		if errors.Is(err, domain.ErrBatchStateConflict) {
+			if latest, gerr := s.repo.GetBatch(ctx, tenantID, batchID); gerr == nil &&
+				(latest.Status == domain.BatchProcessing || latest.Status == domain.BatchPaid) {
+				return latest, nil
+			}
+		}
 		return batch, err
 	}
 	return s.repo.GetBatch(ctx, tenantID, batchID)
