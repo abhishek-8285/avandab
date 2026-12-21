@@ -126,8 +126,11 @@ func (uc *CreateTripUseCase) Execute(ctx context.Context, cmd CreateTripCommand)
 			}
 			// A leg belongs to the parent's job: share its booking so the
 			// booking only completes when primary + legs are all terminal.
+			// trip was built before this branch, so both it and cmd must be
+			// updated or Save persists a NULL booking for the leg.
 			if parent.BookingID != nil {
 				cmd.BookingID = parent.BookingID
+				trip.BookingID = parent.BookingID
 			}
 		}
 

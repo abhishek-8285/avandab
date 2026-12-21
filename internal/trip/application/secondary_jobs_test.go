@@ -80,6 +80,40 @@ func TestCreateLeg_CreatesSequenceAndPersistsLinkage(t *testing.T) {
 	assert.Equal(t, 2, legCount(t, db, parentID))
 }
 
+// A leg created through CreateTrip must inherit the parent's booking so
+// complete_trip's booking rollup sees it. Regression: trip was built before
+// the leg branch, so only cmd.BookingID was set and the leg persisted NULL.
+func TestCreateLeg_InheritsParentBooking(t *testing.T) {
+	db := newTripTestDB(t)
+	ctx := legTestCtx("tenant-1")
+	seedLegRoute(t, db, "r-bk", "tenant-1", "Hub", "Spoke", 40)
+	_, err := db.Exec(`INSERT INTO customers (id, tenant_id, name, phone) VALUES ('c-bk','tenant-1','Acme','999')`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO bookings (id, tenant_id, booking_number, customer_id, route_id, vehicle_type, price, status, pickup_date)
+		VALUES ('bk-leg','tenant-1','BK-LEG','c-bk','r-bk','truck',1000,'confirmed','2026-09-15 08:00:00')`)
+	require.NoError(t, err)
+
+	uc := NewCreateTripUseCase(uow.NewSQLUnitOfWork(db), id.NewUUIDGenerator(), clock.NewRealClock())
+	bookingID := "bk-leg"
+	parentID, err := uc.Execute(ctx, CreateTripCommand{
+		TenantID: shared.TenantIDFromContext(ctx), RouteID: "r-bk", BookingID: &bookingID,
+		DepartureTime: time.Date(2026, 9, 15, 8, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	legID, err := uc.Execute(ctx, CreateTripCommand{
+		TenantID: shared.TenantIDFromContext(ctx), RouteID: "r-bk",
+		DepartureTime: time.Date(2026, 9, 15, 10, 0, 0, 0, time.UTC),
+		ParentTripID:  strPtr(string(parentID)), LegType: "feeder",
+	})
+	require.NoError(t, err)
+
+	var legBooking sql.NullString
+	require.NoError(t, db.QueryRow(`SELECT booking_id FROM trips WHERE id = ?`, string(legID)).Scan(&legBooking))
+	require.True(t, legBooking.Valid, "leg must persist the parent's booking, not NULL")
+	assert.Equal(t, "bk-leg", legBooking.String)
+}
+
 func TestCreateLeg_RejectsNonPrimaryParentAndDuplicateSequence(t *testing.T) {
 	db := newTripTestDB(t)
 	ctx := legTestCtx("tenant-1")
