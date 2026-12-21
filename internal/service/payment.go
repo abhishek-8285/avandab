@@ -110,21 +110,24 @@ func (s *PaymentService) RecordPayment(ctx context.Context, invoiceID domain.Inv
 	}
 
 	// Double-entry books (00224): Dr Bank / Cr Receivable. Same contract as
-	// the ledger above - audit infrastructure never fails the payment.
+	// the ledger above - audit infrastructure never fails the payment, and a
+	// failed post is queued for retry (idempotent per source, 00228).
 	if g, ok := s.store.(repository.DBGetter); ok && g.DB() != nil {
-		if err := accounting.NewService(g.DB(), s.log).Poster().PaymentReceived(ctx, accounting.PostingEvent{
+		books := accounting.NewService(g.DB(), s.log)
+		ev := accounting.PostingEvent{
 			ID:          string(created.ID),
 			Date:        created.PaymentDate.Format("2006-01-02"),
 			AmountMinor: ToMinor(amount),
 			Reference:   string(invoiceID),
 			Memo:        fmt.Sprintf("payment against invoice %s", invoiceID),
-		}); err != nil {
-			// shortcut: warn-only, no posting outbox. PostVoucher is idempotent
-			// on source_table/source_id, so a repair job can re-post
-			// ("payments", created.ID) safely; add a retry worker when the
-			// books must reconcile without manual intervention.
-			s.log.Warn("accounting voucher post failed; payment stands",
+		}
+		if err := books.Poster().PaymentReceived(ctx, ev); err != nil {
+			s.log.Warn("accounting voucher post failed; queuing retry",
 				"payment_id", created.ID, "error", err)
+			if qerr := books.EnqueuePostingEvent(ctx, string(shared.TenantIDFromContext(ctx)), "payments", ev); qerr != nil {
+				s.log.Error("accounting posting outbox enqueue failed; payment stands",
+					"payment_id", created.ID, "error", qerr)
+			}
 		}
 	}
 	return created, nil

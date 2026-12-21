@@ -41,6 +41,9 @@ const dateLayout = "2006-01-02"
 type Service struct {
 	db  *sql.DB
 	log *slog.Logger
+	// postingFailure is called when a ledger posting outbox row is
+	// dead-lettered after max attempts (set once at startup).
+	postingFailure PostingFailureHook
 }
 
 // NewService builds the accounting service over the given database handle.

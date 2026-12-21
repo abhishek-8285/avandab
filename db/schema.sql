@@ -2142,6 +2142,21 @@ CREATE TABLE journal_vouchers (
     updated_at              DATETIME NOT NULL DEFAULT (datetime('now')),
     UNIQUE (tenant_id, voucher_no)
 );
+CREATE TABLE ledger_posting_outbox (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    source_table    TEXT NOT NULL,
+    source_id       TEXT NOT NULL,
+    payload         TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'processing', 'done', 'failed')),
+    attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    claimed_at      DATETIME,
+    last_error      TEXT,
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE load_board_bids (
     id                      TEXT PRIMARY KEY,
     tenant_id               TEXT NOT NULL,
@@ -4579,6 +4594,10 @@ CREATE INDEX idx_journal_vouchers_period
     ON journal_vouchers (tenant_id, period_id, status);
 CREATE INDEX idx_journal_vouchers_source
     ON journal_vouchers (source_table, source_id);
+CREATE INDEX idx_ledger_posting_outbox_claim
+    ON ledger_posting_outbox (status, claimed_at);
+CREATE INDEX idx_ledger_posting_outbox_due
+    ON ledger_posting_outbox (status, next_attempt_at);
 CREATE INDEX idx_line_items_hsn ON invoice_line_items(hsn_sac_code);
 CREATE INDEX idx_line_items_invoice ON invoice_line_items(invoice_id);
 CREATE INDEX idx_load_board_bids_vendor
@@ -5019,6 +5038,9 @@ CREATE UNIQUE INDEX uq_journal_vouchers_reversal
 CREATE UNIQUE INDEX uq_journal_vouchers_source_live
     ON journal_vouchers (tenant_id, source_table, source_id)
     WHERE source_table <> '' AND status <> 'void';
+CREATE UNIQUE INDEX uq_ledger_posting_outbox_live
+    ON ledger_posting_outbox (tenant_id, source_table, source_id)
+    WHERE status IN ('pending', 'processing');
 CREATE UNIQUE INDEX uq_load_plans_trip_live
     ON load_plans (trip_id)
     WHERE trip_id IS NOT NULL AND status NOT IN ('COMPLETED','CANCELLED');

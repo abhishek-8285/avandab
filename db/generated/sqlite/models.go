@@ -2222,6 +2222,21 @@ type JournalVoucher struct {
 	UpdatedAt           time.Time      `json:"updated_at"`
 }
 
+type LedgerPostingOutbox struct {
+	ID            string         `json:"id"`
+	TenantID      string         `json:"tenant_id"`
+	SourceTable   string         `json:"source_table"`
+	SourceID      string         `json:"source_id"`
+	Payload       string         `json:"payload"`
+	Status        string         `json:"status"`
+	Attempts      int64          `json:"attempts"`
+	NextAttemptAt time.Time      `json:"next_attempt_at"`
+	ClaimedAt     sql.NullTime   `json:"claimed_at"`
+	LastError     sql.NullString `json:"last_error"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
 type LoadBoardBid struct {
 	ID           string         `json:"id"`
 	TenantID     string         `json:"tenant_id"`

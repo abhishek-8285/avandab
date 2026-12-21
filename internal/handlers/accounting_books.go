@@ -70,6 +70,7 @@ func (h *BooksHandlers) APIRoutes(r chi.Router) {
 	r.With(read).Get("/periods", h.APIListPeriods)
 	r.With(write).Post("/periods", h.APICreatePeriod)
 	r.With(write).Post("/periods/{id}/close", h.APIClosePeriod)
+	r.With(write).Post("/posting-outbox/process", h.APIProcessPostingOutbox)
 }
 
 func (h *BooksHandlers) service() (*accounting.Service, bool) {
@@ -559,6 +560,23 @@ func (h *BooksHandlers) APIClosePeriod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeBooksJSON(w, res)
+}
+
+// APIProcessPostingOutbox drains due ledger posting outbox rows now (manual
+// retry). Tenant-scoped: ProcessDue only touches the caller's tenant rows when
+// the request carries one.
+func (h *BooksHandlers) APIProcessPostingOutbox(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.service()
+	if !ok {
+		writeBooksError(w, errBooksUnavailable)
+		return
+	}
+	n, err := svc.ProcessDue(r.Context(), accounting.DefaultPostingBatchSize)
+	if err != nil {
+		writeBooksError(w, err)
+		return
+	}
+	writeBooksJSON(w, map[string]int{"processed": n})
 }
 
 func booksStatus(err error) int {

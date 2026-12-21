@@ -24,6 +24,7 @@ import (
 	"github.com/joho/godotenv"
 	"gopkg.in/telebot.v3"
 	_ "modernc.org/sqlite"
+	"transport-app/internal/accounting"
 	"transport-app/internal/agent"
 	"transport-app/internal/agent/rl"
 	alertchannels "transport-app/internal/alerts/channels"
@@ -2187,6 +2188,29 @@ func run() error {
 	outboxRelay := outbox.NewRelay(database, eventBus, logger)
 	runLeadered("outbox_relay", outboxRelay.Run)
 	go sseHub.Run(ctx) // per-replica: SSE fan-out must live where connections are
+
+	// ── Ledger posting outbox (00234) ────────────────────────────────────
+	// A committed invoice/payment whose double-entry voucher failed is queued
+	// here and retried every minute; dead letters raise an ops alert. Posting
+	// is idempotent per source document (00228), so replay is safe.
+	postingOutbox := accounting.NewService(database, logger)
+	if services.OpsAlerts != nil {
+		postingOutbox.SetPostingFailureHook(func(ctx context.Context, tenantID, sourceTable, sourceID string, postErr error) {
+			if _, err := services.OpsAlerts.CreateAlert(ctx, service.OpsAlert{
+				TenantID:    tenantID,
+				AlertType:   service.OpsAlertSystemError,
+				Severity:    service.OpsAlertSeverityHigh,
+				Title:       "Ledger posting failed",
+				Description: fmt.Sprintf("Posting %s/%s failed after max attempts: %v", sourceTable, sourceID, postErr),
+				EntityType:  service.StrPtr("ledger_posting_outbox"),
+				EntityID:    &sourceID,
+			}); err != nil {
+				logger.Error("failed to create ops alert for dead-lettered posting",
+					"source_table", sourceTable, "source_id", sourceID, "error", err)
+			}
+		})
+	}
+	runLeadered("ledger_posting_outbox", postingOutbox.RunPostingWorker)
 
 	// Comm outbox worker (Phase 2 — email & WhatsApp): delivers comm_outbox rows through
 	// the SMTP adapter and WhatsApp provider. In development when unconfigured, logs captured
