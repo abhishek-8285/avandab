@@ -1,0 +1,94 @@
+{{template "page_header.html" (dict "Title" "Coaching Report" "Subtitle" "Frozen weekly driver snapshot")}}
+
+{{$user := .User}}
+{{$report := .Report}}
+{{$snap := $report.Snapshot}}
+
+<div class="mb-6">
+    <a href="/coaching-reports/" class="text-sm text-secondary text-decoration-none hover:underline">&larr; All coaching reports</a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xs text-secondary font-medium mb-1">Driver</div>
+        <div class="text-lg font-semibold text-on-surface">{{$snap.DriverName}}</div>
+        <div class="text-xs text-secondary">{{$snap.DriverCode}}</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xs text-secondary font-medium mb-1">Safety score</div>
+        <div class="text-lg font-semibold tabular-nums text-on-surface">{{printf "%.1f" $snap.SafetyScore}}</div>
+        <div class="text-xs text-secondary">{{$snap.RiskTier}}</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xs text-secondary font-medium mb-1">Week</div>
+        <div class="text-sm font-semibold text-on-surface">{{$report.WeekLabel}}</div>
+        <div class="text-xs text-secondary">{{$snap.Timezone}}</div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+    <!-- Frozen metrics -->
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden">
+        <div class="p-4 border-b border-border-subtle">
+            <h3 class="text-base font-semibold text-on-surface">Weekly Metrics</h3>
+            <p class="text-xs text-secondary mt-1">Written once at generation; later data changes never rewrite this snapshot.</p>
+        </div>
+        <div class="divide-y divide-border-subtle text-sm">
+            <div class="px-4 py-3 flex justify-between"><span class="text-secondary">Events total</span><span class="tabular-nums font-semibold text-on-surface">{{$snap.EventsTotal}}</span></div>
+            <div class="px-4 py-3 flex justify-between"><span class="text-secondary">Video safety events (ADAS/DMS)</span><span class="tabular-nums text-on-surface">{{$snap.VideoEvents}}</span></div>
+            <div class="px-4 py-3 flex justify-between"><span class="text-secondary">Driver behaviour events</span><span class="tabular-nums text-on-surface">{{$snap.BehaviourEvents}}</span></div>
+            <div class="px-4 py-3 flex justify-between"><span class="text-secondary">Modules assigned</span><span class="tabular-nums text-on-surface">{{$snap.ModulesAssigned}}</span></div>
+            <div class="px-4 py-3 flex justify-between"><span class="text-secondary">Modules completed</span><span class="tabular-nums text-on-surface">{{$snap.ModulesCompleted}}</span></div>
+            <div class="px-4 py-3">
+                <div class="flex justify-between mb-1"><span class="text-secondary">Completion</span><span class="tabular-nums text-on-surface">{{printf "%.1f" $snap.CompletionPct}}%</span></div>
+                <div class="h-2 rounded-full bg-surface-container-high overflow-hidden" role="img" aria-label="Module completion {{printf "%.1f" $snap.CompletionPct}} percent">
+                    <div class="h-full bg-emerald-mid" style="width: {{printf "%.0f" $snap.CompletionPct}}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delivery state -->
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden">
+        <div class="p-4 border-b border-border-subtle">
+            <h3 class="text-base font-semibold text-on-surface">Delivery</h3>
+            <p class="text-xs text-secondary mt-1">Per-report state over the comm_outbox channel.</p>
+        </div>
+        <div class="divide-y divide-border-subtle text-sm">
+            <div class="px-4 py-3 flex justify-between items-center"><span class="text-secondary">Channel</span><span class="badge badge-neutral">{{$report.DeliveryChannel}}</span></div>
+            <div class="px-4 py-3 flex justify-between items-center"><span class="text-secondary">Status</span><span class="badge {{$report.DeliveryStatus.Badge}}">{{$report.DeliveryStatus}}</span></div>
+            <div class="px-4 py-3 flex justify-between"><span class="text-secondary">Delivered at</span><span class="text-on-surface">{{if $report.DeliveredAt}}{{$report.DeliveredAt.Format "02 Jan 2006 15:04"}}{{else}}-{{end}}</span></div>
+            {{if $report.DeliveryError}}<div class="px-4 py-3 text-xs text-rose-mid break-words">{{$report.DeliveryError}}</div>{{end}}
+            <div class="px-4 py-3 text-xs text-secondary break-all">Snapshot hash: <span class="font-mono">{{$report.ContentHash}}</span></div>
+        </div>
+        {{if and (can $user "scorecard" "update") (eq (printf "%s" $report.DeliveryStatus) "FAILED")}}
+        <div class="p-4 border-t border-border-subtle">
+            <form method="post" action="/coaching-reports/reports/{{$report.ID}}/retry">
+                <button type="submit" class="rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-semibold">Retry delivery</button>
+            </form>
+        </div>
+        {{end}}
+    </div>
+</div>
+
+{{if $snap.VideoBySeverity}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle"><h3 class="text-base font-semibold text-on-surface">Video Events by Severity</h3></div>
+    <div class="divide-y divide-border-subtle text-sm">
+        {{range $severity, $count := $snap.VideoBySeverity}}
+        <div class="px-4 py-3 flex justify-between"><span class="text-secondary">{{$severity}}</span><span class="tabular-nums text-on-surface">{{$count}}</span></div>
+        {{end}}
+    </div>
+</div>
+{{end}}
+
+{{if $snap.BehaviourBySeverity}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden">
+    <div class="p-4 border-b border-border-subtle"><h3 class="text-base font-semibold text-on-surface">Behaviour Events by Severity</h3></div>
+    <div class="divide-y divide-border-subtle text-sm">
+        {{range $severity, $count := $snap.BehaviourBySeverity}}
+        <div class="px-4 py-3 flex justify-between"><span class="text-secondary">{{$severity}}</span><span class="tabular-nums text-on-surface">{{$count}}</span></div>
+        {{end}}
+    </div>
+</div>
+{{end}}

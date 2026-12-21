@@ -16,6 +16,7 @@ import (
 	alertsdomain "transport-app/internal/alerts/domain"
 	"transport-app/internal/auth"
 	bookingapp "transport-app/internal/booking/application"
+	"transport-app/internal/coaching"
 	"transport-app/internal/coldchain"
 	"transport-app/internal/collection"
 	ctdomain "transport-app/internal/controltower/domain"
@@ -1863,6 +1864,56 @@ func TestAllTemplatesRender(t *testing.T) {
 		}},
 		{"vendor_invite", "vendor_invite.html", map[string]interface{}{
 			"Title": "Accept Vendor Invite", "Token": "abc123",
+		}},
+		{"coaching_report_dashboard", "coaching_report_dashboard.html", map[string]interface{}{
+			"Title": "Coaching Reports", "User": user,
+			"Runs": []coaching.ReportRun{{
+				ID: "run-1", TenantID: "tenant-1", WeekStart: now, WeekEnd: now.AddDate(0, 0, 7),
+				Status: coaching.RunCompleted, DriversTotal: 2, DriversProcessed: 2,
+				ReportsGenerated: 2, DeliveriesSent: 1, TriggeredBy: "MANUAL",
+				StartedAt: &now, FinishedAt: &now, CreatedAt: now, UpdatedAt: now,
+			}},
+			"RunTotal": 1,
+			"Reports": []coaching.ReportView{{
+				Report: coaching.Report{
+					ID: "rep-1", TenantID: "tenant-1", RunID: "run-1", DriverID: "drv-1",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), ContentHash: "hash-1",
+					DeliveryChannel: coaching.ChannelEmail, DeliveryStatus: coaching.DeliveryPending,
+					CreatedAt: now, UpdatedAt: now,
+				},
+				Snapshot: coaching.ReportSnapshot{
+					SchemaVersion: 1, DriverID: "drv-1", DriverCode: "DRV-1", DriverName: "John Doe",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), Timezone: "Asia/Kolkata",
+					SafetyScore: 88.5, RiskTier: "LOW_RISK", EventsTotal: 3,
+					VideoEvents: 2, BehaviourEvents: 1,
+					VideoBySeverity: map[string]int{"HIGH": 1, "CRITICAL": 1},
+					ModulesAssigned: 2, ModulesCompleted: 1, CompletionPct: 50,
+					GeneratedAt: now,
+				},
+			}},
+			"WeekStart": now, "WeekDisplay": now.Format("02 Jan 2006"), "WeekInput": now.Format("2006-01-02"),
+			"ReportTotal": 1, "WeekLabel": "", "Loc": time.UTC,
+		}},
+		{"coaching_report_view", "coaching_report_view.html", map[string]interface{}{
+			"Title": "Coaching Report", "User": user,
+			"Report": coaching.ReportView{
+				Report: coaching.Report{
+					ID: "rep-1", TenantID: "tenant-1", RunID: "run-1", DriverID: "drv-1",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), ContentHash: "hash-1",
+					DeliveryChannel: coaching.ChannelEmail, DeliveryStatus: coaching.DeliveryFailed,
+					DeliveryError: "smtp bounce", CreatedAt: now, UpdatedAt: now,
+				},
+				Snapshot: coaching.ReportSnapshot{
+					SchemaVersion: 1, DriverID: "drv-1", DriverCode: "DRV-1", DriverName: "John Doe",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), Timezone: "Asia/Kolkata",
+					SafetyScore: 88.5, RiskTier: "LOW_RISK", EventsTotal: 3,
+					VideoEvents: 2, BehaviourEvents: 1,
+					VideoBySeverity:     map[string]int{"HIGH": 1},
+					BehaviourBySeverity: map[string]int{"high": 1},
+					ModulesAssigned:     2, ModulesCompleted: 1, CompletionPct: 50,
+					GeneratedAt: now,
+				},
+			},
 		}},
 	}
 

@@ -112,6 +112,8 @@ type handlerGroups struct {
 	ColdChain *ColdChainHandlers
 	// Video powers AI dashcam DMS/ADAS, live stream session brokering, and driver safety coaching (P3 3.12).
 	Video *VideoTelematicsHandlers
+	// CoachingReports powers weekly auto-generated driver coaching reports (00198).
+	CoachingReports *CoachingReportHandlers
 }
 
 // initWaveHandlers wires the handler slices added by the FleetX-parity waves.
@@ -120,4 +122,5 @@ func (a *App) initWaveHandlers() {
 	a.AddressBook = NewAddressBookHandlers(a)
 	a.CallJobs = NewCallJobsHandlers(a)
 	a.LoadPlan = NewLoadPlanHandlers(a)
+	a.CoachingReports = NewCoachingReportHandlers(a)
 }
