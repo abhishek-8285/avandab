@@ -61,6 +61,9 @@ type handlerGroups struct {
 	SAP        *SAPHandlers
 	// Settlements handler (Spec 08 §2.1).
 	Settlements *SettlementHandlers
+	// Payroll powers attendance, tripsheet, salary runs/payslips and budgets
+	// (reuses settlements RBAC; payout goes through the settlement rail).
+	Payroll *PayrollHandlers
 	// Document vault handler (Spec 08 §2.3).
 	Documents *DocumentHandlers
 	// FilesAPI powers the Fleetbase-style generic file/image upload API.

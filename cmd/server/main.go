@@ -73,6 +73,7 @@ import (
 	opserrors "transport-app/internal/operations/errors"
 	"transport-app/internal/operations/health"
 	"transport-app/internal/operations/notifications"
+	"transport-app/internal/payroll"
 	"transport-app/internal/pnl"
 	"transport-app/internal/podsign"
 	"transport-app/internal/rag"
@@ -965,6 +966,11 @@ func run() error {
 		logger.Warn("PAYOUT_RAIL_ENABLED=true but no payout provider is configured; driver payouts remain disabled")
 	}
 	settlementAPIHandler := settlementAPIHandlers.NewSettlementHandler(settlementAppSvc)
+	// Payroll reuses the settlement/payout rail for salary disbursement: the
+	// payroll service credits the driver ledger and calls the same
+	// InitiatePayout (wallet debit, idempotency, provider dispatch).
+	payrollSvc := payroll.NewService(payroll.NewRepository(database), settlementAppSvc, settlementRepo)
+	app.Payroll = handlers.NewPayrollHandlers(app, payrollSvc)
 	// Settlement view page shows payout history + penny-drop verification.
 	if app.Settlements != nil {
 		app.Settlements.SetPayoutService(settlementAppSvc)
@@ -1380,6 +1386,7 @@ func run() error {
 			Post("/api/v1/telemetry/mqtt-credentials/rotate", app.MQTTCredentials.Rotate)
 		customerAPIHandler.RegisterRoutes(r)
 		settlementAPIHandler.RegisterRoutes(r, authSvc)
+		app.Payroll.RegisterAPIRoutes(r)
 		controlTowerAPIHandler.Register(r)
 		// Commercial plan catalog (C3 live pricing): list for any authed
 		// caller, price updates admin-gated (users:manage, like email pool).
@@ -2114,6 +2121,10 @@ func run() error {
 			}
 			if app.Settlements != nil {
 				app.Settlements.Mount(r)
+			}
+			// Driver payroll console (attendance, tripsheet, salary, budgets).
+			if app.Payroll != nil {
+				r.Route("/payroll", app.Payroll.Routes)
 			}
 			if app.Documents != nil {
 				app.Documents.Mount(r)

@@ -325,6 +325,10 @@
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v4"/><path d="M12 14v4"/><path d="M16 14v4"/></svg>
                     <span>{{t "nav.settlements"}}</span>
                 </a>
+                <a href="/payroll" class="nav-item {{if eq .Title "Driver Payroll"}}active{{end}}">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/><path d="M16 15h2"/></svg>
+                    <span>Payroll</span>
+                </a>
                 {{end}}
                 {{if or (can .User "fuel" "read") (can .User "scorecard" "read") (can .User "reports" "read") (can .User "pnl" "read") (can .User "esg" "read")}}<div class="nav-section-label">{{t "nav.insights"}}</div>{{end}}
                 {{if can .User "fuel" "read"}}
