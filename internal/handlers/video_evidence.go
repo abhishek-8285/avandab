@@ -13,6 +13,7 @@ import (
 
 	alertpipeline "transport-app/internal/alerts/pipeline"
 	alertsqlite "transport-app/internal/alerts/repository/sqlite"
+	"transport-app/internal/middleware"
 	"transport-app/internal/shared"
 	"transport-app/internal/videotelematics"
 )
@@ -215,4 +216,39 @@ func (h *VideoTelematicsHandlers) WebHoldEvidence(w http.ResponseWriter, r *http
 		return
 	}
 	http.Redirect(w, r, "/video", http.StatusSeeOther)
+}
+
+// service builds the video telematics service used by the video handlers.
+func (h *VideoTelematicsHandlers) service() *videotelematics.Service {
+	mediaServerURL := ""
+	if h.Config != nil {
+		mediaServerURL = h.Config.Video.MediaServerURL
+	}
+	return videotelematics.NewService(videotelematics.NewSQLRepository(h.DB), mediaServerURL, h.mismatchAlerter())
+}
+
+// registerEvidenceAPIRoutes mounts the evidence archive JSON endpoints.
+func (h *VideoTelematicsHandlers) registerEvidenceAPIRoutes(r chi.Router) {
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/events/{id}/evidence", h.APIArchiveEvidence)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/events/{id}/face-match", h.APIGetFaceMatch)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence", h.APIListEvidence)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence/{id}", h.APIGetEvidence)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/evidence/{id}/hold", h.APIHoldEvidence)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence/{id}/export", h.APIExportEvidence)
+}
+
+// registerEvidenceWebRoutes mounts the evidence page actions.
+func (h *VideoTelematicsHandlers) registerEvidenceWebRoutes(r chi.Router) {
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/evidence/{id}/export", h.WebExportEvidence)
+	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/evidence/{id}/hold", h.WebHoldEvidence)
+}
+
+// dashboardEvidence loads the evidence strip for the video dashboard; a query
+// failure degrades to an empty strip rather than failing the whole page.
+func (h *VideoTelematicsHandlers) dashboardEvidence(ctx context.Context, tenantID string) []videotelematics.VideoEvidence {
+	evidence, _, err := h.service().ListEvidence(ctx, tenantID, videotelematics.EvidenceFilter{Limit: 25})
+	if err != nil {
+		return nil
+	}
+	return evidence
 }

@@ -1640,8 +1640,9 @@ func TestAllTemplatesRender(t *testing.T) {
 			},
 		}},
 		{"tyres_dashboard", "tyres_dashboard.html", map[string]interface{}{
-			"Title": "Tyre Management",
-			"User":  user,
+			"TPMSReadings": []tyre.TPMSReading{{}},
+			"Title":        "Tyre Management",
+			"User":         user,
 			"Extra": map[string]interface{}{
 				"Summary": &tyre.FleetTyreSummary{
 					TotalTyres:         10,

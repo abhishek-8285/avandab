@@ -3356,6 +3356,28 @@ type TenantUsageMeter struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
+type TpmsLatestReading struct {
+	TenantID   string    `json:"tenant_id"`
+	SensorID   string    `json:"sensor_id"`
+	ReadingID  string    `json:"reading_id"`
+	ObservedAt time.Time `json:"observed_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type TpmsReading struct {
+	ID           string         `json:"id"`
+	TenantID     string         `json:"tenant_id"`
+	SensorID     string         `json:"sensor_id"`
+	TyreID       sql.NullString `json:"tyre_id"`
+	VehicleID    sql.NullString `json:"vehicle_id"`
+	AxlePosition string         `json:"axle_position"`
+	PressureKpa  float64        `json:"pressure_kpa"`
+	TempC        float64        `json:"temp_c"`
+	BatteryPct   sql.NullInt64  `json:"battery_pct"`
+	ObservedAt   time.Time      `json:"observed_at"`
+	ReceivedAt   time.Time      `json:"received_at"`
+}
+
 type TrailerCoupling struct {
 	ID                   string          `json:"id"`
 	TenantID             string          `json:"tenant_id"`
@@ -3568,6 +3590,18 @@ type TyreInspection struct {
 	InspectorName  string          `json:"inspector_name"`
 	Notes          string          `json:"notes"`
 	CreatedAt      time.Time       `json:"created_at"`
+}
+
+type TyrePressureSpec struct {
+	TyreID              string          `json:"tyre_id"`
+	TenantID            string          `json:"tenant_id"`
+	SensorID            sql.NullString  `json:"sensor_id"`
+	RecommendedKpa      float64         `json:"recommended_kpa"`
+	MinKpa              sql.NullFloat64 `json:"min_kpa"`
+	MaxTempC            float64         `json:"max_temp_c"`
+	OfflineAfterSeconds int64           `json:"offline_after_seconds"`
+	CreatedAt           time.Time       `json:"created_at"`
+	UpdatedAt           time.Time       `json:"updated_at"`
 }
 
 type TyreRfidRead struct {

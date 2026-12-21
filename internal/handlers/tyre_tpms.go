@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	alertpipeline "transport-app/internal/alerts/pipeline"
+	"transport-app/internal/middleware"
 	"transport-app/internal/shared"
 	"transport-app/internal/tyre"
 )
@@ -113,4 +114,12 @@ func writeTPMSError(w http.ResponseWriter, err error) {
 	default:
 		WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "tpms request failed"})
 	}
+}
+
+// registerTPMSRoutes mounts the TPMS reading/ingest endpoints on the tyre API.
+func (h *TyreHandlers) registerTPMSRoutes(r chi.Router) {
+	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/tpms", h.APIListTPMSReadings)
+	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/tpms/frames", h.APIIngestTPMSFrame)
+	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/{id}/tpms", h.APIGetTyreTPMS)
+	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/{id}/tpms/spec", h.APIUpsertPressureSpec)
 }

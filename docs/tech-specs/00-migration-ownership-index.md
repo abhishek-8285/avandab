@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00228_journal_voucher_source_unique.sql`; next free slot is `00229`.
+`00237_tpms_pressure_ingest_alert_ivr.sql`; next free slot is `00238`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
