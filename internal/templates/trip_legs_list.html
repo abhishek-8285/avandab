@@ -16,11 +16,11 @@
             {{range .Legs}}
             <tr class="hover:bg-surface-container-low transition-colors">
                 <td class="px-3 py-2.5 tabular-nums">{{.LegSequence}}</td>
-                <td class="px-3 py-2.5"><span class="inline-flex px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold uppercase">{{.LegType}}</span></td>
-                <td class="px-3 py-2.5"><a href="/trips/{{.ID}}" class="font-data-mono font-bold text-primary hover:underline text-decoration-none">{{.TripNumber}}</a></td>
+                <td class="px-3 py-2.5"><span class="inline-flex px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold uppercase">{{.LegType}}</span></td>
+                <td class="px-3 py-2.5"><a href="/trips/{{.ID}}" class="font-data-mono font-semibold text-primary hover:underline text-decoration-none">{{.TripNumber}}</a></td>
                 <td class="px-3 py-2.5">{{.RouteSource}} → {{.RouteDestination}}</td>
                 <td class="px-3 py-2.5">{{if .VehicleNumber}}{{.VehicleNumber}}{{else}}—{{end}}</td>
-                <td class="px-3 py-2.5"><span class="status-badge inline-flex items-center px-2 py-1 text-xs font-bold rounded-full {{statusBadge .Status}}">{{.Status}}</span></td>
+                <td class="px-3 py-2.5"><span class="status-badge inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full {{statusBadge .Status}}">{{.Status}}</span></td>
                 <td class="px-3 py-2.5 text-right tabular-nums">{{datetime .DepartureTime}}</td>
             </tr>
             {{end}}

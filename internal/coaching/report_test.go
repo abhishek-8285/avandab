@@ -218,16 +218,16 @@ func TestDeliveryStateMachine(t *testing.T) {
 		want    coaching.DeliveryStatus
 		wantErr bool
 	}{
-		{"enqueue", coaching.DeliveryPending, coaching.DeliveryEnqueued, coaching.DeliveryPending, false},
-		{"delivered", coaching.DeliveryPending, coaching.DeliveryDelivered, coaching.DeliverySent, false},
-		{"failed", coaching.DeliveryPending, coaching.DeliveryFailure, coaching.DeliveryFailed, false},
-		{"skipped", coaching.DeliveryPending, coaching.DeliverySkip, coaching.DeliverySkipped, false},
-		{"retry", coaching.DeliveryFailed, coaching.DeliveryRetry, coaching.DeliveryPending, false},
-		{"retry keeps failure", coaching.DeliveryFailed, coaching.DeliveryFailure, coaching.DeliveryFailed, false},
-		{"sent is terminal", coaching.DeliverySent, coaching.DeliveryRetry, "", true},
-		{"skipped is terminal", coaching.DeliverySkipped, coaching.DeliveryRetry, "", true},
-		{"pending cannot retry", coaching.DeliveryPending, coaching.DeliveryRetry, "", true},
-		{"failed cannot deliver", coaching.DeliveryFailed, coaching.DeliveryDelivered, "", true},
+		{"enqueue", coaching.DeliveryStatus(coaching.DeliveryPending), coaching.DeliveryEnqueued, coaching.DeliveryStatus(coaching.DeliveryPending), false},
+		{"delivered", coaching.DeliveryStatus(coaching.DeliveryPending), coaching.DeliveryDelivered, coaching.DeliveryStatus(coaching.DeliverySent), false},
+		{"failed", coaching.DeliveryStatus(coaching.DeliveryPending), coaching.DeliveryFailure, coaching.DeliveryStatus(coaching.DeliveryFailed), false},
+		{"skipped", coaching.DeliveryStatus(coaching.DeliveryPending), coaching.DeliverySkip, coaching.DeliveryStatus(coaching.DeliverySkipped), false},
+		{"retry", coaching.DeliveryStatus(coaching.DeliveryFailed), coaching.DeliveryRetry, coaching.DeliveryStatus(coaching.DeliveryPending), false},
+		{"retry keeps failure", coaching.DeliveryStatus(coaching.DeliveryFailed), coaching.DeliveryFailure, coaching.DeliveryStatus(coaching.DeliveryFailed), false},
+		{"sent is terminal", coaching.DeliveryStatus(coaching.DeliverySent), coaching.DeliveryRetry, "", true},
+		{"skipped is terminal", coaching.DeliveryStatus(coaching.DeliverySkipped), coaching.DeliveryRetry, "", true},
+		{"pending cannot retry", coaching.DeliveryStatus(coaching.DeliveryPending), coaching.DeliveryRetry, "", true},
+		{"failed cannot deliver", coaching.DeliveryStatus(coaching.DeliveryFailed), coaching.DeliveryDelivered, "", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -254,8 +254,8 @@ func TestDelivery_ReconcileAndRetry(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, reports, 1)
 	rep := reports[0].Report
-	assert.Equal(t, coaching.ChannelEmail, rep.DeliveryChannel)
-	assert.Equal(t, coaching.DeliveryPending, rep.DeliveryStatus, "email waits for the comm_outbox worker")
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelEmail), rep.DeliveryChannel)
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliveryPending), rep.DeliveryStatus, "email waits for the comm_outbox worker")
 
 	// The worker sent it.
 	_, err = db.Exec(`UPDATE comm_outbox SET status = 'sent', sent_at = '2026-12-20 11:00:00' WHERE id = ?`, coaching.OutboxID(rep.ID))
@@ -266,7 +266,7 @@ func TestDelivery_ReconcileAndRetry(t *testing.T) {
 
 	sent, err := svc.GetReport(ctx, "tenant-A", rep.ID)
 	require.NoError(t, err)
-	assert.Equal(t, coaching.DeliverySent, sent.DeliveryStatus)
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliverySent), sent.DeliveryStatus)
 	assert.NotNil(t, sent.DeliveredAt)
 
 	_, err = svc.RetryDelivery(ctx, "tenant-A", rep.ID)
@@ -275,8 +275,8 @@ func TestDelivery_ReconcileAndRetry(t *testing.T) {
 	inApp, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A2"})
 	require.NoError(t, err)
 	require.Len(t, inApp, 1)
-	assert.Equal(t, coaching.ChannelInApp, inApp[0].DeliveryChannel, "no email falls back to in-app")
-	assert.Equal(t, coaching.DeliverySent, inApp[0].DeliveryStatus)
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelInApp), inApp[0].DeliveryChannel, "no email falls back to in-app")
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliverySent), inApp[0].DeliveryStatus)
 
 	// Next week: a dead outbox row becomes a FAILED report and can be retried.
 	nextWeek := testWeek.AddDate(0, 0, 7)
@@ -294,11 +294,11 @@ func TestDelivery_ReconcileAndRetry(t *testing.T) {
 	assert.Equal(t, 1, changed)
 	reconciled, err := svc.GetReport(ctx, "tenant-A", failedRep.ID)
 	require.NoError(t, err)
-	assert.Equal(t, coaching.DeliveryFailed, reconciled.DeliveryStatus)
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliveryFailed), reconciled.DeliveryStatus)
 
 	retried, err := svc.RetryDelivery(ctx, "tenant-A", failedRep.ID)
 	require.NoError(t, err)
-	assert.Equal(t, coaching.DeliveryPending, retried.DeliveryStatus)
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliveryPending), retried.DeliveryStatus)
 	var status string
 	var attempts int
 	require.NoError(t, db.QueryRow(`SELECT status, attempts FROM comm_outbox WHERE id = ?`, coaching.OutboxID(failedRep.ID)).Scan(&status, &attempts))
@@ -455,7 +455,7 @@ func TestRetryDelivery_RequiresFrozenReport(t *testing.T) {
 	after, err := svc.GetReport(ctx, "tenant-A", reports[0].ID)
 	require.NoError(t, err)
 	assert.Equal(t, hashBefore, after.ContentHash, "retry must not regenerate content")
-	assert.Equal(t, coaching.DeliveryPending, after.DeliveryStatus)
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliveryPending), after.DeliveryStatus)
 }
 
 func TestResolveDelivery_ChannelPolicy(t *testing.T) {
@@ -464,25 +464,25 @@ func TestResolveDelivery_ChannelPolicy(t *testing.T) {
 	noOptIn := coaching.DriverRef{Email: "d@example.com", Phone: "+9198"}
 
 	ch, to, skip := coaching.ResolveDelivery("EMAIL", withEmail)
-	assert.Equal(t, coaching.ChannelEmail, ch)
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelEmail), ch)
 	assert.Equal(t, "d@example.com", to)
 	assert.Empty(t, skip)
 
 	ch, _, skip = coaching.ResolveDelivery("EMAIL", noEmail)
-	assert.Equal(t, coaching.ChannelInApp, ch, "email without address falls back to in-app")
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelInApp), ch, "email without address falls back to in-app")
 	assert.Empty(t, skip)
 
 	ch, to, skip = coaching.ResolveDelivery("WHATSAPP", withEmail)
-	assert.Equal(t, coaching.ChannelWhatsApp, ch)
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelWhatsApp), ch)
 	assert.Equal(t, "+9198", to)
 	assert.Empty(t, skip)
 
 	ch, _, skip = coaching.ResolveDelivery("WHATSAPP", noOptIn)
-	assert.Equal(t, coaching.ChannelWhatsApp, ch)
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelWhatsApp), ch)
 	assert.Contains(t, skip, "opted in", "whatsapp needs explicit consent")
 
 	ch, _, skip = coaching.ResolveDelivery("SMS", withEmail)
-	assert.Equal(t, coaching.ChannelSMS, ch)
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelSMS), ch)
 	assert.NotEmpty(t, skip, "comm_outbox cannot carry SMS")
 }
 
@@ -500,13 +500,13 @@ func TestGenerateWeekly_WhatsAppRequiresOptIn(t *testing.T) {
 	optedIn, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A1"})
 	require.NoError(t, err)
 	require.Len(t, optedIn, 1)
-	assert.Equal(t, coaching.ChannelWhatsApp, optedIn[0].DeliveryChannel)
-	assert.Equal(t, coaching.DeliveryPending, optedIn[0].DeliveryStatus)
+	assert.Equal(t, coaching.DeliveryChannel(coaching.ChannelWhatsApp), optedIn[0].DeliveryChannel)
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliveryPending), optedIn[0].DeliveryStatus)
 
 	noConsent, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A2"})
 	require.NoError(t, err)
 	require.Len(t, noConsent, 1)
-	assert.Equal(t, coaching.DeliverySkipped, noConsent[0].DeliveryStatus)
+	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliverySkipped), noConsent[0].DeliveryStatus)
 	assert.Contains(t, noConsent[0].DeliveryError, "opted in")
 }
 

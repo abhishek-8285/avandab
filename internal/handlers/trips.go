@@ -112,16 +112,13 @@ func (h *TripHandlers) init() {
 		h.blockBreakdownUC = tripapp.NewBlockVehicleForBreakdownUseCase(h.DB)
 		h.mirrorPODUC = tripapp.NewMirrorPODArtifactsUseCase(h.DB)
 		h.detRepo = geofencerepo.NewEventLogRepository(h.DB)
-		h.listLegsUC = tripapp.NewListLegsUseCase(uowImpl)
-		h.refreshRollupUC = tripapp.NewRefreshRollupUseCase(uowImpl)
-		h.listRollupsUC = tripapp.NewListRollupsUseCase(uowImpl)
+		h.initSecondaryJobUseCases(uowImpl)
 	}
 }
 
 func (h *TripHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/", h.List)
-	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/analytics", h.SecondaryJobAnalytics)
-	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "update")).Post("/analytics/refresh", h.RefreshSecondaryJobRollup)
+	h.secondaryJobRoutes(r)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "create")).Get("/new", h.New)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "create")).Post("/new", h.Create)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/{id}", h.View)

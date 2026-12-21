@@ -8,14 +8,14 @@
             <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-violet-500 to-cyan-400 opacity-80"></div>
             <div class="p-5 flex justify-between items-start gap-4 flex-wrap">
                 <div class="min-w-0">
-                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-on-surface font-display inline-flex items-center gap-2 flex-wrap">
+                    <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-on-surface font-display inline-flex items-center gap-2 flex-wrap">
                         {{.Trip.RouteSource}}
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-secondary shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                         {{.Trip.RouteDestination}}
                     </h1>
                     <div class="flex items-center gap-3 mt-1 flex-wrap">
-                        <span class="font-data-mono text-sm font-bold text-primary tabular-nums">{{.Trip.TripNumber}}</span>
-                        <span class="status-badge inline-flex items-center gap-1.5 px-2 py-1 text-xs font-bold rounded-full {{statusBadge .Trip.Status}}"><span class="w-1.5 h-1.5 rounded-full bg-current opacity-60"></span>{{.Trip.Status}}</span>
+                        <span class="font-data-mono text-sm font-semibold text-primary tabular-nums">{{.Trip.TripNumber}}</span>
+                        <span class="status-badge inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold rounded-full {{statusBadge .Trip.Status}}"><span class="w-1.5 h-1.5 rounded-full bg-current opacity-60"></span>{{.Trip.Status}}</span>
                         <span class="text-xs text-text-muted">· Created <span class="tabular-nums">{{datetime .Trip.CreatedAt}}</span></span>
                     </div>
                 </div>
@@ -59,7 +59,7 @@
         <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="legs" data-m-open="0" open>
             <summary class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 cursor-pointer">
                 <div>
-                    <h3 class="text-sm font-bold text-on-surface">Secondary Legs</h3>
+                    <h3 class="text-sm font-semibold text-on-surface">Secondary Legs</h3>
                     <p class="text-xs text-text-muted">Feeder, onward, shuttle, transshipment and return sub-jobs</p>
                 </div>
                 <div class="flex items-center gap-3">

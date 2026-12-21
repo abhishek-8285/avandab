@@ -10,6 +10,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"transport-app/internal/middleware"
+	portsuow "transport-app/internal/shared/ports"
+
 	"transport-app/internal/shared"
 	tripapp "transport-app/internal/trip/application"
 	"transport-app/internal/trip/domain"
@@ -286,4 +289,18 @@ func (h *TripHandlers) RefreshSecondaryJobRollup(w http.ResponseWriter, r *http.
 		return
 	}
 	redirectLocal(w, r, "/trips/analytics?from="+from+"&to="+to)
+}
+
+// initSecondaryJobUseCases wires the secondary-leg use cases; kept here so
+// trips.go stays under its line ratchet.
+func (h *TripHandlers) initSecondaryJobUseCases(uowImpl portsuow.UnitOfWork) {
+	h.listLegsUC = tripapp.NewListLegsUseCase(uowImpl)
+	h.refreshRollupUC = tripapp.NewRefreshRollupUseCase(uowImpl)
+	h.listRollupsUC = tripapp.NewListRollupsUseCase(uowImpl)
+}
+
+// secondaryJobRoutes mounts the rollup analytics endpoints on the trips router.
+func (h *TripHandlers) secondaryJobRoutes(r chi.Router) {
+	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "read")).Get("/analytics", h.SecondaryJobAnalytics)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "trips", "update")).Post("/analytics/refresh", h.RefreshSecondaryJobRollup)
 }
