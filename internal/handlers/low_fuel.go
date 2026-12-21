@@ -38,7 +38,7 @@ func (h *LowFuelHandlers) svc() *lowfuel.Service {
 // Routes mounts the low-fuel console and JSON twins.
 func (h *LowFuelHandlers) Routes(r chi.Router) {
 	read := middleware.ResourcePermission(h.AuthSrv, "alerts", "read")
-	create := middleware.ResourcePermission(h.AuthSrv, "alerts", "create")
+	create := middleware.ResourcePermission(h.AuthSrv, "alerts", "update")
 	update := middleware.ResourcePermission(h.AuthSrv, "alerts", "update")
 
 	r.With(read).Get("/", h.Page)

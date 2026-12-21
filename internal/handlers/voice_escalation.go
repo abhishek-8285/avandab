@@ -34,7 +34,7 @@ func (h *VoiceEscalationHandlers) svc() *voiceescalation.Service {
 // Routes mounts the ladder console and JSON twins.
 func (h *VoiceEscalationHandlers) Routes(r chi.Router) {
 	read := middleware.ResourcePermission(h.AuthSrv, "alerts", "read")
-	create := middleware.ResourcePermission(h.AuthSrv, "alerts", "create")
+	create := middleware.ResourcePermission(h.AuthSrv, "alerts", "update")
 	update := middleware.ResourcePermission(h.AuthSrv, "alerts", "update")
 
 	r.With(read).Get("/", h.Page)

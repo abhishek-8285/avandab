@@ -12,6 +12,7 @@ import (
 
 	alertpipeline "transport-app/internal/alerts/pipeline"
 	alertrepo "transport-app/internal/alerts/repository"
+	"transport-app/internal/maintenance"
 	"transport-app/internal/middleware"
 	"transport-app/internal/shared"
 	"transport-app/internal/tyre"
@@ -220,4 +221,60 @@ func (a *tyreMismatchAlerter) RaiseMismatch(ctx context.Context, m tyre.RFIDMism
 		return "", err
 	}
 	return alert.ID, nil
+}
+
+// WebTyresDashboard renders the tyre lifecycle and CPKM management cockpit.
+func (h *TyreHandlers) WebTyresDashboard(w http.ResponseWriter, r *http.Request) {
+	tenantID := string(shared.TenantIDFromContext(r.Context()))
+	user, _ := h.getUserFromContext(r)
+
+	summary, err := h.service().GetFleetSummary(r.Context(), tenantID)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, "Failed to load tyre metrics", err.Error(), user)
+		return
+	}
+
+	statusFilter := r.URL.Query().Get("status")
+	tyres, _, err := h.service().ListTyres(r.Context(), tyre.TyreFilter{
+		TenantID: tenantID,
+		Status:   statusFilter,
+		Search:   r.URL.Query().Get("search"),
+		Limit:    50,
+	})
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError, "Failed to load tyres", err.Error(), user)
+		return
+	}
+
+	// Fetch vehicles for mounting dropdown
+	vehicleOptions := maintenance.VehicleOptions(r.Context(), h.DB, tenantID)
+	var allVehicles []map[string]string
+	for _, v := range vehicleOptions {
+		allVehicles = append(allVehicles, map[string]string{
+			"ID":                 v.ID,
+			"VehicleNumber":      v.VehicleNumber,
+			"RegistrationNumber": v.RegistrationNumber,
+		})
+	}
+
+	// RFID reader registry + mismatch exception queue (00222). Read-only on
+	// the dashboard; a query failure must not take down the tyre cockpit.
+	readers, _ := h.rfidService().ListReaders(r.Context(), tenantID)
+	exceptions, exceptionTotal, _ := h.rfidService().ListExceptions(r.Context(), tenantID, 10, 0)
+
+	data := PageData{
+		Title: "Tyre Management",
+		User:  user,
+		Extra: map[string]interface{}{
+			"Summary":            summary,
+			"Tyres":              tyres,
+			"AllVehicles":        allVehicles,
+			"Status":             statusFilter,
+			"RFIDReaders":        readers,
+			"RFIDExceptions":     exceptions,
+			"RFIDExceptionTotal": exceptionTotal,
+		},
+	}
+
+	h.renderPage(w, r, "tyres_dashboard.html", data)
 }

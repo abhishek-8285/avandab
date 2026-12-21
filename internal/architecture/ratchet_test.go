@@ -70,7 +70,7 @@ func handlerLineCaps() map[string]int {
 		"invoices.go":             952,
 		"zmotm_reports.go":        476,
 		"reports.go":              1146,
-		"maintenance.go":          1081,
+		"maintenance.go":          1035,
 		"auth.go":                 1000,
 		"share.go":                826,
 		"vehicles.go":             770,
