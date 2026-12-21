@@ -520,3 +520,51 @@ func TestGenerateFromDate_InvalidDate(t *testing.T) {
 	_, err = svc.GetReport(context.Background(), "tenant-A", "missing")
 	require.True(t, errors.Is(err, coaching.ErrNotFound))
 }
+
+// Retry re-checks WhatsApp consent: an opt-out after the first attempt must
+// block the requeue instead of bypassing ResolveDelivery.
+func TestRetryDeliveryRechecksWhatsAppConsent(t *testing.T) {
+	db := newCoachingTestDB(t)
+	seedCoachingOrg(t, db)
+	ctx := context.Background()
+	_, err := db.Exec(`UPDATE company_config SET value = 'WHATSAPP'
+		WHERE tenant_id = 'tenant-A' AND key = 'coaching.report_channel'`)
+	require.NoError(t, err)
+
+	svc := newCoachingService(t, db)
+	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	require.NoError(t, err)
+	reports, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A1"})
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	rep := reports[0].Report
+
+	_, err = db.Exec(`UPDATE comm_outbox SET status = 'dead', attempts = 5 WHERE id = ?`, coaching.OutboxID(rep.ID))
+	require.NoError(t, err)
+	_, err = svc.ReconcileDelivery(ctx, "tenant-A")
+	require.NoError(t, err)
+
+	// Driver withdraws coaching consent before the operator retries.
+	_, err = db.Exec(`UPDATE drivers SET coaching_opt_in = 0 WHERE id = 'drv-A1'`)
+	require.NoError(t, err)
+
+	_, err = svc.RetryDelivery(ctx, "tenant-A", rep.ID)
+	require.Error(t, err, "retry must not requeue WhatsApp without consent")
+	assert.Contains(t, err.Error(), "opted in")
+}
+
+// EventStats is tenant-scoped even when the driver id belongs to another tenant.
+func TestEventStatsTenantScoped(t *testing.T) {
+	db := newCoachingTestDB(t)
+	seedCoachingOrg(t, db)
+	ctx := context.Background()
+	occurred := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	_, err := db.Exec(`INSERT INTO driver_behaviour_events (id, driver_id, event_type, severity, weight, occurred_at)
+		VALUES ('dbe-b1', 'drv-B1', 'harsh_braking', 'high', 2, ?)`, occurred.Format(time.RFC3339))
+	require.NoError(t, err)
+
+	repo := coaching.NewReportRepository(db)
+	stats, err := repo.EventStats(ctx, "tenant-A", "drv-B1", occurred.Add(-time.Hour), occurred.Add(time.Hour))
+	require.NoError(t, err)
+	assert.Empty(t, stats.BehaviourBySeverity, "tenant A must not see tenant B's behaviour events")
+}
