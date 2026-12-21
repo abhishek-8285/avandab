@@ -161,10 +161,12 @@ func TestAckStateMachineGuardsAndTimeline(t *testing.T) {
 	ctx := context.Background()
 
 	cmd, err := svc.RequestLockdown(ctx, lockdown.RequestInput{
-		TenantID: "tenant-a", VehicleID: "veh-s", RequireApproval: boolPtr(false),
+		TenantID: "tenant-a", VehicleID: "veh-s",
 	})
 	require.NoError(t, err)
-	assert.Equal(t, lockdown.ApprovalApproved, cmd.ApprovalStatus)
+	assert.Equal(t, lockdown.ApprovalPending, cmd.ApprovalStatus)
+	_, err = svc.Approve(ctx, "tenant-a", cmd.ID, "admin", "")
+	require.NoError(t, err)
 
 	// Cannot ack before dispatch.
 	_, err = svc.Ack(ctx, "tenant-a", cmd.ID, "dev-1", "OK", "device")
@@ -282,3 +284,153 @@ func TestTenantIsolation(t *testing.T) {
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+func seedSpeed(t *testing.T, db *sql.DB, vehicleID, tenant string, speed float64) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO vehicle_latest_position
+		(vehicle_id, tenant_id, device_time, latitude, longitude, speed)
+		VALUES ($1, $2, datetime('now'), 19.0, 72.0, $3)`, vehicleID, tenant, speed)
+	require.NoError(t, err)
+}
+
+// A non-safe-stop lockdown must be refused while the truck moves, and Dispatch
+// re-checks the frozen payload instead of trusting request-time state.
+func TestSafeStopEnforcedAtRequestAndDispatch(t *testing.T) {
+	db := openTestDB(t)
+	seedVehicle(t, db, "veh-m", "tenant-a")
+	svc := newService(t, db, nil)
+	ctx := context.Background()
+
+	// No telemetry at all: cannot prove stationary, so fail closed.
+	_, err := svc.RequestLockdown(ctx, lockdown.RequestInput{
+		TenantID: "tenant-a", VehicleID: "veh-m", SafeStop: boolPtr(false),
+	})
+	assert.ErrorIs(t, err, lockdown.ErrUnsafeMotion)
+
+	seedSpeed(t, db, "veh-m", "tenant-a", 40)
+	_, err = svc.RequestLockdown(ctx, lockdown.RequestInput{
+		TenantID: "tenant-a", VehicleID: "veh-m", SafeStop: boolPtr(false),
+	})
+	assert.ErrorIs(t, err, lockdown.ErrUnsafeMotion)
+
+	// Stationary is accepted; the vehicle then starts moving before dispatch.
+	_, err = db.Exec(`UPDATE vehicle_latest_position SET speed = 0 WHERE vehicle_id = 'veh-m'`)
+	require.NoError(t, err)
+	cmd, err := svc.RequestLockdown(ctx, lockdown.RequestInput{
+		TenantID: "tenant-a", VehicleID: "veh-m", SafeStop: boolPtr(false),
+	})
+	require.NoError(t, err)
+	_, err = svc.Approve(ctx, "tenant-a", cmd.ID, "admin", "")
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE vehicle_latest_position SET speed = 55 WHERE vehicle_id = 'veh-m'`)
+	require.NoError(t, err)
+	_, err = svc.Dispatch(ctx, "tenant-a", cmd.ID, "ops")
+	assert.ErrorIs(t, err, lockdown.ErrUnsafeMotion)
+}
+
+// Maker-checker: the requester cannot approve their own command.
+func TestApproveRejectsSelfApproval(t *testing.T) {
+	db := openTestDB(t)
+	seedVehicle(t, db, "veh-a2", "tenant-a")
+	svc := newService(t, db, nil)
+	ctx := context.Background()
+
+	cmd, err := svc.RequestLockdown(ctx, lockdown.RequestInput{
+		TenantID: "tenant-a", VehicleID: "veh-a2", IssuedBy: "admin",
+	})
+	require.NoError(t, err)
+	_, err = svc.Approve(ctx, "tenant-a", cmd.ID, "admin", "self")
+	assert.ErrorIs(t, err, lockdown.ErrSelfApproval)
+
+	approved, err := svc.Approve(ctx, "tenant-a", cmd.ID, "supervisor", "verified")
+	require.NoError(t, err)
+	assert.Equal(t, lockdown.ApprovalApproved, approved.ApprovalStatus)
+}
+
+// An expired command can neither be approved nor dispatched.
+func TestExpiredCommandCannotBeApprovedOrDispatched(t *testing.T) {
+	db := openTestDB(t)
+	seedVehicle(t, db, "veh-x", "tenant-a")
+	now := time.Now().UTC()
+	svc := newService(t, db, &now)
+	ctx := context.Background()
+
+	cmd, err := svc.RequestLockdown(ctx, lockdown.RequestInput{
+		TenantID: "tenant-a", VehicleID: "veh-x", TTL: time.Minute,
+	})
+	require.NoError(t, err)
+	now = now.Add(2 * time.Minute)
+	_, err = svc.Approve(ctx, "tenant-a", cmd.ID, "admin", "")
+	assert.ErrorIs(t, err, lockdown.ErrExpired)
+
+	// Approved in time, expired before dispatch.
+	now = now.Add(-2 * time.Minute)
+	_, err = svc.Approve(ctx, "tenant-a", cmd.ID, "admin", "")
+	require.NoError(t, err)
+	now = now.Add(2 * time.Minute)
+	_, err = svc.Dispatch(ctx, "tenant-a", cmd.ID, "ops")
+	assert.ErrorIs(t, err, lockdown.ErrExpired)
+}
+
+// A pending UNLOCK blocks a new LOCKDOWN (one physical command per vehicle),
+// even though the acknowledged lockdown it releases is excluded.
+func TestSingleInFlightAcrossModes(t *testing.T) {
+	db := openTestDB(t)
+	seedVehicle(t, db, "veh-o", "tenant-a")
+	svc := newService(t, db, nil)
+	ctx := context.Background()
+
+	lock, err := svc.RequestLockdown(ctx, lockdown.RequestInput{TenantID: "tenant-a", VehicleID: "veh-o"})
+	require.NoError(t, err)
+	_, err = svc.Approve(ctx, "tenant-a", lock.ID, "admin", "")
+	require.NoError(t, err)
+	_, err = svc.Dispatch(ctx, "tenant-a", lock.ID, "ops")
+	require.NoError(t, err)
+	_, err = svc.Ack(ctx, "tenant-a", lock.ID, "dev-1", "OK", "device")
+	require.NoError(t, err)
+	_, err = svc.Complete(ctx, "tenant-a", lock.ID, "device")
+	require.NoError(t, err)
+
+	_, err = svc.RequestUnlock(ctx, lockdown.UnlockInput{TenantID: "tenant-a", VehicleID: "veh-o"})
+	require.NoError(t, err)
+
+	_, err = svc.RequestLockdown(ctx, lockdown.RequestInput{TenantID: "tenant-a", VehicleID: "veh-o"})
+	assert.ErrorIs(t, err, lockdown.ErrAlreadyInFlight)
+}
+
+// A late ack must not project over a newer active command.
+func TestLateAckDoesNotReleaseRelockedVehicle(t *testing.T) {
+	db := openTestDB(t)
+	seedVehicle(t, db, "veh-l", "tenant-a")
+	svc := newService(t, db, nil)
+	ctx := context.Background()
+
+	lock, err := svc.RequestLockdown(ctx, lockdown.RequestInput{TenantID: "tenant-a", VehicleID: "veh-l"})
+	require.NoError(t, err)
+	_, err = svc.Approve(ctx, "tenant-a", lock.ID, "admin", "")
+	require.NoError(t, err)
+	_, err = svc.Dispatch(ctx, "tenant-a", lock.ID, "ops")
+	require.NoError(t, err)
+	_, err = svc.Ack(ctx, "tenant-a", lock.ID, "dev-1", "OK", "device")
+	require.NoError(t, err)
+
+	unlock, err := svc.RequestUnlock(ctx, lockdown.UnlockInput{TenantID: "tenant-a", VehicleID: "veh-l"})
+	require.NoError(t, err)
+	_, err = svc.Approve(ctx, "tenant-a", unlock.ID, "admin", "")
+	require.NoError(t, err)
+	_, err = svc.Dispatch(ctx, "tenant-a", unlock.ID, "ops")
+	require.NoError(t, err)
+
+	// Simulate the vehicle being re-locked under a newer command while the
+	// unlock ack was still in transit.
+	_, err = db.Exec(`UPDATE vehicle_lockdown_states SET status = 'locked', active_command_id = $1
+		WHERE vehicle_id = 'veh-l'`, lock.ID)
+	require.NoError(t, err)
+
+	_, err = svc.Ack(ctx, "tenant-a", unlock.ID, "dev-2", "OK", "device")
+	require.NoError(t, err)
+	state, err := svc.State(ctx, "tenant-a", "veh-l")
+	require.NoError(t, err)
+	assert.Equal(t, lockdown.StateLocked, state.Status, "late unlock ack must not release the re-locked vehicle")
+	assert.Equal(t, lock.ID, state.ActiveCommandID)
+}

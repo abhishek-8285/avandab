@@ -118,7 +118,6 @@ func (h *LockdownHandlers) DetailJSON(w http.ResponseWriter, r *http.Request) {
 
 func (h *LockdownHandlers) Request(w http.ResponseWriter, r *http.Request) {
 	safeStop := r.PostFormValue("safe_stop") != ""
-	requireApproval := r.PostFormValue("auto_approve") == ""
 	var ttl time.Duration
 	if v := strings.TrimSpace(r.PostFormValue("ttl_minutes")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
@@ -126,15 +125,14 @@ func (h *LockdownHandlers) Request(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cmd, err := h.Svc.RequestLockdown(r.Context(), lockdown.RequestInput{
-		TenantID:        lockdownTenant(r),
-		VehicleID:       r.PostFormValue("vehicle_id"),
-		SourceAlertID:   r.PostFormValue("alert_id"),
-		Reason:          r.PostFormValue("reason"),
-		ReasonCode:      r.PostFormValue("reason_code"),
-		IssuedBy:        h.actor(r),
-		SafeStop:        &safeStop,
-		TTL:             ttl,
-		RequireApproval: &requireApproval,
+		TenantID:      lockdownTenant(r),
+		VehicleID:     r.PostFormValue("vehicle_id"),
+		SourceAlertID: r.PostFormValue("alert_id"),
+		Reason:        r.PostFormValue("reason"),
+		ReasonCode:    r.PostFormValue("reason_code"),
+		IssuedBy:      h.actor(r),
+		SafeStop:      &safeStop,
+		TTL:           ttl,
 	})
 	if err != nil {
 		h.lockdownActionError(w, r, err)
@@ -255,7 +253,9 @@ func (h *LockdownHandlers) lockdownActionError(w http.ResponseWriter, r *http.Re
 	case errors.Is(err, lockdown.ErrAlreadyInFlight):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, lockdown.ErrApprovalRequired), errors.Is(err, lockdown.ErrInvalidTransition),
-		errors.Is(err, lockdown.ErrOverrideMismatch), errors.Is(err, lockdown.ErrValidation):
+		errors.Is(err, lockdown.ErrOverrideMismatch), errors.Is(err, lockdown.ErrValidation),
+		errors.Is(err, lockdown.ErrUnsafeMotion), errors.Is(err, lockdown.ErrExpired),
+		errors.Is(err, lockdown.ErrSelfApproval):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 	default:
 		http.Error(w, "lockdown action failed", http.StatusInternalServerError)

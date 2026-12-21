@@ -31,9 +31,11 @@ func setupLockdownTestApp(t *testing.T) (*App, *chi.Mux) {
 	db := newReportsTestDB(t)
 	cfg := &config.Config{AppEnv: "testing", Port: "8080", PublicBaseURL: "https://example.test"}
 	authSvc := &mockAuthSvc{allowed: map[string]bool{
-		"reader-user:vehicles:read":   true,
-		"writer-user:vehicles:read":   true,
-		"writer-user:vehicles:update": true,
+		"reader-user:vehicles:read":     true,
+		"writer-user:vehicles:read":     true,
+		"writer-user:vehicles:update":   true,
+		"approver-user:vehicles:read":   true,
+		"approver-user:vehicles:update": true,
 	}}
 	tmpl, err := parseTemplates(authSvc)
 	require.NoError(t, err)
@@ -111,7 +113,10 @@ func TestLockdowns_RBACApprovalDispatchAckAndUnlock(t *testing.T) {
 	rec = lockdownRequest(r, http.MethodPost, "/lockdowns/"+cmdID+"/dispatch", "tenant-a", "writer-user", nil)
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 
-	rec = lockdownRequest(r, http.MethodPost, "/lockdowns/"+cmdID+"/approve", "tenant-a", "writer-user", url.Values{"note": {"ok"}})
+	// Maker-checker: the requester cannot approve their own command.
+	rec = lockdownRequest(r, http.MethodPost, "/lockdowns/"+cmdID+"/approve", "tenant-a", "writer-user", url.Values{"note": {"self"}})
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+	rec = lockdownRequest(r, http.MethodPost, "/lockdowns/"+cmdID+"/approve", "tenant-a", "approver-user", url.Values{"note": {"ok"}})
 	assert.Equal(t, http.StatusSeeOther, rec.Code)
 	rec = lockdownRequest(r, http.MethodPost, "/lockdowns/"+cmdID+"/dispatch", "tenant-a", "writer-user", nil)
 	assert.Equal(t, http.StatusSeeOther, rec.Code)
@@ -140,11 +145,17 @@ func TestLockdowns_RBACApprovalDispatchAckAndUnlock(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), cmdID)
 }
 
-func TestLockdowns_AutoApproveAndExpireRoute(t *testing.T) {
-	_, r := setupLockdownTestApp(t)
+func TestLockdowns_AutoApproveRemovedAndExpireRoute(t *testing.T) {
+	app, r := setupLockdownTestApp(t)
+	// auto_approve is no longer a form field: it must not skip the gate.
 	rec := lockdownRequest(r, http.MethodPost, "/lockdowns/", "tenant-a", "writer-user",
-		url.Values{"vehicle_id": {"veh-h"}, "auto_approve": {"on"}})
+		url.Values{"vehicle_id": {"veh-h"}, "safe_stop": {"on"}, "auto_approve": {"on"}})
 	assert.Equal(t, http.StatusSeeOther, rec.Code)
+
+	var approval string
+	require.NoError(t, app.DB.QueryRow(`SELECT COALESCE(approval_status,'') FROM vehicle_commands
+		WHERE vehicle_id = 'veh-h' AND request_mode = 'LOCKDOWN'`).Scan(&approval))
+	assert.Equal(t, lockdown.ApprovalPending, approval)
 
 	rec = lockdownRequest(r, http.MethodPost, "/lockdowns/expire", "tenant-a", "writer-user", nil)
 	assert.Equal(t, http.StatusSeeOther, rec.Code)
