@@ -30,7 +30,8 @@ func TestTripsByDate_MatchesTodayTrips(t *testing.T) {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		started_at DATETIME, reached_pickup_at DATETIME,
-		in_transit_at DATETIME, delivered_at DATETIME, completed_at DATETIME
+		in_transit_at DATETIME, delivered_at DATETIME, completed_at DATETIME,
+		leg_type TEXT NOT NULL DEFAULT 'primary', parent_trip_id TEXT
 	)`)
 	require.NoError(t, err)
 
@@ -38,6 +39,10 @@ func TestTripsByDate_MatchesTodayTrips(t *testing.T) {
 	// Stored exactly as the app writes departures ("2006-01-02 15:04:05").
 	_, err = dbConn.Exec(`INSERT INTO trips (id, trip_number, route_id, departure_time, status, tenant_id, version)
 		VALUES ('tr-today', 'TR-TODAY', 'route-1', ?, 'assigned', '1', 1)`, today+" 06:00:00")
+	require.NoError(t, err)
+	// A secondary leg of the same job must not be counted again.
+	_, err = dbConn.Exec(`INSERT INTO trips (id, trip_number, route_id, departure_time, status, tenant_id, version, leg_type, parent_trip_id)
+		VALUES ('tr-today-leg', 'TR-TODAY-LEG', 'route-1', ?, 'assigned', '1', 1, 'feeder', 'tr-today')`, today+" 07:00:00")
 	require.NoError(t, err)
 
 	repo := NewRepository(dbConn)

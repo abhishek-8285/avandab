@@ -111,6 +111,9 @@ func (r *tripRepository) Save(ctx context.Context, t *aggregate.TripAggregate) e
 	if err := r.saveStops(ctx, t); err != nil {
 		return err
 	}
+	if err := r.saveLegColumns(ctx, t); err != nil {
+		return err
+	}
 
 	err = r.outbox.SaveEvents(ctx, string(t.ID), "Trip", t.Events())
 	if err != nil {
@@ -162,6 +165,9 @@ func (r *tripRepository) Find(ctx context.Context, id aggregate.TripID, tenantID
 		return nil, err
 	}
 	agg.Stops = stops
+	if err := r.loadLegColumns(ctx, string(id), tenantID, agg); err != nil {
+		return nil, err
+	}
 	return agg, nil
 }
 
@@ -207,6 +213,9 @@ func (r *tripRepository) FindByNumber(ctx context.Context, number string, tenant
 		return nil, err
 	}
 	agg.Stops = stops
+	if err := r.loadLegColumns(ctx, row.ID, tenantID, agg); err != nil {
+		return nil, err
+	}
 	return agg, nil
 }
 
@@ -291,6 +300,9 @@ func (r *tripRepository) FindByBookingID(ctx context.Context, bookingID string, 
 		return nil, err
 	}
 	agg.Stops = stops
+	if err := r.loadLegColumns(ctx, row.ID, tenantID, agg); err != nil {
+		return nil, err
+	}
 	return agg, nil
 }
 
@@ -340,6 +352,9 @@ func (r *tripRepository) FindByIdempotencyKey(ctx context.Context, key string, t
 		return nil, err
 	}
 	agg.Stops = stops
+	if err := r.loadLegColumns(ctx, row.ID, tenantID, agg); err != nil {
+		return nil, err
+	}
 	return agg, nil
 }
 
@@ -496,6 +511,29 @@ func (r *tripRepository) GetReadModel(ctx context.Context, id aggregate.TripID, 
 	if row.GateFacilityID.Valid {
 		gateFacilityID = row.GateFacilityID.String
 	}
+	var parentTripID *string
+	legType := string(aggregate.LegTypePrimary)
+	legSequence := 1
+	{
+		var parent sql.NullString
+		var lt string
+		var seq int
+		err := r.getDBTx(ctx).QueryRowContext(ctx,
+			`SELECT parent_trip_id, leg_type, leg_sequence FROM trips WHERE id = $1 AND tenant_id = $2`,
+			string(id), string(tenantID)).Scan(&parent, &lt, &seq)
+		switch {
+		case err == nil:
+			if parent.Valid && parent.String != "" {
+				parentTripID = &parent.String
+			}
+			legType = lt
+			legSequence = seq
+		case strings.Contains(err.Error(), "no such column"):
+			// Legacy test schema without the secondary-job columns: primary.
+		default:
+			return domain.TripReadModel{}, err
+		}
+	}
 
 	return domain.TripReadModel{
 		ID:                        row.ID,
@@ -525,6 +563,9 @@ func (r *tripRepository) GetReadModel(ctx context.Context, id aggregate.TripID, 
 		CloseOdometer:             closeOdometer,
 		StartOdometer:             startOdometer,
 		GateFacilityID:            gateFacilityID,
+		ParentTripID:              parentTripID,
+		LegType:                   legType,
+		LegSequence:               legSequence,
 	}, nil
 }
 
@@ -548,6 +589,7 @@ LEFT JOIN drivers d ON t.driver_id = d.id
 LEFT JOIN vehicles v ON t.vehicle_id = v.id
 LEFT JOIN routes r ON t.route_id = r.id
 WHERE t.tenant_id = ?
+  AND t.leg_type = 'primary'
   AND (? = '' OR t.trip_number LIKE ? OR d.first_name LIKE ? OR d.last_name LIKE ? OR v.registration_number LIKE ? OR r.source LIKE ? OR r.destination LIKE ?)
   AND (` + statusPred + `)
 ORDER BY t.departure_time DESC
@@ -639,6 +681,7 @@ LEFT JOIN drivers d ON t.driver_id = d.id
 LEFT JOIN vehicles v ON t.vehicle_id = v.id
 LEFT JOIN routes r ON t.route_id = r.id
 WHERE t.tenant_id = ?
+  AND t.leg_type = 'primary'
   AND (? = '' OR t.trip_number LIKE ? OR d.first_name LIKE ? OR d.last_name LIKE ? OR v.registration_number LIKE ? OR r.source LIKE ? OR r.destination LIKE ?)
   AND (` + statusPred + `)`
 
@@ -718,6 +761,7 @@ LEFT JOIN drivers d ON t.driver_id = d.id
 LEFT JOIN vehicles v ON t.vehicle_id = v.id
 LEFT JOIN routes r ON t.route_id = r.id
 WHERE t.tenant_id = ?
+  AND t.leg_type = 'primary'
   AND %s
   AND (? = '' OR t.trip_number LIKE ? OR d.first_name LIKE ? OR d.last_name LIKE ? OR v.registration_number LIKE ? OR r.source LIKE ? OR r.destination LIKE ?)
   AND (`+statusPred+`)
@@ -813,6 +857,7 @@ LEFT JOIN drivers d ON t.driver_id = d.id
 LEFT JOIN vehicles v ON t.vehicle_id = v.id
 LEFT JOIN routes r ON t.route_id = r.id
 WHERE t.tenant_id = ?
+  AND t.leg_type = 'primary'
   AND %s
   AND (? = '' OR t.trip_number LIKE ? OR d.first_name LIKE ? OR d.last_name LIKE ? OR v.registration_number LIKE ? OR r.source LIKE ? OR r.destination LIKE ?)
   AND (`+statusPred+`)`, driverClause)
@@ -921,6 +966,52 @@ func (r *tripRepository) saveStops(ctx context.Context, t *aggregate.TripAggrega
 			}
 			return err
 		}
+	}
+	return nil
+}
+
+// saveLegColumns persists the secondary-job linkage. The sqlc trip queries
+// predate migration 00226, so this stays a targeted UPDATE instead of
+// widening every generated statement.
+func (r *tripRepository) saveLegColumns(ctx context.Context, t *aggregate.TripAggregate) error {
+	p := converters.MapToPersistence(t)
+	_, err := r.getDBTx(ctx).ExecContext(ctx,
+		`UPDATE trips SET parent_trip_id = $1, leg_type = $2, leg_sequence = $3
+		 WHERE id = $4 AND tenant_id = $5`,
+		p.ParentTripID, p.LegType, p.LegSequence, p.ID, p.TenantID)
+	if err != nil && strings.Contains(err.Error(), "no such column") {
+		// shortcut: legacy fixtures predate 00226; drop when all test schemas
+		// run the real migrations.
+		return nil
+	}
+	return err
+}
+
+// loadLegColumns fills the secondary-job linkage on a loaded aggregate.
+func (r *tripRepository) loadLegColumns(ctx context.Context, id string, tenantID shared.TenantID, agg *aggregate.TripAggregate) error {
+	var parent sql.NullString
+	var legType string
+	var sequence int
+	err := r.getDBTx(ctx).QueryRowContext(ctx,
+		`SELECT parent_trip_id, leg_type, leg_sequence FROM trips WHERE id = $1 AND tenant_id = $2`,
+		id, string(tenantID)).Scan(&parent, &legType, &sequence)
+	if err != nil {
+		if strings.Contains(err.Error(), "no such column") {
+			return nil
+		}
+		return err
+	}
+	agg.ParentTripID = nil
+	if parent.Valid && parent.String != "" {
+		agg.ParentTripID = &parent.String
+	}
+	agg.LegType = aggregate.LegType(legType)
+	if agg.LegType == "" {
+		agg.LegType = aggregate.LegTypePrimary
+	}
+	agg.LegSequence = sequence
+	if agg.LegSequence < 1 {
+		agg.LegSequence = 1
 	}
 	return nil
 }

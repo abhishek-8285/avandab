@@ -55,6 +55,48 @@
         {{template "multistop_timeline.html" (dict "Mode" "dispatcher" "Stops" .Stops "CurrentStop" .CurrentStop "Progression" .Progression)}}
         {{end}}
 
+        <!-- Secondary jobs: sub-legs under this primary trip -->
+        <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="legs" data-m-open="0" open>
+            <summary class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                    <h3 class="text-sm font-bold text-on-surface">Secondary Legs</h3>
+                    <p class="text-xs text-text-muted">Feeder, onward, shuttle, transshipment and return sub-jobs</p>
+                </div>
+                <div class="flex items-center gap-3">
+                <span class="inline-flex px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{if .Legs}}{{len .Legs}}{{else}}0{{end}}</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="vsec-chev w-4 h-4 shrink-0 text-text-muted"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+            </summary>
+            <div class="p-5 space-y-4">
+                {{if .Trip.ParentTripID}}
+                <p class="text-sm text-text-muted">This trip is a <span class="font-bold uppercase">{{.Trip.LegType}}</span> leg #{{.Trip.LegSequence}} of <a class="text-primary hover:underline text-decoration-none font-data-mono" href="/trips/{{nullString .Trip.ParentTripID}}">{{nullString .Trip.ParentTripID}}</a>.</p>
+                {{end}}
+                {{template "trip_legs_list.html" (dict "Legs" .Legs)}}
+                {{if not .Trip.ParentTripID}}
+                <form method="post" action="/trips/{{.Trip.ID}}/legs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end border-t border-border-subtle pt-4">
+                    <label class="block text-xs font-semibold text-text-muted">Leg type
+                        <select name="leg_type" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" required>
+                            {{range .LegTypes}}{{if .IsSecondary}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}
+                        </select>
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Route ID
+                        <input name="route_id" value="{{.Trip.RouteID}}" required class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Departure
+                        <input type="datetime-local" name="departure_time" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Sequence
+                        <input type="number" min="1" name="leg_sequence" placeholder="auto" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Remarks
+                        <input name="remarks" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <button type="submit" class="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-sm font-bold hover:opacity-90 transition">Add leg</button>
+                </form>
+                {{end}}
+            </div>
+        </details>
+
         {{with .FuelRollup}}
         <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="fuel" data-m-open="0" open>
             <summary class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 cursor-pointer">

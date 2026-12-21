@@ -40,6 +40,9 @@ type TripResponseDTO struct {
 	CloseOdometer             *float64   `json:"close_odometer"`
 	StartOdometer             *float64   `json:"start_odometer"`
 	GateFacilityID            string     `json:"gate_facility_id"`
+	ParentTripID              *string    `json:"parent_trip_id"`
+	LegType                   string     `json:"leg_type"`
+	LegSequence               int        `json:"leg_sequence"`
 }
 
 // VehicleRegistration returns VehicleRegistrationNumber for template compatibility.
@@ -105,6 +108,9 @@ func (uc *GetTripUseCase) Execute(ctx context.Context, query GetTripQuery) (Trip
 			CloseOdometer:             t.CloseOdometer,
 			StartOdometer:             t.StartOdometer,
 			GateFacilityID:            t.GateFacilityID,
+			ParentTripID:              t.ParentTripID,
+			LegType:                   t.LegType,
+			LegSequence:               t.LegSequence,
 		}
 		return nil
 	})

@@ -32,6 +32,9 @@ type SQLTripModel struct {
 	StartOdometer   sql.NullFloat64 `json:"start_odometer"`
 	GateFacilityID  sql.NullString  `json:"gate_facility_id"`
 	IdempotencyKey  sql.NullString  `json:"idempotency_key"`
+	ParentTripID    sql.NullString  `json:"parent_trip_id"`
+	LegType         string          `json:"leg_type"`
+	LegSequence     int             `json:"leg_sequence"`
 }
 
 func MapToAggregate(m SQLTripModel) *aggregate.TripAggregate {
@@ -110,6 +113,20 @@ func MapToAggregate(m SQLTripModel) *aggregate.TripAggregate {
 		gateFacilityID = m.GateFacilityID.String
 	}
 
+	var parentTripID *string
+	if m.ParentTripID.Valid {
+		val := m.ParentTripID.String
+		parentTripID = &val
+	}
+	legType := aggregate.LegType(m.LegType)
+	if legType == "" {
+		legType = aggregate.LegTypePrimary
+	}
+	legSequence := m.LegSequence
+	if legSequence < 1 {
+		legSequence = 1
+	}
+
 	return &aggregate.TripAggregate{
 		ID:              aggregate.TripID(m.ID),
 		TenantID:        shared.TenantID(m.TenantID),
@@ -130,6 +147,9 @@ func MapToAggregate(m SQLTripModel) *aggregate.TripAggregate {
 		CloseOdometer:   closeOdometer,
 		StartOdometer:   startOdometer,
 		GateFacilityID:  gateFacilityID,
+		ParentTripID:    parentTripID,
+		LegType:         legType,
+		LegSequence:     legSequence,
 		CreatedAt:       m.CreatedAt,
 		UpdatedAt:       m.UpdatedAt,
 		Version:         m.Version,
@@ -208,6 +228,19 @@ func MapToPersistence(agg *aggregate.TripAggregate) SQLTripModel {
 		idempotencyKey = sql.NullString{String: agg.IdempotencyKey, Valid: true}
 	}
 
+	var parentTripID sql.NullString
+	if agg.ParentTripID != nil {
+		parentTripID = sql.NullString{String: *agg.ParentTripID, Valid: true}
+	}
+	legType := string(agg.LegType)
+	if legType == "" {
+		legType = string(aggregate.LegTypePrimary)
+	}
+	legSequence := agg.LegSequence
+	if legSequence < 1 {
+		legSequence = 1
+	}
+
 	return SQLTripModel{
 		ID:              string(agg.ID),
 		TripNumber:      agg.TripNumber,
@@ -232,5 +265,8 @@ func MapToPersistence(agg *aggregate.TripAggregate) SQLTripModel {
 		StartOdometer:   startOdometer,
 		GateFacilityID:  gateFacilityID,
 		IdempotencyKey:  idempotencyKey,
+		ParentTripID:    parentTripID,
+		LegType:         legType,
+		LegSequence:     legSequence,
 	}
 }

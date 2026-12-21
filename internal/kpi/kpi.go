@@ -40,16 +40,36 @@ func monthStartDay() string {
 }
 
 func (s *Service) countByStatus(ctx context.Context, tenantID, table, column string) map[string]int {
+	return s.countByStatusWhere(ctx, tenantID, table, column, "")
+}
+
+// countByStatusWhere is countByStatus with an extra trusted predicate. Only
+// pass predicates built from constants, never user input.
+func (s *Service) countByStatusWhere(ctx context.Context, tenantID, table, column, where string) map[string]int {
 	out := map[string]int{}
 	if s == nil || s.db == nil {
 		return out
 	}
+	query := "SELECT " + column + ", COUNT(*) FROM " + table
+	if where != "" {
+		query += " WHERE " + where
+	}
+	if tenantID != "" {
+		if where != "" {
+			query += " AND"
+		} else {
+			query += " WHERE"
+		}
+		query += " tenant_id = ?"
+	}
+	query += " GROUP BY " + column
+
 	var rows *sql.Rows
 	var err error
 	if tenantID != "" {
-		rows, err = s.db.QueryContext(ctx, "SELECT "+column+", COUNT(*) FROM "+table+" WHERE tenant_id = ? GROUP BY "+column, tenantID)
+		rows, err = s.db.QueryContext(ctx, query, tenantID)
 	} else {
-		rows, err = s.db.QueryContext(ctx, "SELECT "+column+", COUNT(*) FROM "+table+" GROUP BY "+column)
+		rows, err = s.db.QueryContext(ctx, query)
 	}
 	if err != nil {
 		return out
@@ -124,9 +144,10 @@ func (s *Service) Bookings(ctx context.Context, tenantID string) []KPI {
 	}
 }
 
-// Trips returns the trips list KPI strip.
+// Trips returns the trips list KPI strip. Secondary legs are excluded: they
+// are sub-jobs of a primary trip and would double count every card.
 func (s *Service) Trips(ctx context.Context, tenantID string) []KPI {
-	byStatus := s.countByStatus(ctx, tenantID, "trips", "status")
+	byStatus := s.countByStatusWhere(ctx, tenantID, "trips", "status", "leg_type = 'primary'")
 	total := 0
 	for _, n := range byStatus {
 		total += n
@@ -136,12 +157,12 @@ func (s *Service) Trips(ctx context.Context, tenantID string) []KPI {
 		if tenantID != "" {
 			_ = s.db.QueryRowContext(ctx,
 				`SELECT COUNT(*) FROM trips
-				 WHERE substr(CAST(created_at AS TEXT), 1, 10) >= ? AND tenant_id = ?`, monthStartDay(), tenantID).
+				 WHERE substr(CAST(created_at AS TEXT), 1, 10) >= ? AND tenant_id = ? AND leg_type = 'primary'`, monthStartDay(), tenantID).
 				Scan(&monthCount)
 		} else {
 			_ = s.db.QueryRowContext(ctx,
 				`SELECT COUNT(*) FROM trips
-				 WHERE substr(CAST(created_at AS TEXT), 1, 10) >= ?`, monthStartDay()).
+				 WHERE substr(CAST(created_at AS TEXT), 1, 10) >= ? AND leg_type = 'primary'`, monthStartDay()).
 				Scan(&monthCount)
 		}
 	}

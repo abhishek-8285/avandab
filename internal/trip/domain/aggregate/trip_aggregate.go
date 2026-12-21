@@ -124,6 +124,11 @@ type TripAggregate struct {
 	// Multi-Stop legs
 	Stops []TripStop
 
+	// Secondary job linkage: nil parent + "primary" leg type = primary job.
+	ParentTripID *string
+	LegType      LegType
+	LegSequence  int
+
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Version   int64
@@ -154,6 +159,8 @@ func NewTripAggregate(
 		DepartureTime: departureTime,
 		Status:        TripDraft,
 		Remarks:       remarks,
+		LegType:       LegTypePrimary,
+		LegSequence:   1,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
