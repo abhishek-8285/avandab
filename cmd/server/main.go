@@ -56,6 +56,7 @@ import (
 	intOCR "transport-app/internal/integration/ocr"
 	intSAP "transport-app/internal/integration/sap"
 	"transport-app/internal/logging"
+	"transport-app/internal/lowfuel"
 	"transport-app/internal/maintenance"
 	"transport-app/internal/mcp"
 	"transport-app/internal/middleware"
@@ -591,6 +592,32 @@ func run() error {
 			return alertEngine.ProcessEvent(ctx, e)
 		})
 	}
+
+	// Low-fuel latch: every accepted position carrying a fuel level is
+	// smoothed, debounced and hysteresis-latched before rule_low_fuel can
+	// raise. Sloshing tanks never storm the inbox; a foreign/unknown vehicle
+	// is skipped instead of failing the telemetry publish.
+	lowFuelSvc := lowfuel.NewService(database, alertEngine)
+	eventBus.Subscribe(telemetry.BusEventPositionEvent, func(ctx context.Context, e events.Event) error {
+		pos, ok := e.Payload.(*telemetry.PositionEvent)
+		if !ok || pos == nil || pos.FuelLevel == nil {
+			return nil
+		}
+		_, err := lowFuelSvc.Evaluate(ctx, lowfuel.Sample{
+			TenantID:   pos.TenantID,
+			VehicleID:  pos.VehicleID,
+			DriverID:   pos.DriverID,
+			TripID:     pos.TripID,
+			Level:      *pos.FuelLevel,
+			OccurredAt: pos.DeviceTime,
+			Latitude:   &pos.Latitude,
+			Longitude:  &pos.Longitude,
+		})
+		if errors.Is(err, lowfuel.ErrNotFound) {
+			return nil
+		}
+		return err
+	})
 
 	// Initialize auth store
 	authStore := auth.NewSessionStore(cfg.CookieSecret, cfg.CookieSecure)
@@ -1817,6 +1844,8 @@ func run() error {
 			r.Route("/fota", app.FOTA.Routes)
 			// In-cab voice alert templates and the playback queue.
 			r.Route("/voice-alerts", app.VoiceAlerts.Routes)
+			// Latched low-fuel state and transition ledger.
+			r.Route("/low-fuel", app.LowFuel.Routes)
 			// Push-to-talk message log and cab delivery.
 			r.Route("/ptt", app.PTT.Routes)
 			// 3D load building & unload sequencing.
