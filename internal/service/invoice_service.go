@@ -100,6 +100,10 @@ func (s *InvoiceService) GenerateInvoiceFromTrip(ctx context.Context, tripID dom
 			Reference:   created.InvoiceNumber,
 			Memo:        "invoice " + created.InvoiceNumber,
 		}); err != nil {
+			// shortcut: warn-only, no posting outbox. PostVoucher is idempotent
+			// on source_table/source_id, so a repair job can re-post
+			// ("invoices", created.ID) safely; add a retry worker when the
+			// books must reconcile without manual intervention.
 			s.log.Warn("accounting voucher post failed; invoice stands",
 				"invoice_id", created.ID, "error", err)
 		}

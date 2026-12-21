@@ -156,6 +156,39 @@ func (s *Service) ClosePeriod(ctx context.Context, periodID, closedBy string) (C
 		if p.Status == "closed" {
 			return fmt.Errorf("%w: %s", ErrPeriodClosed, p.PeriodKey)
 		}
+
+		end, err := time.Parse(dateLayout, p.EndDate)
+		if err != nil {
+			return err
+		}
+		nextStart := end.AddDate(0, 0, 1)
+		nextEnd := time.Date(nextStart.Year(), nextStart.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+		nextKey := nextStart.Format("2006-01")
+
+		// Close in order: closing a later period first would post its closing
+		// entry against books whose earlier periods are still open.
+		var priorOpen int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM accounting_periods
+			 WHERE tenant_id = $1 AND start_date < $2 AND status <> 'closed'`,
+			tenant, p.StartDate).Scan(&priorOpen); err != nil {
+			return err
+		}
+		if priorOpen > 0 {
+			return fmt.Errorf("%w: close earlier periods before %s", ErrPeriodOrder, p.PeriodKey)
+		}
+		// The next period receives the carry-forward: never mutate closed books.
+		var nextStatus string
+		switch err := tx.QueryRowContext(ctx,
+			`SELECT status FROM accounting_periods WHERE tenant_id = $1 AND period_key = $2`,
+			tenant, nextKey).Scan(&nextStatus); {
+		case err == sql.ErrNoRows:
+		case err != nil:
+			return err
+		case nextStatus == "closed":
+			return fmt.Errorf("%w: next period %s is already closed", ErrPeriodOrder, nextKey)
+		}
+
 		if err := ensureDefaultChartTx(ctx, tx, tenant); err != nil {
 			return err
 		}
@@ -229,34 +262,31 @@ func (s *Service) ClosePeriod(ctx context.Context, periodID, closedBy string) (C
 			res.ClosingVoucherID = v.ID
 		}
 
-		if _, err := tx.ExecContext(ctx,
+		closed, err := tx.ExecContext(ctx,
 			`UPDATE accounting_periods
 			 SET status = 'closed', closed_at = CURRENT_TIMESTAMP, closed_by = $1,
 			     updated_at = CURRENT_TIMESTAMP
-			 WHERE tenant_id = $2 AND id = $3`, nullable(closedBy), tenant, p.ID); err != nil {
+			 WHERE tenant_id = $2 AND id = $3 AND status = 'open'`, nullable(closedBy), tenant, p.ID)
+		if err != nil {
 			return err
+		}
+		if n, _ := closed.RowsAffected(); n == 0 {
+			return fmt.Errorf("%w: %s", ErrPeriodClosed, p.PeriodKey)
 		}
 		p.Status = "closed"
 		res.Period = p
 
 		// Open the next calendar month and carry closing balances forward.
-		end, err := time.Parse(dateLayout, p.EndDate)
-		if err != nil {
-			return err
-		}
-		nextStart := end.AddDate(0, 0, 1)
-		nextEnd := time.Date(nextStart.Year(), nextStart.Month()+1, 0, 0, 0, 0, 0, time.UTC)
-		key := nextStart.Format("2006-01")
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO accounting_periods (id, tenant_id, period_key, start_date, end_date, status)
 			 VALUES ($1,$2,$3,$4,$5,'open')
 			 ON CONFLICT (tenant_id, period_key) DO NOTHING`,
-			uuid.NewString(), tenant, key, nextStart.Format(dateLayout), nextEnd.Format(dateLayout)); err != nil {
+			uuid.NewString(), tenant, nextKey, nextStart.Format(dateLayout), nextEnd.Format(dateLayout)); err != nil {
 			return err
 		}
 		var np Period
 		row = tx.QueryRowContext(ctx,
-			`SELECT `+periodColumns+` FROM accounting_periods WHERE tenant_id = $1 AND period_key = $2`, tenant, key)
+			`SELECT `+periodColumns+` FROM accounting_periods WHERE tenant_id = $1 AND period_key = $2`, tenant, nextKey)
 		if err := scanPeriod(row, &np); err != nil {
 			return err
 		}

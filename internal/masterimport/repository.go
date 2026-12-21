@@ -172,7 +172,7 @@ func scanJob(sc interface{ Scan(...any) error }) (*Job, error) {
 	return &j, nil
 }
 
-// CreateJobWithRows stages a job and its raw rows atomically.
+// CreateJobWithRows stages a job and its validated rows atomically.
 func (r *Repository) CreateJobWithRows(ctx context.Context, j *Job, rows []*Row) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -197,8 +197,16 @@ func (r *Repository) CreateJobWithRows(ctx context.Context, j *Job, rows []*Row)
 	}
 	defer func() { _ = stmt.Close() }()
 	for _, row := range rows {
+		errsJSON, _ := json.Marshal(row.Errors)
+		if row.Errors == nil {
+			errsJSON = []byte("[]")
+		}
+		var normalized any
+		if row.Normalized != nil {
+			normalized = marshalMap(row.Normalized)
+		}
 		if _, err := stmt.ExecContext(ctx, row.ID, row.TenantID, row.JobID, row.RowNumber, row.Status,
-			marshalMap(row.Raw), nil, "[]", row.EntityID, row.CreatedAt); err != nil {
+			marshalMap(row.Raw), normalized, string(errsJSON), row.EntityID, row.CreatedAt); err != nil {
 			return err
 		}
 	}
@@ -265,11 +273,14 @@ func (r *Repository) UpdateJob(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// TransitionJob is a compare-and-set so only one committer can start.
-func (r *Repository) TransitionJob(ctx context.Context, tenantID, id, from, to string, started *time.Time) (bool, error) {
+// TransitionJob is a compare-and-set so only one committer (or canceller) can
+// move the job out of a given state.
+func (r *Repository) TransitionJob(ctx context.Context, tenantID, id, from, to string, started, finished *time.Time) (bool, error) {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE import_jobs SET status = ?, started_at = COALESCE(?, started_at), updated_at = ? WHERE tenant_id = ? AND id = ? AND status = ?`,
-		to, started, nowUTC(), tenantID, id, from)
+		`UPDATE import_jobs SET status = ?, started_at = COALESCE(?, started_at),
+		        finished_at = COALESCE(?, finished_at), updated_at = ?
+		 WHERE tenant_id = ? AND id = ? AND status = ?`,
+		to, started, finished, nowUTC(), tenantID, id, from)
 	if err != nil {
 		return false, err
 	}

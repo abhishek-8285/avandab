@@ -166,6 +166,10 @@ func (s *Service) AdapterConfigured() bool {
 	return true
 }
 
+// sentLease bounds how long an in-flight push claim is trusted. A crash after
+// the claim would otherwise leave the row 'sent' forever (push skips it).
+const sentLease = 15 * time.Minute
+
 // Backoff is the exponential retry delay for a failed message: 1m, 2m, 4m …
 // capped at one hour.
 func Backoff(attempt int) time.Duration {
@@ -612,7 +616,7 @@ func (s *Service) pushPending(ctx context.Context, tenantID, entity string) (Pus
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id FROM accounting_sync_log
 		WHERE tenant_id = $1 AND adapter = $2 AND direction = 'out' AND entity_type = $3
-		  AND status IN ('pending', 'failed')
+		  AND status IN ('pending', 'failed', 'sent')
 		ORDER BY created_at ASC LIMIT 200
 	`, tenantID, AdapterName, entity)
 	if err != nil {
@@ -665,18 +669,28 @@ func (s *Service) pushOne(ctx context.Context, tenantID, id string) (string, str
 		return "skipped", msg.ExternalID, nil
 	}
 	if msg.Status == "sent" {
-		// Claimed by an in-flight attempt; never send twice from here.
-		return "skipped", "", nil
+		// A live claim is an in-flight attempt: never send twice from here.
+		last := msg.UpdatedAt
+		if msg.LastAttemptAt != nil {
+			last = *msg.LastAttemptAt
+		}
+		if s.now().Sub(last) < sentLease {
+			return "skipped", "", nil
+		}
+		// Stale claim from a crashed attempt: fall through and reclaim it.
 	}
 	if msg.NextAttemptAt != nil && msg.NextAttemptAt.After(s.now()) {
 		return "deferred", "", nil
 	}
 
+	// The attempts token makes the stale-'sent' reclaim a compare-and-set:
+	// two pushers cannot both reclaim the same crash.
 	claim, err := s.db.ExecContext(ctx, `
 		UPDATE accounting_sync_log
 		SET status = 'sent', attempts = attempts + 1, last_attempt_at = $3, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $1 AND tenant_id = $2 AND status IN ('pending', 'failed')
-	`, id, tenantID, s.now())
+		WHERE id = $1 AND tenant_id = $2
+		  AND (status IN ('pending', 'failed') OR (status = 'sent' AND attempts = $4))
+	`, id, tenantID, s.now(), msg.Attempts)
 	if err != nil {
 		return "failed", "", fmt.Errorf("sap sync: claim message: %w", err)
 	}
@@ -767,7 +781,7 @@ func (s *Service) processInbound(ctx context.Context, tenantID string, in Inboun
 			(id, tenant_id, idempotency_key, direction, entity_type, entity_id, adapter, payload_json, status, attempts, created_at, updated_at)
 		VALUES ($1, $2, $3, 'in', $4, $5, $6, $7, 'pending', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 		ON CONFLICT (idempotency_key) DO NOTHING
-	`, id, tenantID, "sap-in:"+in.MessageID, entityType, entityID, AdapterName, payload)
+	`, id, tenantID, "sap-in:"+tenantID+":"+in.MessageID, entityType, entityID, AdapterName, payload)
 	if err != nil {
 		return false, fmt.Errorf("sap sync: record inbound: %w", err)
 	}

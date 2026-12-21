@@ -423,6 +423,11 @@ func (s *Service) AcceptProposal(ctx context.Context, cmd AcceptCommand) (*Propo
 	if err != nil {
 		return nil, err
 	}
+	if p.Status == "accepted" {
+		// A previous accept committed but the payment may not have: retry it.
+		// RecordPayment dedupes on the source reference, so this is safe.
+		return s.finishAccepted(ctx, cmd, p, it)
+	}
 	if p.Status != "proposed" {
 		return nil, ErrAlreadyDecided
 	}
@@ -462,11 +467,8 @@ func (s *Service) AcceptProposal(ctx context.Context, cmd AcceptCommand) (*Propo
 		WHERE tenant_id = ? AND item_id = ? AND status = 'proposed'`, cmd.TenantID, p.ItemID); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE reconciliation_items SET status = 'matched', updated_at = ?
-		WHERE id = ? AND tenant_id = ?`, s.nowString(), p.ItemID, cmd.TenantID); err != nil {
-		return nil, err
-	}
+	// The item is only marked after the payment is recorded (finishAccepted):
+	// a recorder failure must leave it retryable, never "matched" with no money.
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -475,17 +477,25 @@ func (s *Service) AcceptProposal(ctx context.Context, cmd AcceptCommand) (*Propo
 	p.DecidedBy = cmd.DecidedBy
 	p.DecidedAt = &now
 	p.ScoreDetails = details
+	return s.finishAccepted(ctx, cmd, p, it)
+}
 
-	if !cmd.ApplyPayment {
-		return &p, nil
+// finishAccepted records the matched money and only then settles the item.
+// It is safe to call again for an already-accepted proposal.
+func (s *Service) finishAccepted(ctx context.Context, cmd AcceptCommand, p Proposal, it Item) (*Proposal, error) {
+	if cmd.ApplyPayment {
+		if err := s.applyMatch(ctx, it, p, cmd.Reason); err != nil {
+			return &p, err
+		}
 	}
-	if err := s.applyMatch(ctx, it, p, cmd.Reason); err != nil {
+	status := "matched"
+	if cmd.ApplyPayment && (p.TargetTable == "invoices" || p.TargetTable == "payments") {
+		status = "resolved"
+	}
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE reconciliation_items SET status = ?, updated_at = ?
+		WHERE id = ? AND tenant_id = ?`, status, s.nowString(), it.ID, cmd.TenantID); err != nil {
 		return &p, err
-	}
-	if p.TargetTable == "invoices" || p.TargetTable == "payments" {
-		_, _ = s.db.ExecContext(ctx, `
-			UPDATE reconciliation_items SET status = 'resolved', updated_at = ?
-			WHERE id = ? AND tenant_id = ?`, s.nowString(), it.ID, cmd.TenantID)
 	}
 	return &p, nil
 }

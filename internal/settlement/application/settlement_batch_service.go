@@ -97,7 +97,7 @@ func (s *SettlementBatchService) PrepareBatch(ctx context.Context, tenantID, use
 		if err := domain.BatchDraft.CanTransitionTo(domain.BatchPendingApproval); err != nil {
 			return err
 		}
-		if err := s.repo.UpdateBatchState(ctx, tenantID, batch.ID, domain.BatchPendingApproval, nil, nil); err != nil {
+		if err := s.repo.UpdateBatchState(ctx, tenantID, batch.ID, domain.BatchDraft, domain.BatchPendingApproval, nil, nil); err != nil {
 			return err
 		}
 		batchID = batch.ID
@@ -150,7 +150,8 @@ func (s *SettlementBatchService) ListBatches(ctx context.Context, tenantID, stat
 // ApproveBatch is the checker step: maker != checker, then the payout is
 // created through the existing rail and the batch moves to processing. It is
 // idempotent: an already-processing/paid batch, or a retry whose payout exists
-// under the deterministic key, converges to the same payout.
+// under the deterministic key, converges to the same payout. Failed batches are
+// retryable here (same idempotency key), so a payout error never strands money.
 func (s *SettlementBatchService) ApproveBatch(ctx context.Context, tenantID, batchID, approverID string) (*domain.SettlementBatch, error) {
 	if tenantID == "" || batchID == "" || approverID == "" {
 		return nil, errors.New("tenant_id, batch_id and approver are required")
@@ -163,22 +164,26 @@ func (s *SettlementBatchService) ApproveBatch(ctx context.Context, tenantID, bat
 	switch batch.Status {
 	case domain.BatchProcessing, domain.BatchPaid:
 		return batch, nil
-	case domain.BatchApproved:
-		// Resume: payout may already exist under the idempotency key.
-	case domain.BatchPendingApproval:
+	case domain.BatchPendingApproval, domain.BatchApproved, domain.BatchFailed:
+		// Maker-checker applies to every payout path, including resume and
+		// retry: the creator can never pay their own batch.
 		if batch.CreatedBy == approverID {
 			return batch, domain.ErrBatchMakerChecker
 		}
+	default:
+		return batch, fmt.Errorf("%w: cannot approve from %s", domain.ErrBatchIllegalTransition, batch.Status)
+	}
+
+	if batch.Status == domain.BatchPendingApproval {
 		if err := batch.Status.CanTransitionTo(domain.BatchApproved); err != nil {
 			return batch, err
 		}
 		now := time.Now().UTC()
-		if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, domain.BatchApproved, &now, nil); err != nil {
+		// CAS: a racing reject turns the batch cancelled and this loses.
+		if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, domain.BatchPendingApproval, domain.BatchApproved, &now, nil); err != nil {
 			return batch, err
 		}
 		batch.Status, batch.SubmittedAt = domain.BatchApproved, &now
-	default:
-		return batch, fmt.Errorf("%w: cannot approve from %s", domain.ErrBatchIllegalTransition, batch.Status)
 	}
 
 	if batch.TotalMinor <= 0 {
@@ -188,23 +193,34 @@ func (s *SettlementBatchService) ApproveBatch(ctx context.Context, tenantID, bat
 		return batch, ErrPayoutRailDisabled
 	}
 
+	prior := batch.Status
 	payoutID, err := s.payBatch(ctx, batch)
 	if err != nil {
 		// A disabled/unconfigured rail is a retryable config state: keep the
-		// approval so the batch is not burned. Real payout failures are final.
+		// approval so the batch is not burned. Real payout failures move to
+		// failed, which is itself retryable and keeps sources locked.
 		if !errors.Is(err, ErrPayoutRailDisabled) {
-			_ = s.repo.UpdateBatchState(ctx, tenantID, batchID, domain.BatchFailed, batch.SubmittedAt, nil)
-			batch.Status = domain.BatchFailed
+			if cerr := s.repo.UpdateBatchState(ctx, tenantID, batchID, prior, domain.BatchFailed, batch.SubmittedAt, nil); cerr == nil {
+				batch.Status = domain.BatchFailed
+			}
 		}
 		return batch, err
 	}
 	if err := s.repo.LinkPayoutInstruction(ctx, tenantID, batchID, payoutID); err != nil {
 		return batch, err
 	}
-	if err := domain.BatchApproved.CanTransitionTo(domain.BatchProcessing); err != nil {
+	if err := prior.CanTransitionTo(domain.BatchProcessing); err != nil {
 		return batch, err
 	}
-	if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, domain.BatchProcessing, batch.SubmittedAt, nil); err != nil {
+	if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, prior, domain.BatchProcessing, batch.SubmittedAt, nil); err != nil {
+		// A concurrent resume may have reached processing first; that is the
+		// same outcome, not a failure.
+		if errors.Is(err, domain.ErrBatchStateConflict) {
+			if latest, gerr := s.repo.GetBatch(ctx, tenantID, batchID); gerr == nil &&
+				(latest.Status == domain.BatchProcessing || latest.Status == domain.BatchPaid) {
+				return latest, nil
+			}
+		}
 		return batch, err
 	}
 	return s.repo.GetBatch(ctx, tenantID, batchID)
@@ -242,10 +258,23 @@ func (s *SettlementBatchService) RejectBatch(ctx context.Context, tenantID, batc
 	if batch.CreatedBy == approverID {
 		return batch, domain.ErrBatchMakerChecker
 	}
+	// Releasing sources is only safe when no payout was dispatched: a failed
+	// batch with a payout must be retried/reconciled, never re-batched.
+	if batch.Status == domain.BatchFailed || batch.Status == domain.BatchApproved {
+		has, err := s.repo.HasPayoutInstruction(ctx, tenantID, batchID)
+		if err != nil {
+			return batch, err
+		}
+		if has {
+			return batch, domain.ErrBatchPayoutExists
+		}
+	}
 	if err := batch.Status.CanTransitionTo(domain.BatchRejected); err != nil {
 		return batch, err
 	}
-	if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, domain.BatchRejected, nil, nil); err != nil {
+	// CAS: a racing approve that already moved the batch to approved/processing
+	// makes this fail instead of cancelling a batch that is being paid.
+	if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, batch.Status, domain.BatchRejected, nil, nil); err != nil {
 		return batch, err
 	}
 	return s.repo.GetBatch(ctx, tenantID, batchID)
@@ -267,7 +296,12 @@ func (s *SettlementBatchService) MarkPaid(ctx context.Context, tenantID, batchID
 		return batch, err
 	}
 	now := time.Now().UTC()
-	if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, domain.BatchPaid, batch.SubmittedAt, &now); err != nil {
+	if err := s.repo.UpdateBatchState(ctx, tenantID, batchID, domain.BatchProcessing, domain.BatchPaid, batch.SubmittedAt, &now); err != nil {
+		if errors.Is(err, domain.ErrBatchStateConflict) {
+			if latest, gerr := s.repo.GetBatch(ctx, tenantID, batchID); gerr == nil && latest.Status == domain.BatchPaid {
+				return latest, nil
+			}
+		}
 		return batch, err
 	}
 	return s.repo.GetBatch(ctx, tenantID, batchID)

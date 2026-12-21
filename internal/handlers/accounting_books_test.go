@@ -126,20 +126,28 @@ func TestBooks_API_PostVoucherValidationAndIdempotency(t *testing.T) {
 	r.ServeHTTP(rec, booksRequest(http.MethodPost, "/api/v1/books/vouchers", "t1", "u-write", unbalanced))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 
-	balanced := `{"entry_date":"2026-01-10","source_table":"payments","source_id":"p-9","lines":[
+	// posted_by and source_* are server-owned: the client fields are ignored.
+	balanced := `{"entry_date":"2026-01-10","posted_by":"someone-else","source_table":"payments","source_id":"p-9","lines":[
 		{"account_id":"` + byCode[accounting.CodeBank] + `","debit_minor":100},
 		{"account_id":"` + byCode[accounting.CodeServiceRevenue] + `","credit_minor":100}]}`
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, booksRequest(http.MethodPost, "/api/v1/books/vouchers", "t1", "u-write", balanced))
 	assert.Equal(t, http.StatusCreated, rec.Code)
+	var v accounting.Voucher
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &v))
+	assert.Equal(t, "u-write", v.PostedBy, "posted_by comes from the session")
+	assert.Empty(t, v.SourceTable, "client source_table is ignored")
+	assert.Empty(t, v.SourceID, "client source_id is ignored")
 
-	// Same source document again: idempotent, still 201 with the same id.
+	// Without a server-side source document the manual API is not idempotent:
+	// a second identical request is a second voucher, not a replay.
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, booksRequest(http.MethodPost, "/api/v1/books/vouchers", "t1", "u-write", balanced))
 	assert.Equal(t, http.StatusCreated, rec.Code)
-	var v accounting.Voucher
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &v))
-	assert.True(t, v.AlreadyPosted)
+	var v2 accounting.Voucher
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &v2))
+	assert.NotEqual(t, v.ID, v2.ID)
+	assert.False(t, v2.AlreadyPosted)
 }
 
 func TestBooks_HTMLPagesRender(t *testing.T) {

@@ -254,7 +254,7 @@ func TestPull_InboundIdempotencyByMessageID(t *testing.T) {
 	require.Equal(t, 1, res.Duplicates, "same SAP message id must replay as duplicate")
 
 	var logs, mappings int
-	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM accounting_sync_log WHERE idempotency_key = 'sap-in:MSG-1'`).Scan(&logs))
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM accounting_sync_log WHERE idempotency_key = 'sap-in:tenant-a:MSG-1'`).Scan(&logs))
 	require.Equal(t, 1, logs)
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM accounting_mapping WHERE entity_id = 'inv-9'`).Scan(&mappings))
 	require.Equal(t, 1, mappings)
@@ -412,4 +412,66 @@ func TestListStates_FillsDefaultsAndIsTenantScoped(t *testing.T) {
 	for _, st := range statesB {
 		require.Equal(t, StatusIdle, st.Status, "B must never see A's state")
 	}
+}
+
+// A crash between the claim and the ack must not park a message in 'sent'
+// forever: after the lease expires the next push reclaims and sends it once.
+func TestPush_ReclaimsStaleSentClaimAfterCrash(t *testing.T) {
+	db := sapTestDB(t)
+	fixed := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	fake := &fakeAdapter{}
+	svc := NewService(db, fake)
+	svc.now = func() time.Time { return fixed }
+	ctx := sapCtx("tenant-a")
+
+	msg, _, err := svc.Enqueue(ctx, OutboundMessage{
+		EntityType: EntityInvoice, EntityID: "inv-crash", IdempotencyKey: "invoice:inv-crash",
+		Payload: json.RawMessage(`{"amount":1}`),
+	})
+	require.NoError(t, err)
+	// Simulate the crash: claimed (sent) but never acked.
+	_, err = db.Exec(`UPDATE accounting_sync_log SET status = 'sent', attempts = attempts + 1, last_attempt_at = ? WHERE id = ?`, fixed, msg.ID)
+	require.NoError(t, err)
+
+	res, err := svc.TriggerPush(ctx, EntityInvoice)
+	require.NoError(t, err)
+	require.Equal(t, 0, res.Sent)
+	require.Equal(t, 0, fake.pushes, "a live claim must not be re-sent")
+
+	fixed = fixed.Add(sentLease + time.Minute)
+	res, err = svc.TriggerPush(ctx, EntityInvoice)
+	require.NoError(t, err)
+	require.Equal(t, 1, res.Sent)
+	require.Equal(t, 1, fake.pushes, "the stale claim is reclaimed exactly once")
+
+	got, err := svc.GetMessage(ctx, msg.ID)
+	require.NoError(t, err)
+	require.Equal(t, "acked", got.Status)
+}
+
+// The inbound idempotency key is per tenant: the same SAP message id delivered
+// to two tenants is two messages, not a silent drop for the second.
+func TestProcessInbound_SameMessageIDDifferentTenants(t *testing.T) {
+	db := sapTestDB(t)
+	svc := NewService(db, &fakeAdapter{})
+	in := InboundMessage{MessageID: "MSG-SHARED", EntityType: EntityInvoice, EntityID: "inv-x", ExternalID: "SAP-X", Payload: json.RawMessage(`{}`)}
+
+	ok, err := svc.processInbound(context.Background(), "tenant-a", in)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	inB := in
+	inB.EntityID = "inv-y" // mappings are tenant-owned; only the message id is shared
+	ok, err = svc.processInbound(context.Background(), "tenant-b", inB)
+	require.NoError(t, err)
+	require.True(t, ok, "another tenant's message must not be dropped by a global key")
+
+	// Same tenant replay stays idempotent.
+	ok, err = svc.processInbound(context.Background(), "tenant-a", in)
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	var count int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM accounting_sync_log WHERE idempotency_key LIKE 'sap-in:%MSG-SHARED'`).Scan(&count))
+	require.Equal(t, 2, count)
 }

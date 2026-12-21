@@ -23,6 +23,10 @@ import (
 // Active case statuses; the schema's partial unique index allows one per invoice.
 const activeStatuses = "('open','contacting','promised','escalated')"
 
+// Terminal case statuses; updates carry this predicate so a stale read can
+// never overwrite a terminal decision.
+const terminalStatuses = "('resolved','closed','written_off')"
+
 var (
 	ErrTenantRequired = errors.New("collection: tenant required")
 	ErrCaseNotFound   = errors.New("collection: case not found")
@@ -419,12 +423,17 @@ func (s *Service) sweepInvoice(ctx context.Context, tx *sql.Tx, tenant, runID st
 		nextAction = now
 	}
 
-	if _, err := tx.ExecContext(ctx, `UPDATE collection_cases
+	upd, err := tx.ExecContext(ctx, `UPDATE collection_cases
 		SET outstanding_minor = $1, priority = $2, status = $3, next_action_at = $4,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE id = $5 AND tenant_id = $6`,
-		inv.Outstanding, newPriority, newStatus, dbTime(nextAction), caseID, tenant); err != nil {
+		WHERE id = $5 AND tenant_id = $6 AND status IN `+activeStatuses,
+		inv.Outstanding, newPriority, newStatus, dbTime(nextAction), caseID, tenant)
+	if err != nil {
 		return err
+	}
+	if n, _ := upd.RowsAffected(); n == 0 {
+		// A concurrent outcome closed the case: never overwrite it.
+		return nil
 	}
 
 	if newStatus != status && (newStatus == "contacting" || newStatus == "escalated") {
@@ -729,11 +738,16 @@ func (s *Service) RecordPromise(ctx context.Context, caseID string, amountMinor 
 		return Outcome{}, ErrCaseClosed
 	}
 
-	if _, err := tx.ExecContext(ctx, `UPDATE collection_cases
+	promised, err := tx.ExecContext(ctx, `UPDATE collection_cases
 		SET status = 'promised', promised_minor = $1, promise_due_at = $2,
 		    next_action_at = $2, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $3 AND tenant_id = $4`, amountMinor, dbTime(dueAt), caseID, tenant); err != nil {
+		WHERE id = $3 AND tenant_id = $4 AND status NOT IN `+terminalStatuses,
+		amountMinor, dbTime(dueAt), caseID, tenant)
+	if err != nil {
 		return Outcome{}, err
+	}
+	if n, _ := promised.RowsAffected(); n == 0 {
+		return Outcome{}, ErrCaseClosed
 	}
 	out, err := insertOutcome(ctx, tx, tenant, caseID, "promise_to_pay", amountMinor, notes, recordedBy)
 	if err != nil {
@@ -782,19 +796,25 @@ func (s *Service) RecordOutcome(ctx context.Context, caseID, outcome string, amo
 	}
 
 	newStatus, terminal := caseStatusForOutcome(outcome)
+	var res sql.Result
 	if terminal {
-		_, err = tx.ExecContext(ctx, `UPDATE collection_cases
+		res, err = tx.ExecContext(ctx, `UPDATE collection_cases
 			SET status = $1, closed_at = CURRENT_TIMESTAMP, next_action_at = NULL,
 			    updated_at = CURRENT_TIMESTAMP
-			WHERE id = $2 AND tenant_id = $3`, newStatus, caseID, tenant)
+			WHERE id = $2 AND tenant_id = $3 AND status NOT IN `+terminalStatuses,
+			newStatus, caseID, tenant)
 	} else {
 		next := time.Now().Add(72 * time.Hour)
-		_, err = tx.ExecContext(ctx, `UPDATE collection_cases
+		res, err = tx.ExecContext(ctx, `UPDATE collection_cases
 			SET status = $1, next_action_at = $2, updated_at = CURRENT_TIMESTAMP
-			WHERE id = $3 AND tenant_id = $4`, newStatus, dbTime(next), caseID, tenant)
+			WHERE id = $3 AND tenant_id = $4 AND status NOT IN `+terminalStatuses,
+			newStatus, dbTime(next), caseID, tenant)
 	}
 	if err != nil {
 		return Outcome{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Outcome{}, ErrCaseClosed
 	}
 	if err := tx.Commit(); err != nil {
 		return Outcome{}, err

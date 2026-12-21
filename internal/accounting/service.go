@@ -27,6 +27,7 @@ var (
 	ErrConflict       = errors.New("accounting: already exists")
 	ErrUnbalanced     = errors.New("accounting: voucher is not balanced")
 	ErrPeriodClosed   = errors.New("accounting: accounting period is closed")
+	ErrPeriodOrder    = errors.New("accounting: periods must be closed in order")
 	ErrNotPostable    = errors.New("accounting: account is not postable")
 	ErrInactive       = errors.New("accounting: account is inactive")
 	ErrInUse          = errors.New("accounting: account is in use")

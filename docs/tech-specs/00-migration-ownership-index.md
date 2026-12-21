@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00227_address_book.sql`; next free slot is `00228`.
+`00228_journal_voucher_source_unique.sql`; next free slot is `00229`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
@@ -223,7 +223,8 @@ which always allocate head-ward from the maximum above.
 | 00225 | AI dispatch caller - outbound call jobs (dispatch confirmation or | FleetX parity gap |
 | 00226 | Secondary jobs - a trip can be a leg of a parent job. parent_trip_id | FleetX parity gap |
 | 00227 | Address book - reusable pickup/drop/contact locations per party, | FleetX parity gap |
-| 00227+ | future specs | reserved |
+| 00228 | Accounting: one live journal voucher per source document (partial unique index) | Accounting hardening |
+| 00229+ | future specs | reserved |
 
 ## Implementation rule
 Pick the number from this table for your feature and update the spec's §3 to

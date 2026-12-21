@@ -196,6 +196,11 @@ func (s *Service) Upload(ctx context.Context, in UploadInput) (*Job, error) {
 			CreatedAt: now,
 		})
 	}
+	// Validate in memory first so one transaction stages the job and its
+	// final row states: a split write could leave the job stuck in parsing.
+	valid, invalid := validateRows(tpl, rows)
+	job.Status = StatusValidating
+	job.ValidRows, job.ErrorRows = valid, invalid
 	if err := s.repo.CreateJobWithRows(ctx, job, rows); err != nil {
 		// A concurrent replay of the same idempotency key lost the insert
 		// race; return the job it created instead of failing the caller.
@@ -204,16 +209,6 @@ func (s *Service) Upload(ctx context.Context, in UploadInput) (*Job, error) {
 				return existing, nil
 			}
 		}
-		return nil, err
-	}
-
-	valid, invalid := validateRows(tpl, rows)
-	job.Status = StatusValidating
-	job.ValidRows, job.ErrorRows = valid, invalid
-	if err := s.repo.UpdateRows(ctx, rows); err != nil {
-		return nil, err
-	}
-	if err := s.repo.UpdateJob(ctx, job); err != nil {
 		return nil, err
 	}
 	return job, nil
@@ -355,7 +350,7 @@ func (s *Service) Commit(ctx context.Context, tenantID, jobID string) (*Job, err
 			return nil, fmt.Errorf("%w: no valid rows to import", ErrInvalid)
 		}
 		started := nowUTC()
-		ok, err := s.repo.TransitionJob(ctx, tenantID, jobID, StatusValidating, StatusImporting, &started)
+		ok, err := s.repo.TransitionJob(ctx, tenantID, jobID, StatusValidating, StatusImporting, &started, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -459,7 +454,8 @@ func (s *Service) finishJob(ctx context.Context, job *Job) (*Job, error) {
 	return job, nil
 }
 
-// Cancel stops a job that has not started importing.
+// Cancel stops a job that has not started importing. The transition is a CAS
+// on the status just read, so a concurrent commit cannot be clobbered.
 func (s *Service) Cancel(ctx context.Context, tenantID, jobID string) (*Job, error) {
 	job, err := s.repo.GetJob(ctx, tenantID, jobID)
 	if err != nil {
@@ -474,10 +470,27 @@ func (s *Service) Cancel(ctx context.Context, tenantID, jobID string) (*Job, err
 		return nil, fmt.Errorf("%w: cannot cancel while importing", ErrState)
 	}
 	now := nowUTC()
-	job.Status = StatusCancelled
-	job.FinishedAt = &now
-	if err := s.repo.UpdateJob(ctx, job); err != nil {
+	ok, err := s.repo.TransitionJob(ctx, tenantID, jobID, job.Status, StatusCancelled, nil, &now)
+	if err != nil {
 		return nil, err
 	}
+	if !ok {
+		// Someone moved the job between the read and the CAS: report the
+		// state that actually won instead of overwriting it.
+		latest, err := s.repo.GetJob(ctx, tenantID, jobID)
+		if err != nil {
+			return nil, err
+		}
+		switch latest.Status {
+		case StatusCompleted, StatusCancelled:
+			return latest, nil
+		case StatusImporting:
+			return nil, fmt.Errorf("%w: cannot cancel while importing", ErrState)
+		}
+		return nil, fmt.Errorf("%w: job is %s", ErrState, latest.Status)
+	}
+	job.Status = StatusCancelled
+	job.FinishedAt = &now
+	job.UpdatedAt = now
 	return job, nil
 }

@@ -50,6 +50,8 @@ func batchErrorStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, settlementDomain.ErrBatchMakerChecker),
 		errors.Is(err, settlementDomain.ErrBatchIllegalTransition),
+		errors.Is(err, settlementDomain.ErrBatchStateConflict),
+		errors.Is(err, settlementDomain.ErrBatchPayoutExists),
 		errors.Is(err, settlementDomain.ErrBatchNotPayable):
 		return http.StatusConflict
 	case errors.Is(err, settlementDomain.ErrBatchEmpty):

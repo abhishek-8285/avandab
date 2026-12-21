@@ -4965,6 +4965,9 @@ CREATE UNIQUE INDEX uq_call_attempts_provider_call
 CREATE UNIQUE INDEX uq_error_reports_fp_tenant ON error_reports (fingerprint, tenant_id);
 CREATE UNIQUE INDEX uq_journal_vouchers_reversal
     ON journal_vouchers (reversal_of_voucher_id) WHERE reversal_of_voucher_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_journal_vouchers_source_live
+    ON journal_vouchers (tenant_id, source_table, source_id)
+    WHERE source_table <> '' AND status <> 'void';
 CREATE UNIQUE INDEX uq_money_ledger_voucher_line
     ON money_ledger (voucher_id, line_no) WHERE voucher_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_trips_parent_leg

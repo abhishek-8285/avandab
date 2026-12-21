@@ -119,6 +119,10 @@ func (s *PaymentService) RecordPayment(ctx context.Context, invoiceID domain.Inv
 			Reference:   string(invoiceID),
 			Memo:        fmt.Sprintf("payment against invoice %s", invoiceID),
 		}); err != nil {
+			// shortcut: warn-only, no posting outbox. PostVoucher is idempotent
+			// on source_table/source_id, so a repair job can re-post
+			// ("payments", created.ID) safely; add a retry worker when the
+			// books must reconcile without manual intervention.
 			s.log.Warn("accounting voucher post failed; payment stands",
 				"payment_id", created.ID, "error", err)
 		}

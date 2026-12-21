@@ -188,3 +188,36 @@ func TestRecordOutcome_TerminalClosesCaseAndCarriesReward(t *testing.T) {
 	_, err = svc.RecordOutcome(tenantCtx("tenant-b"), caseID, "closed", 0, "", "")
 	require.ErrorIs(t, err, collection.ErrCaseNotFound)
 }
+
+// A terminal decision that lands between the status read and the write must
+// not be overwritten by a stale outcome update.
+func TestRecordOutcome_DoesNotOverwriteConcurrentTerminal(t *testing.T) {
+	db := openTestDB(t)
+	svc := collection.NewService(db)
+	ctx := tenantCtx("tenant-a")
+	seedInvoice(t, db, "tenant-a", "inv-a", "cust-a", "INV-A", 1200, 0, "2020-01-01 00:00:00")
+	_, err := svc.Sweep(ctx, "u-admin")
+	require.NoError(t, err)
+
+	var caseID, before string
+	require.NoError(t, db.QueryRow(`SELECT id, status FROM collection_cases WHERE tenant_id = 'tenant-a'`).Scan(&caseID, &before))
+
+	// The concurrent decision commits right after the service's SELECT: the
+	// insert of our outcome triggers the close before our case UPDATE.
+	_, err = db.Exec(`CREATE TRIGGER race_close_case AFTER INSERT ON collection_outcomes
+		BEGIN
+			UPDATE collection_cases SET status = 'closed' WHERE id = NEW.case_id;
+		END`)
+	require.NoError(t, err)
+
+	_, err = svc.RecordOutcome(ctx, caseID, "partial_payment", 1000, "part paid", "u-1")
+	require.ErrorIs(t, err, collection.ErrCaseClosed)
+
+	var after string
+	require.NoError(t, db.QueryRow(`SELECT status FROM collection_cases WHERE id = ?`, caseID).Scan(&after))
+	assert.Equal(t, before, after, "a terminal transition must never be overwritten")
+
+	var outcomes int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_outcomes WHERE case_id = ?`, caseID).Scan(&outcomes))
+	assert.Zero(t, outcomes, "the rejected outcome is rolled back with the failed update")
+}
