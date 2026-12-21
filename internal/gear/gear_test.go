@@ -350,3 +350,28 @@ func TestProfile_Validation(t *testing.T) {
 }
 
 func intPtr(v int) *int { return &v }
+
+// A driver-day with more than one page of flags must count every flag: the
+// old 500-row cap silently understated gear-hunting totals.
+func TestRecomputeDailyCountsFlagsBeyond500(t *testing.T) {
+	db := newGearTestDB(t)
+	repo := gear.NewSQLRepository(db)
+	svc := gear.NewService(repo)
+	ctx := context.Background()
+
+	stmt, err := db.Prepare(`INSERT INTO gear_inefficiency_flags
+		(id, tenant_id, vehicle_id, driver_id, flag_type, detected_at)
+		VALUES (?, 'tenant-A', 'veh-A', 'drv-A', 'gear_hunting', '2026-12-20 12:00:00')`)
+	require.NoError(t, err)
+	defer func() { _ = stmt.Close() }()
+	for i := 0; i < 501; i++ {
+		_, err := stmt.Exec(fmt.Sprintf("gif-%d", i))
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, svc.RecomputeDaily(ctx, "tenant-A", "drv-A", "2026-12-20"))
+	rows, err := repo.ListDailyUsage(ctx, "tenant-A", "drv-A", "2026-12-20", "2026-12-20", 10, 0)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, 501, rows[0].GearHuntingCount)
+}

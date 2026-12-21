@@ -377,8 +377,20 @@ func (s *Service) execute(ctx context.Context, tenantID string, alert *Alert, le
 
 	details, _ := json.Marshal(snap)
 	log.Details = string(details)
-	if err := s.repo.InsertLog(ctx, log); err != nil {
+	inserted, err := s.repo.InsertLog(ctx, log)
+	if err != nil {
 		return nil, err
+	}
+	if !inserted {
+		// A concurrent evaluator opened the live attempt first; return it
+		// instead of duplicating the ladder step.
+		existing, err := s.repo.FindAttempt(ctx, tenantID, alert.ID, level.ID)
+		if err != nil {
+			return nil, err
+		}
+		if existing != nil {
+			return existing, nil
+		}
 	}
 	return log, nil
 }
