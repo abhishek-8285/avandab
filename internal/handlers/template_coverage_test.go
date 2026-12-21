@@ -27,6 +27,7 @@ import (
 	domainpayment "transport-app/internal/domain/payment"
 	domaintrip "transport-app/internal/domain/trip"
 	driverapp "transport-app/internal/driver/application"
+	"transport-app/internal/epod"
 	"transport-app/internal/ev"
 	"transport-app/internal/facility"
 	"transport-app/internal/fastag"
@@ -337,6 +338,35 @@ func TestAllTemplatesRender(t *testing.T) {
 				}},
 			},
 			"User": user,
+		}},
+
+		// ---- ePOD exception agent ----
+		{"epod_exception_queue", "epod_exception_queue.html", map[string]interface{}{
+			"Exceptions": []epod.Exception{{
+				ID: "ex-1", TenantID: "tenant-1", TripID: "trip-1", StopID: "stop-1",
+				Type: epod.TypeMissingSignature, Severity: epod.SeverityMedium,
+				Status: epod.StatusOpen, AssignedTo: epod.ResponsibleConsignee,
+				DueAt: &now, CreatedAt: now, UpdatedAt: now,
+			}},
+			"Filter": epod.Filter{Status: "open"},
+			"Stats":  epodStats{Total: 1, Open: 1, Critical: 0},
+			"User":   user,
+		}},
+		{"epod_exception_detail", "epod_exception_detail.html", map[string]interface{}{
+			"Exception": epod.Exception{
+				ID: "ex-1", TenantID: "tenant-1", TripID: "trip-1", StopID: "stop-1",
+				Type: epod.TypeGPSMismatch, Severity: epod.SeverityHigh,
+				Status: epod.StatusAcknowledged, AssignedTo: epod.ResponsibleDriver,
+				EvidenceJSON: `{"distance_m":900}`, DedupeKey: "stop-1:gps_mismatch",
+				PODSHA256: "abc123", SLAHours: 12, DueAt: &now, CreatedAt: now, UpdatedAt: now,
+			},
+			"Actions": []epod.Action{{
+				ID: "act-1", ExceptionID: "ex-1", Action: epod.ActionDetected,
+				Actor: "system", CreatedAt: now,
+			}},
+			"Evidence":  map[string]any{"distance_m": 900.0, "pod_url": "/uploads/pod/x.jpg"},
+			"AIEnabled": true,
+			"User":      user,
 		}},
 
 		// ---- Maintenance ----

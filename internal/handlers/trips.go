@@ -5,17 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"mime/multipart"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -30,6 +27,7 @@ import (
 	dispatchapp "transport-app/internal/dispatch/application"
 	"transport-app/internal/domain"
 	entitlementApp "transport-app/internal/entitlement/application"
+	"transport-app/internal/epod"
 	geofencerepo "transport-app/internal/geofence/infrastructure/persistence/sql"
 	invoiceApp "transport-app/internal/invoice/application"
 	invoiceaggregate "transport-app/internal/invoice/domain/aggregate"
@@ -1317,86 +1315,6 @@ func safePODExtension(filename, contentType string) string {
 	}
 }
 
-func saveUploadedPODFile(header *multipart.FileHeader, baseDir string) (string, error) {
-	if header == nil {
-		return "", nil
-	}
-	file, err := header.Open()
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = file.Close() }()
-
-	buf := make([]byte, 512)
-	n, err := io.ReadFull(file, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return "", err
-	}
-	if n == 0 {
-		return "", nil
-	}
-
-	detected := http.DetectContentType(buf[:n])
-	ext := safePODExtension(header.Filename, detected)
-
-	podDir := filepath.Join(baseDir, "pod")
-	if err := os.MkdirAll(podDir, 0o750); err != nil {
-		return "", err
-	}
-
-	filename := uuid.NewString() + ext
-	targetPath := filepath.Join(podDir, filename)
-
-	dest, err := os.Create(targetPath)
-	if err != nil {
-		return "", err
-	}
-	if _, err := io.Copy(dest, io.MultiReader(bytes.NewReader(buf[:n]), file)); err != nil {
-		_ = dest.Close()
-		_ = os.Remove(targetPath)
-		return "", err
-	}
-	if err := dest.Close(); err != nil {
-		_ = os.Remove(targetPath)
-		return "", err
-	}
-
-	return "/uploads/pod/" + filename, nil
-}
-
-func saveBase64PODImage(dataURI, baseDir string) (string, error) {
-	parts := strings.SplitN(dataURI, ",", 2)
-	if len(parts) != 2 {
-		return "", errors.New("invalid data uri")
-	}
-	header := parts[0]
-	data := parts[1]
-
-	ext := ".png"
-	if strings.Contains(header, "image/jpeg") || strings.Contains(header, "image/jpg") {
-		ext = ".jpg"
-	} else if strings.Contains(header, "image/webp") {
-		ext = ".webp"
-	}
-
-	raw, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return "", err
-	}
-
-	podDir := filepath.Join(baseDir, "pod")
-	if err := os.MkdirAll(podDir, 0o750); err != nil {
-		return "", err
-	}
-
-	filename := uuid.NewString() + ext
-	targetPath := filepath.Join(podDir, filename)
-	if err := os.WriteFile(targetPath, raw, 0o600); err != nil {
-		return "", err
-	}
-	return "/uploads/pod/" + filename, nil
-}
-
 func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 	h.init()
 	tripID := chi.URLParam(r, "id")
@@ -1415,6 +1333,8 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var podURL, signatureURL, notes, otp string
+	var podLat, podLng *float64
+	var bookedQty, deliveredQty float64
 	ct := r.Header.Get("Content-Type")
 
 	if strings.Contains(ct, "multipart/form-data") {
@@ -1424,6 +1344,10 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 			signatureURL = r.FormValue("signature_url")
 			notes = r.FormValue("notes")
 			otp = r.FormValue("otp")
+			podLat = epodOptionalFloat(r.FormValue("pod_lat"))
+			podLng = epodOptionalFloat(r.FormValue("pod_lng"))
+			bookedQty = epodFloatOrZero(r.FormValue("booked_quantity"))
+			deliveredQty = epodFloatOrZero(r.FormValue("delivered_quantity"))
 			if stopID == "" {
 				stopID = r.FormValue("stop_id")
 			}
@@ -1464,14 +1388,18 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if strings.Contains(ct, "application/json") {
 		var req struct {
-			TripID       string `json:"trip_id"`
-			StopID       string `json:"stop_id"`
-			PODURL       string `json:"pod_url"`
-			SignatureURL string `json:"signature_url"`
-			Notes        string `json:"notes"`
-			OTP          string `json:"otp"`
-			Photo        string `json:"photo"`
-			Signature    string `json:"signature"`
+			TripID            string   `json:"trip_id"`
+			StopID            string   `json:"stop_id"`
+			PODURL            string   `json:"pod_url"`
+			SignatureURL      string   `json:"signature_url"`
+			Notes             string   `json:"notes"`
+			OTP               string   `json:"otp"`
+			Photo             string   `json:"photo"`
+			Signature         string   `json:"signature"`
+			PODLat            *float64 `json:"pod_lat"`
+			PODLng            *float64 `json:"pod_lng"`
+			BookedQuantity    float64  `json:"booked_quantity"`
+			DeliveredQuantity float64  `json:"delivered_quantity"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		if tripID == "" && req.TripID != "" {
@@ -1495,6 +1423,10 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 		}
 		notes = req.Notes
 		otp = req.OTP
+		podLat = req.PODLat
+		podLng = req.PODLng
+		bookedQty = req.BookedQuantity
+		deliveredQty = req.DeliveredQuantity
 	} else {
 		_ = r.ParseForm()
 		if tripID == "" {
@@ -1523,6 +1455,10 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 		}
 		notes = r.FormValue("notes")
 		otp = r.FormValue("otp")
+		podLat = epodOptionalFloat(r.FormValue("pod_lat"))
+		podLng = epodOptionalFloat(r.FormValue("pod_lng"))
+		bookedQty = epodFloatOrZero(r.FormValue("booked_quantity"))
+		deliveredQty = epodFloatOrZero(r.FormValue("delivered_quantity"))
 	}
 
 	// Auto-locate default stop if omitted
@@ -1535,6 +1471,41 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Duplicate detection needs the state BEFORE this submission overwrites it.
+	priorPOD := false
+	if h.EPODExceptions != nil && stopID != "" {
+		if prior, perr := h.EPODExceptions.PriorPOD(r.Context(), tripID, stopID); perr == nil {
+			priorPOD = prior
+		}
+	}
+	observePOD := func(otpVerified bool) {
+		if h.EPODExceptions == nil || stopID == "" {
+			return
+		}
+		attachments := make([]epod.Attachment, 0, 2)
+		for _, u := range []string{podURL, signatureURL} {
+			if u == "" {
+				continue
+			}
+			if a, ok := podAttachmentMeta(uploadBaseDir, u); ok {
+				attachments = append(attachments, a)
+			}
+		}
+		h.EPODExceptions.Observe(r.Context(), epod.Observation{
+			TripID:            tripID,
+			StopID:            stopID,
+			PODURL:            podURL,
+			SignatureURL:      signatureURL,
+			OTPVerified:       otpVerified,
+			PODLat:            podLat,
+			PODLng:            podLng,
+			BookedQuantity:    bookedQty,
+			DeliveredQuantity: deliveredQty,
+			PriorPOD:          priorPOD,
+			Attachments:       attachments,
+		})
+	}
+
 	err := h.submitStopPODUC.Execute(r.Context(), tripapp.SubmitStopPODCommand{
 		TripID:       tripagg.TripID(tripID),
 		StopID:       stopID,
@@ -1545,9 +1516,15 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 		OTP:          otp,
 	})
 	if err != nil {
+		// A rejected OTP is itself an accountability event: record it before
+		// returning the error, never swallow the failure.
+		if strings.Contains(err.Error(), "OTP") {
+			observePOD(false)
+		}
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	observePOD(true)
 
 	// Mirror to legacy trips table and stop_pod_attachments for
 	// cross-compatibility (best-effort; the stop POD is already committed).

@@ -25,6 +25,7 @@ type handlerGroups struct {
 	Contact        *ContactHandlers
 	Kharcha        *KharchaHandlers
 	Collections    *CollectionHandlers
+	EPODExceptions *EPODExceptionHandlers
 	Assistant      *AssistantHandlers
 	AgentAdmin     *AgentAdminHandlers
 	// OpsErrors powers the /ops/errors triage page + /api/v1/errors API (Spec 16 §4, §5.5).

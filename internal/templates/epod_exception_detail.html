@@ -1,0 +1,118 @@
+<div class="space-y-5 max-w-[1200px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">{{.Exception.Type}}</h1>
+                <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq .Exception.Severity "critical"}}badge-alert{{else if eq .Exception.Severity "high"}}badge-warning{{else if eq .Exception.Severity "medium"}}badge-info{{else}}badge-neutral{{end}}">{{.Exception.Severity}}</span>
+                <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq .Exception.Status "resolved"}}badge-success{{else if eq .Exception.Status "acknowledged"}}badge-info{{else if eq .Exception.Status "dismissed"}}badge-neutral{{else}}badge-warning{{end}}">{{.Exception.Status}}</span>
+            </div>
+            <p class="text-sm text-secondary mt-1">
+                {{if .Exception.TripID}}<a class="text-primary hover:underline" href="/trips/{{.Exception.TripID}}">Trip {{.Exception.TripID}}</a>{{end}}
+                {{if .Exception.StopID}} · stop {{.Exception.StopID}}{{end}}
+                · accountable: <span class="font-semibold text-on-surface">{{.Exception.AssignedTo}}</span>
+                · SLA {{.Exception.SLAHours}}h (due {{derefTime .Exception.DueAt}})
+            </p>
+        </div>
+        <a href="/epod-exceptions" class="text-sm font-medium text-secondary hover:text-on-surface">← Back to queue</a>
+    </div>
+
+    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+    {{if .Exception.EscalatedAt}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">SLA breached and escalated on {{derefTime .Exception.EscalatedAt}}.</div>{{end}}
+
+    <div class="grid lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 space-y-5">
+            <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+                <h2 class="text-sm font-bold text-on-surface">POD detail</h2>
+                <dl class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                    <div><dt class="text-eyebrow text-text-muted">POD content hash</dt><dd class="font-data-mono break-all text-on-surface">{{if .Exception.PODSHA256}}{{.Exception.PODSHA256}}{{else}}—{{end}}</dd></div>
+                    <div><dt class="text-eyebrow text-text-muted">Signature content hash</dt><dd class="font-data-mono break-all text-on-surface">{{if .Exception.SignatureSHA256}}{{.Exception.SignatureSHA256}}{{else}}—{{end}}</dd></div>
+                    <div><dt class="text-eyebrow text-text-muted">Dedupe key</dt><dd class="font-data-mono break-all text-secondary">{{.Exception.DedupeKey}}</dd></div>
+                    <div><dt class="text-eyebrow text-text-muted">Resolved by</dt><dd class="text-on-surface">{{if .Exception.ResolvedBy}}{{.Exception.ResolvedBy}} {{if .Exception.ResolvedAt}}· {{derefTime .Exception.ResolvedAt}}{{end}}{{else}}—{{end}}</dd></div>
+                    {{if .Exception.ResolutionAction}}<div><dt class="text-eyebrow text-text-muted">Resolution</dt><dd class="text-on-surface">{{.Exception.ResolutionAction}}{{if .Exception.ResolutionReason}} · {{.Exception.ResolutionReason}}{{end}}</dd></div>{{end}}
+                </dl>
+
+                <h3 class="mt-5 text-xs font-bold uppercase tracking-wide text-text-muted">Evidence</h3>
+                <dl class="mt-2 divide-y divide-border-subtle rounded-xl border border-border-subtle overflow-hidden">
+                    {{range $k, $v := .Evidence}}
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 px-3 py-2 text-sm odd:bg-surface-container-low">
+                        <dt class="text-text-muted font-medium break-all">{{$k}}</dt>
+                        <dd class="sm:col-span-2 text-on-surface break-all font-data-mono">{{$v}}</dd>
+                    </div>
+                    {{else}}
+                    <div class="px-3 py-3 text-sm text-text-muted">No evidence recorded.</div>
+                    {{end}}
+                </dl>
+            </section>
+
+            <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+                <h2 class="text-sm font-bold text-on-surface">Audit trail</h2>
+                <ol class="mt-3 space-y-2">
+                    {{range .Actions}}
+                    <li class="flex items-start gap-3 text-sm">
+                        <span class="mt-1 h-2 w-2 rounded-full bg-primary shrink-0"></span>
+                        <div class="min-w-0">
+                            <div class="font-semibold text-on-surface">{{.Action}} <span class="font-normal text-text-muted">by {{.Actor}}</span> <span class="text-text-muted">· {{datetime .CreatedAt}}</span></div>
+                            {{if .Reason}}<div class="text-secondary break-words">{{.Reason}}</div>{{end}}
+                        </div>
+                    </li>
+                    {{else}}
+                    <li class="text-sm text-text-muted">No actions recorded.</li>
+                    {{end}}
+                </ol>
+            </section>
+        </div>
+
+        <div class="space-y-5">
+            {{if can .User "trips" "update"}}
+            <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+                <h2 class="text-sm font-bold text-on-surface">Resolution</h2>
+                {{if eq .Exception.Status "open"}}
+                <form method="POST" action="/epod-exceptions/{{.Exception.ID}}/ack" class="mt-3">
+                    <button type="submit" class="w-full px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Acknowledge</button>
+                </form>
+                {{end}}
+                <form method="POST" action="/epod-exceptions/{{.Exception.ID}}/resolve" class="mt-4 space-y-3">
+                    <div>
+                        <label for="resolve-action" class="block text-eyebrow text-text-muted mb-1.5">Action</label>
+                        <select id="resolve-action" name="action" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                            <option value="request_repod">Request re-POD</option>
+                            <option value="accept">Accept POD</option>
+                            <option value="dispute">Dispute</option>
+                            <option value="write_off">Write off</option>
+                            <option value="dismiss">Dismiss</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="resolve-reason" class="block text-eyebrow text-text-muted mb-1.5">Reason</label>
+                        <textarea id="resolve-reason" name="reason" rows="2" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface" placeholder="Required for write-off"></textarea>
+                    </div>
+                    <button type="submit" class="w-full px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition cursor-pointer">Record decision</button>
+                </form>
+            </section>
+
+            <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+                <h2 class="text-sm font-bold text-on-surface">AI assist</h2>
+                {{if .AIEnabled}}
+                <p class="text-xs text-text-muted mt-1">Summaries and proposals only. A proposal waits for an admin in the approval queue; the AI can never resolve an exception.</p>
+                <form method="POST" action="/epod-exceptions/{{.Exception.ID}}/assist/summarize" class="mt-3">
+                    <button type="submit" class="w-full px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Summarize exception</button>
+                </form>
+                <form method="POST" action="/epod-exceptions/{{.Exception.ID}}/assist/propose" class="mt-3 space-y-3">
+                    <select name="action" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        <option value="request_repod">Propose re-POD</option>
+                        <option value="accept">Propose accept</option>
+                        <option value="dispute">Propose dispute</option>
+                        <option value="write_off">Propose write-off</option>
+                    </select>
+                    <input name="reason" placeholder="Reason for the proposal" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <button type="submit" class="w-full px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Submit proposal for approval</button>
+                </form>
+                {{else}}
+                <p class="text-sm text-text-muted mt-1">Not configured. AI assist fails closed until an agent and approval gate are wired.</p>
+                {{end}}
+            </section>
+            {{end}}
+        </div>
+    </div>
+</div>

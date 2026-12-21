@@ -1,0 +1,108 @@
+<div class="space-y-5 max-w-[1600px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">ePOD exceptions</h1>
+            <p class="text-sm text-secondary mt-1">Deterministic proof-of-delivery exceptions, accountability and the resolution loop.</p>
+        </div>
+        {{if can .User "trips" "update"}}
+        <form method="POST" action="/epod-exceptions/escalate" class="shrink-0">
+            <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">
+                Escalate overdue
+            </button>
+        </form>
+        {{end}}
+    </div>
+
+    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Live exceptions</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">{{.Stats.Total}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Open</div>
+            <div class="text-2xl font-black tracking-tight text-primary tabular-nums mt-2">{{.Stats.Open}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Acknowledged</div>
+            <div class="text-2xl font-black tracking-tight text-status-warning tabular-nums mt-2">{{.Stats.Acknowledged}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Critical</div>
+            <div class="text-2xl font-black tracking-tight text-alert-strong tabular-nums mt-2">{{.Stats.Critical}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Escalated</div>
+            <div class="text-2xl font-black tracking-tight text-alert-strong tabular-nums mt-2">{{.Stats.Escalated}}</div>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <form method="GET" action="/epod-exceptions" class="px-5 py-4 border-b border-border-subtle flex flex-wrap items-end gap-3">
+            <div>
+                <label for="epod-status" class="block text-eyebrow text-text-muted mb-1.5">Status</label>
+                <select id="epod-status" name="status" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="">All</option>
+                    {{range $s := (chips "Open" "open" "Acknowledged" "acknowledged" "Resolved" "resolved" "Dismissed" "dismissed")}}
+                    <option value="{{$s.Value}}" {{if eq $.Filter.Status $s.Value}}selected{{end}}>{{$s.Label}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="epod-severity" class="block text-eyebrow text-text-muted mb-1.5">Severity</label>
+                <select id="epod-severity" name="severity" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="">All</option>
+                    {{range $s := (chips "Critical" "critical" "High" "high" "Medium" "medium" "Low" "low")}}
+                    <option value="{{$s.Value}}" {{if eq $.Filter.Severity $s.Value}}selected{{end}}>{{$s.Label}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="epod-party" class="block text-eyebrow text-text-muted mb-1.5">Accountable</label>
+                <select id="epod-party" name="assigned_to" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="">All</option>
+                    {{range $p := (chips "Driver" "driver" "Consignee" "consignee" "Ops" "ops")}}
+                    <option value="{{$p.Value}}" {{if eq $.Filter.AssignedTo $p.Value}}selected{{end}}>{{$p.Label}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Filter</button>
+            <a href="/epod-exceptions" class="px-3 py-2 text-sm font-medium text-secondary hover:text-on-surface">Reset</a>
+        </form>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Exception</th>
+                        <th scope="col" class="px-5 py-3">Severity</th>
+                        <th scope="col" class="px-5 py-3">Status</th>
+                        <th scope="col" class="px-5 py-3">Accountable</th>
+                        <th scope="col" class="px-5 py-3">Trip / stop</th>
+                        <th scope="col" class="px-5 py-3">Due</th>
+                        <th scope="col" class="px-5 py-3">Raised</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Exceptions}}
+                    <tr class="hover:bg-surface-container-low transition">
+                        <td class="px-5 py-3 font-semibold">
+                            <a class="text-primary hover:underline" href="/epod-exceptions/{{.ID}}">{{.Type}}</a>
+                        </td>
+                        <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq .Severity "critical"}}badge-alert{{else if eq .Severity "high"}}badge-warning{{else if eq .Severity "medium"}}badge-info{{else}}badge-neutral{{end}}">{{.Severity}}</span></td>
+                        <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq .Status "resolved"}}badge-success{{else if eq .Status "dismissed"}}badge-neutral{{else if eq .Status "acknowledged"}}badge-info{{else}}badge-warning{{end}}">{{.Status}}</span></td>
+                        <td class="px-5 py-3 text-on-surface">{{.AssignedTo}}</td>
+                        <td class="px-5 py-3 text-secondary">{{if .TripID}}<a class="text-primary hover:underline" href="/trips/{{.TripID}}">{{.TripID}}</a>{{else}}—{{end}}{{if .StopID}} · {{.StopID}}{{end}}</td>
+                        <td class="px-5 py-3 text-secondary whitespace-nowrap">{{if .EscalatedAt}}<span class="text-alert-strong font-semibold">escalated</span>{{else}}{{derefTime .DueAt}}{{end}}</td>
+                        <td class="px-5 py-3 text-text-muted whitespace-nowrap">{{datetime .CreatedAt}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="7" class="px-5 py-10 text-center text-sm text-text-muted">No ePOD exceptions. Submit a POD with a gap to see one here.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
