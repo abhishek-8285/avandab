@@ -2237,6 +2237,10 @@ func run() error {
 	// so the hourly tick only generates on the first tick of a new week.
 	runLeadered("coaching_weekly_reports", coaching.NewWeeklyReportJob(database, logger).Run)
 
+	// Post-coaching monitoring (00201): nightly backfill + outcome evaluation;
+	// window creation is unique per assignment and evaluation skips finished ones.
+	runLeadered("coaching_monitor_eval", coaching.NewMonitorJob(database, logger).Run)
+
 	// Vendor document expiry sweep: PENDING/VERIFIED vendor documents whose
 	// expiry date passed become EXPIRED, tenant by tenant, once a day.
 	runLeadered("vendor_document_expiry", func(ctx context.Context) {

@@ -463,6 +463,11 @@ func (s *Service) SubmitQuiz(ctx context.Context, rawToken string, answers map[i
 	status := StatusInProgress
 	if passed {
 		status = StatusCompleted
+		// Completing the module opens the one post-coaching monitoring window
+		// for this assignment (idempotent; the nightly job backfills misses).
+		if _, _, err := s.EnsureMonitorWindow(ctx, l.Assignment.TenantID, l.Assignment.ID); err != nil {
+			return nil, err
+		}
 	}
 	return &QuizResult{Score: score, Threshold: l.Snapshot.QuizPassPercent, Passed: passed, Status: status}, nil
 }
@@ -483,6 +488,11 @@ func (s *Service) Acknowledge(ctx context.Context, rawToken string) error {
 	}
 	if !ok {
 		return ErrAcknowledgement
+	}
+	// Keep the monitoring window in step with the acknowledged state (normally
+	// already created when the quiz passed).
+	if _, _, err := s.EnsureMonitorWindow(ctx, l.Assignment.TenantID, l.Assignment.ID); err != nil {
+		return err
 	}
 	return nil
 }

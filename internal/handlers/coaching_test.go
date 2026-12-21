@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -53,6 +54,10 @@ func TestCoachingRoutes_RBAC(t *testing.T) {
 		{"api-invite", http.MethodPost, "/api/v1/coaching/assignments/a1/invitations"},
 		{"api-revoke", http.MethodPost, "/api/v1/coaching/invitations/i1/revoke"},
 		{"api-consent", http.MethodPost, "/api/v1/coaching/drivers/d1/consent"},
+		{"monitor-page", http.MethodGet, "/coaching/monitoring"},
+		{"api-monitor-list", http.MethodGet, "/api/v1/coaching/monitor-windows"},
+		{"api-monitor-get", http.MethodGet, "/api/v1/coaching/monitor-windows/w1"},
+		{"api-monitor-evaluate", http.MethodPost, "/api/v1/coaching/monitor-windows/w1/evaluate"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -210,4 +215,52 @@ func TestCoachingPublic_UnknownToken404(t *testing.T) {
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.NotContains(t, w.Body.String(), "Handler module")
+}
+
+func TestCoachingMonitoring_APIAndTenantScoped404(t *testing.T) {
+	db := newMaintHandlerTestDB(t)
+	app := newMaintHandlerApp(t, db, maintAllowAuthSvc{})
+	seedCoachingHandlerOrg(t, db)
+	h := NewCoachingHandlers(app)
+
+	a, err := h.service().Assign(context.Background(), "tenant-A", coaching.AssignInput{DriverID: "drv-A", ModuleID: "mod-A"})
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE coaching_assignments SET status = 'COMPLETED', completed_at = datetime('now','-30 days') WHERE id = $1`, a.ID)
+	require.NoError(t, err)
+	window, _, err := h.service().EnsureMonitorWindow(context.Background(), "tenant-A", a.ID)
+	require.NoError(t, err)
+	require.NotNil(t, window)
+
+	r := coachingTestRouter(h)
+	call := func(user, tenant, method, path string) *httptest.ResponseRecorder {
+		req := withCoachingSession(httptest.NewRequest(method, path, nil), user, tenant)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+
+	// Console page renders the window.
+	w := call("user-A", "tenant-A", http.MethodGet, "/coaching/monitoring")
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), window.ID)
+
+	// API list + detail scoped to the tenant.
+	w = call("user-A", "tenant-A", http.MethodGet, "/api/v1/coaching/monitor-windows")
+	require.Equal(t, http.StatusOK, w.Code)
+	var list struct {
+		Windows []coaching.MonitorWindow `json:"windows"`
+		Total   int                      `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &list))
+	assert.Equal(t, 1, list.Total)
+
+	// Cross-tenant probes are 404, never another org's window.
+	w = call("user-B", "tenant-B", http.MethodGet, "/api/v1/coaching/monitor-windows/"+window.ID)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+	w = call("user-B", "tenant-B", http.MethodPost, "/api/v1/coaching/monitor-windows/"+window.ID+"/evaluate")
+	assert.Equal(t, http.StatusNotFound, w.Code)
+
+	// Owner can evaluate (window is long finished).
+	w = call("user-A", "tenant-A", http.MethodPost, "/api/v1/coaching/monitor-windows/"+window.ID+"/evaluate")
+	assert.Equal(t, http.StatusOK, w.Code)
 }
