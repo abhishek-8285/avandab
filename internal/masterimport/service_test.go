@@ -178,3 +178,59 @@ func TestService_Cancel(t *testing.T) {
 	_, err = svc.Commit(ctx, "1", job.ID)
 	assert.True(t, errors.Is(err, ErrCancelled))
 }
+
+// Upload stages the job and its validated rows in one transaction: a separate
+// row update after the job insert could leave a half-created job stuck.
+func TestUpload_StagesJobAndRowsAtomically(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewRepository(db)
+	svc := NewService(repo, &fakeMasterWriter{}, testIDs())
+	ctx := context.Background()
+	tpl := vehicleTemplate(t, svc)
+
+	// Any post-insert row update would abort here.
+	_, err := db.Exec(`CREATE TRIGGER block_import_row_update BEFORE UPDATE ON import_rows
+		BEGIN SELECT RAISE(ABORT, 'import_rows updates are not part of upload'); END`)
+	require.NoError(t, err)
+
+	job, err := svc.Upload(ctx, UploadInput{TenantID: "1", TemplateID: tpl.ID, Data: strings.NewReader(vehicleCSV)})
+	require.NoError(t, err, "upload must not need a second write transaction")
+
+	stored, err := repo.GetJob(ctx, "1", job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusValidating, stored.Status)
+
+	rows, err := repo.ListRows(ctx, "1", job.ID, "", 0)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	for _, row := range rows {
+		assert.Equal(t, RowValid, row.Status)
+		assert.Contains(t, row.Normalized, "registration_number", "row state is staged with the job")
+	}
+}
+
+// Cancel moves the job with the CAS, so a status change that won a race is
+// reported instead of overwritten.
+func TestCancel_TransitionIsCompareAndSet(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewRepository(db)
+	svc := NewService(repo, &fakeMasterWriter{}, testIDs())
+	ctx := context.Background()
+	tpl := vehicleTemplate(t, svc)
+	job, err := svc.Upload(ctx, UploadInput{TenantID: "1", TemplateID: tpl.ID, Data: strings.NewReader(vehicleCSV)})
+	require.NoError(t, err)
+
+	started := nowUTC()
+	ok, err := repo.TransitionJob(ctx, "1", job.ID, StatusValidating, StatusImporting, &started, nil)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	// A cancel holding the stale 'validating' read must lose, not overwrite.
+	ok, err = repo.TransitionJob(ctx, "1", job.ID, StatusValidating, StatusCancelled, nil, &started)
+	require.NoError(t, err)
+	assert.False(t, ok)
+
+	latest, err := repo.GetJob(ctx, "1", job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusImporting, latest.Status)
+}
