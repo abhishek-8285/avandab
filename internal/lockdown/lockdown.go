@@ -25,7 +25,14 @@ var (
 	ErrInvalidTransition = errors.New("invalid lockdown command transition")
 	ErrApprovalRequired  = errors.New("lockdown command requires approval")
 	ErrOverrideMismatch  = errors.New("unlock override does not match an active lockdown")
+	ErrUnsafeMotion      = errors.New("vehicle is moving: safe-stop is required or telemetry is unavailable")
+	ErrExpired           = errors.New("lockdown command has expired")
+	ErrSelfApproval      = errors.New("the requester cannot approve their own lockdown command")
 )
+
+// stationarySpeedKMH is the ceiling below which a vehicle counts as stopped
+// for a non-safe-stop lockdown. Missing telemetry never counts as stopped.
+const stationarySpeedKMH = 1.0
 
 // Request modes stored in vehicle_commands.request_mode.
 const (
@@ -161,28 +168,26 @@ type Detail struct {
 }
 
 // RequestInput opens a lockdown for one vehicle, normally from a tamper
-// alert. RequireApproval defaults to true (the approval gate is the safety
-// boundary between an automatic request and a physical command).
+// alert. Every request goes through the approval gate; SafeStop defaults to
+// true and a SafeStop=false request is only accepted for a stationary vehicle.
 type RequestInput struct {
-	TenantID        string
-	VehicleID       string
-	SourceAlertID   string
-	Reason          string
-	ReasonCode      string
-	IssuedBy        string
-	SafeStop        *bool
-	TTL             time.Duration
-	RequireApproval *bool
+	TenantID      string
+	VehicleID     string
+	SourceAlertID string
+	Reason        string
+	ReasonCode    string
+	IssuedBy      string
+	SafeStop      *bool
+	TTL           time.Duration
 }
 
 // UnlockInput requests the release of an active lockdown. OverrideOf defaults
 // to the vehicle's active lockdown command.
 type UnlockInput struct {
-	TenantID        string
-	VehicleID       string
-	OverrideOf      string
-	Reason          string
-	IssuedBy        string
-	TTL             time.Duration
-	RequireApproval *bool
+	TenantID   string
+	VehicleID  string
+	OverrideOf string
+	Reason     string
+	IssuedBy   string
+	TTL        time.Duration
 }

@@ -198,9 +198,19 @@ func (h *VoiceAlertHandlers) Ack(w http.ResponseWriter, r *http.Request) {
 	h.redirectFlash(w, r, "playback recorded", "")
 }
 
-// DeviceNext is the in-cab fetch-next; the bearer tenant scopes the queue.
+// DeviceNext is the in-cab fetch-next; the device token binds the claimed
+// vehicle to the registered device and the bearer tenant scopes the queue.
 func (h *VoiceAlertHandlers) DeviceNext(w http.ResponseWriter, r *http.Request) {
-	item, err := h.svc().FetchNext(r.Context(), voiceTenant(r), strings.TrimSpace(r.URL.Query().Get("vehicle_id")))
+	ref := strings.TrimSpace(r.URL.Query().Get("vehicle_id"))
+	if ref == "" {
+		ref = strings.TrimSpace(r.URL.Query().Get("device_id"))
+	}
+	dev, err := h.requireVehicleDevice(r, ref)
+	if err != nil {
+		writeDeviceAuthError(w, err)
+		return
+	}
+	item, err := h.svc().FetchNext(r.Context(), voiceTenant(r), dev.VehicleID)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -216,7 +226,17 @@ func (h *VoiceAlertHandlers) DeviceAck(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json body"})
 		return
 	}
-	item, err := h.svc().Ack(r.Context(), voiceTenant(r), chi.URLParam(r, "id"), body.Status)
+	tenant := voiceTenant(r)
+	queued, err := h.svc().GetQueueItem(r.Context(), tenant, chi.URLParam(r, "id"))
+	if err != nil {
+		h.writeErr(w, err)
+		return
+	}
+	if _, err := h.requireVehicleDevice(r, queued.VehicleID); err != nil {
+		writeDeviceAuthError(w, err)
+		return
+	}
+	item, err := h.svc().Ack(r.Context(), tenant, chi.URLParam(r, "id"), body.Status)
 	if err != nil {
 		h.writeErr(w, err)
 		return

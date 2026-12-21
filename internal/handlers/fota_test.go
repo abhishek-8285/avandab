@@ -19,6 +19,7 @@ import (
 	"transport-app/internal/config"
 	"transport-app/internal/fota"
 	"transport-app/internal/shared"
+	"transport-app/internal/telemetry"
 )
 
 func setupFOTATestApp(t *testing.T) (*App, *chi.Mux, fota.Job) {
@@ -34,6 +35,7 @@ func setupFOTATestApp(t *testing.T) (*App, *chi.Mux, fota.Job) {
 	require.NoError(t, err)
 
 	cfg := &config.Config{AppEnv: "testing", Port: "8080", PublicBaseURL: "https://example.test"}
+	cfg.Telemetry.DeviceSecretPepper = testDevicePepper
 	authSvc := &mockAuthSvc{allowed: map[string]bool{
 		"reader-user:telemetry:read":   true,
 		"writer-user:telemetry:read":   true,
@@ -65,8 +67,9 @@ func setupFOTATestApp(t *testing.T) (*App, *chi.Mux, fota.Job) {
 		insurance_expiry, fitness_expiry, permit_expiry, tenant_id)
 		VALUES ('veh-1','REG-1','REG-1','truck',1000,'2030-01-01','2030-01-01','2030-01-01','tenant-a')`)
 	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO telemetry_devices (id, tenant_id, imei, device_model, status, vehicle_id, firmware_version)
-		VALUES ('dev-ok','tenant-a','IMEI-1','MODEL-X','active','veh-1','1.0.0')`)
+	_, err = db.Exec(`INSERT INTO telemetry_devices (id, tenant_id, imei, device_model, status, vehicle_id, firmware_version, device_secret_hash)
+		VALUES ('dev-ok','tenant-a','IMEI-1','MODEL-X','active','veh-1','1.0.0',$1)`,
+		telemetry.HashDeviceToken(testDevicePepper, testDeviceToken))
 	require.NoError(t, err)
 
 	svc := fota.NewService(db)
@@ -89,7 +92,7 @@ func setupFOTATestApp(t *testing.T) (*App, *chi.Mux, fota.Job) {
 	return app, r, jobs[0]
 }
 
-func fotaRequest(r http.Handler, method, path, tenant, user string, form url.Values, body string) *httptest.ResponseRecorder {
+func fotaRequest(r http.Handler, method, path, tenant, user string, form url.Values, body string, token ...string) *httptest.ResponseRecorder {
 	var reader *strings.Reader
 	if form != nil {
 		reader = strings.NewReader(form.Encode())
@@ -100,6 +103,9 @@ func fotaRequest(r http.Handler, method, path, tenant, user string, form url.Val
 	req.Header.Set("X-Test-Tenant", tenant)
 	if user != "" {
 		req.Header.Set("X-Test-User", user)
+	}
+	if len(token) > 0 {
+		req.Header.Set("X-Device-Token", token[0])
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -150,12 +156,16 @@ func TestFOTADeviceAPI_BearerTenantScope(t *testing.T) {
 	rec := fotaRequest(r, http.MethodGet, "/api/v1/fota/device/jobs?device_id=dev-ok", "", "", nil, "")
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 
+	// A bearer token alone is not a device: the token is required.
+	rec = fotaRequest(r, http.MethodGet, "/api/v1/fota/device/jobs?device_id=dev-ok", "tenant-a", "", nil, "")
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+
 	// Foreign tenant cannot read another tenant's device.
-	rec = fotaRequest(r, http.MethodGet, "/api/v1/fota/device/jobs?device_id=dev-ok", "tenant-b", "", nil, "")
-	assert.Equal(t, http.StatusNotFound, rec.Code)
+	rec = fotaRequest(r, http.MethodGet, "/api/v1/fota/device/jobs?device_id=dev-ok", "tenant-b", "", nil, "", testDeviceToken)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 
 	// Owner fetch dispatches the pending job (attempt recorded).
-	rec = fotaRequest(r, http.MethodGet, "/api/v1/fota/device/jobs?device_id=dev-ok", "tenant-a", "", nil, "")
+	rec = fotaRequest(r, http.MethodGet, "/api/v1/fota/device/jobs?device_id=dev-ok", "tenant-a", "", nil, "", testDeviceToken)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var list struct {
 		Jobs []fota.Job `json:"jobs"`
@@ -166,11 +176,11 @@ func TestFOTADeviceAPI_BearerTenantScope(t *testing.T) {
 
 	// Illegal transition is rejected by the state machine.
 	rec = fotaRequest(r, http.MethodPost, "/api/v1/fota/device/jobs/"+job.ID+"/progress", "tenant-a", "",
-		nil, `{"device_id":"dev-ok","status":"INSTALLING"}`)
+		nil, `{"device_id":"dev-ok","status":"INSTALLING"}`, testDeviceToken)
 	assert.Equal(t, http.StatusConflict, rec.Code)
 
 	rec = fotaRequest(r, http.MethodPost, "/api/v1/fota/device/jobs/"+job.ID+"/progress", "tenant-a", "",
-		nil, `{"device_id":"dev-ok","status":"DOWNLOADING","progress_pct":10}`)
+		nil, `{"device_id":"dev-ok","status":"DOWNLOADING","progress_pct":10}`, testDeviceToken)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var updated fota.Job
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &updated))
@@ -178,6 +188,6 @@ func TestFOTADeviceAPI_BearerTenantScope(t *testing.T) {
 
 	// Another device id cannot report on this job.
 	rec = fotaRequest(r, http.MethodPost, "/api/v1/fota/device/jobs/"+job.ID+"/progress", "tenant-a", "",
-		nil, `{"device_id":"dev-other","status":"READY"}`)
-	assert.Equal(t, http.StatusNotFound, rec.Code)
+		nil, `{"device_id":"dev-other","status":"READY"}`, testDeviceToken)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }

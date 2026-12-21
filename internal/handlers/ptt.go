@@ -194,9 +194,19 @@ func (h *PTTHandlers) Ack(w http.ResponseWriter, r *http.Request) {
 	h.redirectFlash(w, r, "delivery recorded", "")
 }
 
-// DeviceNext returns the next eligible outbound message for the cab.
+// DeviceNext returns the next eligible outbound message for the cab. The
+// device token binds the claimed vehicle to the registered in-cab device.
 func (h *PTTHandlers) DeviceNext(w http.ResponseWriter, r *http.Request) {
-	m, err := h.svc().FetchNext(r.Context(), pttTenant(r), strings.TrimSpace(r.URL.Query().Get("vehicle_id")))
+	ref := strings.TrimSpace(r.URL.Query().Get("vehicle_id"))
+	if ref == "" {
+		ref = strings.TrimSpace(r.URL.Query().Get("device_id"))
+	}
+	dev, err := h.requireVehicleDevice(r, ref)
+	if err != nil {
+		writeDeviceAuthError(w, err)
+		return
+	}
+	m, err := h.svc().FetchNext(r.Context(), pttTenant(r), dev.VehicleID)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -218,17 +228,31 @@ type pttDeviceMessageRequest struct {
 	IdempotencyKey  string `json:"idempotency_key"`
 }
 
-// DeviceSend is the driver's upload; direction is forced inbound.
+// DeviceSend is the driver's upload; direction is forced inbound and the
+// vehicle/device come from the authenticated device registry row.
 func (h *PTTHandlers) DeviceSend(w http.ResponseWriter, r *http.Request) {
 	var body pttDeviceMessageRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json body"})
 		return
 	}
+	ref := strings.TrimSpace(body.DeviceID)
+	if ref == "" {
+		ref = strings.TrimSpace(body.VehicleID)
+	}
+	dev, err := h.requireVehicleDevice(r, ref)
+	if err != nil {
+		writeDeviceAuthError(w, err)
+		return
+	}
+	if claimed := strings.TrimSpace(body.VehicleID); claimed != "" && claimed != dev.VehicleID {
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "vehicle does not belong to this device"})
+		return
+	}
 	m, created, err := h.svc().Send(r.Context(), ptt.SendInput{
 		TenantID:        pttTenant(r),
-		VehicleID:       body.VehicleID,
-		DeviceID:        body.DeviceID,
+		VehicleID:       dev.VehicleID,
+		DeviceID:        dev.ID,
 		DriverID:        body.DriverID,
 		TripID:          body.TripID,
 		Direction:       ptt.DriverToDispatch,
@@ -259,7 +283,17 @@ func (h *PTTHandlers) DeviceAck(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json body"})
 		return
 	}
-	m, err := h.svc().Ack(r.Context(), pttTenant(r), chi.URLParam(r, "id"), body.Status)
+	tenant := pttTenant(r)
+	queued, err := h.svc().Get(r.Context(), tenant, chi.URLParam(r, "id"))
+	if err != nil {
+		h.writeErr(w, err)
+		return
+	}
+	if _, err := h.requireVehicleDevice(r, queued.VehicleID); err != nil {
+		writeDeviceAuthError(w, err)
+		return
+	}
+	m, err := h.svc().Ack(r.Context(), tenant, chi.URLParam(r, "id"), body.Status)
 	if err != nil {
 		h.writeErr(w, err)
 		return

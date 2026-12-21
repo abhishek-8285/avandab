@@ -300,8 +300,15 @@ func (r *Repository) ListJobsForDevice(ctx context.Context, tenantID, deviceID s
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	// Only hand out jobs whose rollout is live: a paused/completed campaign or
+	// a revoked release must stop further device fetches.
 	rows, err := r.db.QueryContext(ctx, `SELECT `+jobColumns+` FROM fota_update_jobs
-		WHERE tenant_id = $1 AND device_id = $2 ORDER BY created_at DESC LIMIT $3`, tenantID, deviceID, limit)
+		WHERE tenant_id = $1 AND device_id = $2
+		  AND campaign_id IN (
+			SELECT c.id FROM fota_campaigns c
+			JOIN firmware_releases rel ON rel.id = c.release_id AND rel.tenant_id = c.tenant_id
+			WHERE c.tenant_id = $1 AND c.status = 'ACTIVE' AND rel.status = 'PUBLISHED')
+		ORDER BY created_at DESC LIMIT $3`, tenantID, deviceID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list device fota jobs: %w", err)
 	}
@@ -377,20 +384,35 @@ func (r *Repository) AdvanceJob(ctx context.Context, j Job, to string, progress 
 }
 
 // RecordDispatch logs a device fetch without changing the job status; the
-// product ledger calls this DISPATCHED.
-func (r *Repository) RecordDispatch(ctx context.Context, j Job) error {
-	now := time.Now().UTC()
-	if _, err := r.db.ExecContext(ctx, `UPDATE fota_update_jobs SET attempts = attempts + 1, updated_at = $1
-		WHERE id = $2 AND tenant_id = $3`, now, j.ID, j.TenantID); err != nil {
-		return fmt.Errorf("record fota dispatch: %w", err)
+// product ledger calls this DISPATCHED. The attempts CAS makes concurrent
+// fetches dispatch once: false means another fetch already won.
+func (r *Repository) RecordDispatch(ctx context.Context, j Job) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
 	}
-	if _, err := r.db.ExecContext(ctx, `INSERT INTO fota_job_events
+	defer func() { _ = tx.Rollback() }()
+
+	now := time.Now().UTC()
+	res, err := tx.ExecContext(ctx, `UPDATE fota_update_jobs SET attempts = attempts + 1, updated_at = $1
+		WHERE id = $2 AND tenant_id = $3 AND status = 'PENDING' AND attempts = $4`,
+		now, j.ID, j.TenantID, j.Attempts)
+	if err != nil {
+		return false, fmt.Errorf("record fota dispatch: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO fota_job_events
 		(id, tenant_id, job_id, event_type, from_status, to_status, message, details, occurred_at, created_at)
 		VALUES ($1,$2,$3,'DISPATCHED',$4,$4,'device fetched update','{}',$5,$5)`,
 		"fev_"+newID(), j.TenantID, j.ID, j.Status, now); err != nil {
-		return fmt.Errorf("append fota dispatch event: %w", err)
+		return false, fmt.Errorf("append fota dispatch event: %w", err)
 	}
-	return nil
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *Repository) ListJobEvents(ctx context.Context, tenantID, jobID string) ([]JobEvent, error) {

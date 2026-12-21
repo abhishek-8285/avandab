@@ -180,23 +180,29 @@ func (r *Repository) FindAttempt(ctx context.Context, tenantID, alertID, levelID
 	return &l, nil
 }
 
-// InsertLog appends one attempt.
-func (r *Repository) InsertLog(ctx context.Context, l *Log) error {
+// InsertLog appends one attempt only when no live attempt already owns the
+// same alert+level; false means the one-live-attempt invariant won the race.
+func (r *Repository) InsertLog(ctx context.Context, l *Log) (bool, error) {
 	details := l.Details
 	if details == "" {
 		details = "{}"
 	}
-	_, err := r.db.ExecContext(ctx, `INSERT INTO voice_escalation_log
+	res, err := r.db.ExecContext(ctx, `INSERT INTO voice_escalation_log
 		(id, tenant_id, alert_id, level_id, level, driver_id, vehicle_id, language,
 		 action, status, voice_queue_id, details, triggered_at, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)`,
+		SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13
+		WHERE NOT EXISTS (
+			SELECT 1 FROM voice_escalation_log
+			WHERE tenant_id = $2 AND alert_id = $3 AND level_id = $4
+			  AND status IN ('PENDING','SENT','PLAYED'))`,
 		l.ID, l.TenantID, nullable(l.AlertID), nullable(l.LevelID), l.Level,
 		nullable(l.DriverID), nullable(l.VehicleID), l.Language, l.Action, l.Status,
 		nullable(l.VoiceQueueID), details, DBTime(l.TriggeredAt))
 	if err != nil {
-		return fmt.Errorf("insert escalation log: %w", err)
+		return false, fmt.Errorf("insert escalation log: %w", err)
 	}
-	return nil
+	n, _ := res.RowsAffected()
+	return n == 1, nil
 }
 
 // GetLog returns one attempt scoped to its tenant.

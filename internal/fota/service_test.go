@@ -269,3 +269,36 @@ func TestReleaseChecksumRequired(t *testing.T) {
 	_, err := svc.CreateRelease(context.Background(), fota.ReleaseInput{TenantID: "tenant-a", DeviceModel: "M", Version: "1"})
 	require.True(t, errors.Is(err, fota.ErrChecksumRequired))
 }
+
+// A paused campaign or revoked release stops device fetches, and dispatch is a
+// CAS: a stale concurrent fetch cannot increment attempts twice.
+func TestDeviceFetchHonorsCampaignStateAndDispatchCAS(t *testing.T) {
+	db := openTestDB(t)
+	svc := fota.NewService(db)
+	ctx := context.Background()
+	_, camp, job := setupCampaign(t, db, svc, "tenant-a", "MODEL-X", "{}", 100)
+
+	// Two fetches holding the same stale job: only one dispatch wins.
+	repo := fota.NewRepository(db)
+	ok, err := repo.RecordDispatch(ctx, job)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = repo.RecordDispatch(ctx, job)
+	require.NoError(t, err)
+	assert.False(t, ok, "second dispatch of the same attempt must lose the CAS")
+	assert.Equal(t, 1, count(t, db, `SELECT COUNT(*) FROM fota_job_events WHERE job_id = $1 AND event_type = 'DISPATCHED'`, job.ID))
+
+	// Paused campaign: the device must not receive more jobs.
+	_, err = svc.PauseCampaign(ctx, "tenant-a", camp.ID)
+	require.NoError(t, err)
+	jobs, err := svc.FetchJobsForDevice(ctx, "tenant-a", "dev-ok")
+	require.NoError(t, err)
+	assert.Empty(t, jobs)
+
+	// Active campaign but revoked release: still nothing.
+	mustExec(t, db, `UPDATE fota_campaigns SET status = 'ACTIVE' WHERE id = $1`, camp.ID)
+	mustExec(t, db, `UPDATE firmware_releases SET status = 'REVOKED' WHERE id = (SELECT release_id FROM fota_campaigns WHERE id = $1)`, camp.ID)
+	jobs, err = svc.FetchJobsForDevice(ctx, "tenant-a", "dev-ok")
+	require.NoError(t, err)
+	assert.Empty(t, jobs)
+}

@@ -482,6 +482,29 @@ func (s *ReportService) RetryDelivery(ctx context.Context, tenantID, reportID st
 			}
 		}
 	}
+	// Consent is re-resolved on every retry: an opt-out after the first
+	// delivery attempt must stop the requeue (WhatsApp requires coaching
+	// opt-in), and a channel change invalidates the frozen payload.
+	d, err := s.repo.GetDriver(ctx, tenantID, rep.DriverID)
+	if err != nil {
+		return nil, err
+	}
+	pref, err := s.repo.DeliveryChannelPref(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	channel, recipient, skipReason := ResolveDelivery(pref, d)
+	if skipReason != "" {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidInput, skipReason)
+	}
+	if channel != rep.DeliveryChannel {
+		return nil, fmt.Errorf("%w: delivery channel changed from %s to %s; generate a new report",
+			ErrInvalidInput, rep.DeliveryChannel, channel)
+	}
+	if recipient == "" {
+		return nil, fmt.Errorf("%w: no recipient for %s delivery", ErrInvalidInput, channel)
+	}
+
 	next, err := ApplyDeliveryEvent(rep.DeliveryStatus, DeliveryRetry)
 	if err != nil {
 		return nil, err
@@ -493,20 +516,12 @@ func (s *ReportService) RetryDelivery(ctx context.Context, tenantID, reportID st
 		return nil, err
 	}
 	if !requeued {
-		d, err := s.repo.GetDriver(ctx, tenantID, rep.DriverID)
-		if err != nil {
-			return nil, err
-		}
-		recipient := recipientFor(rep.DeliveryChannel, d)
-		if recipient == "" {
-			return nil, fmt.Errorf("%w: no recipient for %s delivery", ErrInvalidInput, rep.DeliveryChannel)
-		}
-		payload, err := buildOutboxPayload(rep, d, rep.DeliveryChannel)
+		payload, err := buildOutboxPayload(rep, d, channel)
 		if err != nil {
 			return nil, err
 		}
 		if err := s.repo.EnqueueOutbox(ctx, OutboxID(rep.ID), rep.TenantID,
-			strings.ToLower(string(rep.DeliveryChannel)), recipient, "coaching_weekly_report", payload, now); err != nil {
+			strings.ToLower(string(channel)), recipient, "coaching_weekly_report", payload, now); err != nil {
 			return nil, err
 		}
 	}
@@ -519,17 +534,6 @@ func (s *ReportService) RetryDelivery(ctx context.Context, tenantID, reportID st
 		return nil, err
 	}
 	return rep, nil
-}
-
-func recipientFor(ch DeliveryChannel, d DriverRef) string {
-	switch ch {
-	case ChannelEmail:
-		return d.Email
-	case ChannelWhatsApp:
-		return d.Phone
-	default:
-		return ""
-	}
 }
 
 func buildOutboxPayload(rep *Report, d DriverRef, channel DeliveryChannel) (string, error) {

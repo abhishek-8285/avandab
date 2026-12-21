@@ -19,6 +19,7 @@ import (
 	"transport-app/internal/config"
 	"transport-app/internal/incabvoice"
 	"transport-app/internal/shared"
+	"transport-app/internal/telemetry"
 )
 
 func setupVoiceTestApp(t *testing.T) (*App, *chi.Mux, incabvoice.QueueItem) {
@@ -39,8 +40,13 @@ func setupVoiceTestApp(t *testing.T) (*App, *chi.Mux, incabvoice.QueueItem) {
 		license_expiry, tenant_id, preferred_language)
 		VALUES ('drv-1','drv-1','Test','Driver','+919000000000','LIC-1','2030-01-01','tenant-a','hi')`)
 	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO telemetry_devices (id, tenant_id, imei, device_model, status, vehicle_id, device_secret_hash)
+		VALUES ('dev-1','tenant-a','IMEI-VOICE','MODEL-X','active','veh-1',$1)`,
+		telemetry.HashDeviceToken(testDevicePepper, testDeviceToken))
+	require.NoError(t, err)
 
 	cfg := &config.Config{AppEnv: "testing", Port: "8080", PublicBaseURL: "https://example.test"}
+	cfg.Telemetry.DeviceSecretPepper = testDevicePepper
 	authSvc := &mockAuthSvc{allowed: map[string]bool{
 		"reader-user:alerts:read":   true,
 		"writer-user:alerts:read":   true,
@@ -79,7 +85,7 @@ func setupVoiceTestApp(t *testing.T) (*App, *chi.Mux, incabvoice.QueueItem) {
 	return app, r, item
 }
 
-func voiceRequest(r http.Handler, method, path, tenant, user string, form url.Values, body string) *httptest.ResponseRecorder {
+func voiceRequest(r http.Handler, method, path, tenant, user string, form url.Values, body string, token ...string) *httptest.ResponseRecorder {
 	var payload *strings.Reader
 	if form != nil {
 		payload = strings.NewReader(form.Encode())
@@ -90,6 +96,9 @@ func voiceRequest(r http.Handler, method, path, tenant, user string, form url.Va
 	req.Header.Set("X-Test-Tenant", tenant)
 	if user != "" {
 		req.Header.Set("X-Test-User", user)
+	}
+	if len(token) > 0 {
+		req.Header.Set("X-Device-Token", token[0])
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -138,10 +147,13 @@ func TestVoiceDeviceAPI_BearerTenantScope(t *testing.T) {
 	rec := voiceRequest(r, http.MethodGet, "/api/v1/voice-alerts/device/next?vehicle_id=veh-1", "", "", nil, "")
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 
-	rec = voiceRequest(r, http.MethodGet, "/api/v1/voice-alerts/device/next?vehicle_id=veh-1", "tenant-b", "", nil, "")
-	assert.Equal(t, http.StatusNotFound, rec.Code)
-
 	rec = voiceRequest(r, http.MethodGet, "/api/v1/voice-alerts/device/next?vehicle_id=veh-1", "tenant-a", "", nil, "")
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "bearer auth alone must not impersonate a device")
+
+	rec = voiceRequest(r, http.MethodGet, "/api/v1/voice-alerts/device/next?vehicle_id=veh-1", "tenant-b", "", nil, "", testDeviceToken)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	rec = voiceRequest(r, http.MethodGet, "/api/v1/voice-alerts/device/next?vehicle_id=veh-1", "tenant-a", "", nil, "", testDeviceToken)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var playing incabvoice.QueueItem
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &playing))
@@ -151,13 +163,13 @@ func TestVoiceDeviceAPI_BearerTenantScope(t *testing.T) {
 	rec = voiceRequest(r, http.MethodPost, "/api/v1/voice-alerts/device/"+item.ID+"/ack", "tenant-b", "", nil, `{"status":"ACKED"}`)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 
-	rec = voiceRequest(r, http.MethodPost, "/api/v1/voice-alerts/device/"+item.ID+"/ack", "tenant-a", "", nil, `{"status":"ACKED"}`)
+	rec = voiceRequest(r, http.MethodPost, "/api/v1/voice-alerts/device/"+item.ID+"/ack", "tenant-a", "", nil, `{"status":"ACKED"}`, testDeviceToken)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var acked incabvoice.QueueItem
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &acked))
 	assert.Equal(t, incabvoice.StatusAcked, acked.Status)
 	assert.NotEmpty(t, acked.AckedAt)
 
-	rec = voiceRequest(r, http.MethodPost, "/api/v1/voice-alerts/device/"+item.ID+"/ack", "tenant-a", "", nil, `{"status":"PLAYED"}`)
+	rec = voiceRequest(r, http.MethodPost, "/api/v1/voice-alerts/device/"+item.ID+"/ack", "tenant-a", "", nil, `{"status":"PLAYED"}`, testDeviceToken)
 	assert.Equal(t, http.StatusConflict, rec.Code)
 }

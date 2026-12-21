@@ -432,10 +432,13 @@ func (s *Service) FetchJobsForDevice(ctx context.Context, tenantID, deviceID str
 	dispatched := false
 	for _, j := range jobs {
 		if j.Status == JobPending && j.Attempts == 0 {
-			if err := s.repo.RecordDispatch(ctx, j); err != nil {
+			ok, err := s.repo.RecordDispatch(ctx, j)
+			if err != nil {
 				return nil, err
 			}
-			dispatched = true
+			if ok {
+				dispatched = true
+			}
 		}
 	}
 	if dispatched {

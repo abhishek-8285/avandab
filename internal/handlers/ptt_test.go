@@ -19,6 +19,7 @@ import (
 	"transport-app/internal/config"
 	"transport-app/internal/ptt"
 	"transport-app/internal/shared"
+	"transport-app/internal/telemetry"
 )
 
 func setupPTTTestApp(t *testing.T) (*App, *chi.Mux, ptt.Message) {
@@ -35,8 +36,13 @@ func setupPTTTestApp(t *testing.T) (*App, *chi.Mux, ptt.Message) {
 		insurance_expiry, fitness_expiry, permit_expiry, tenant_id)
 		VALUES ('veh-1','REG-1','REG-1','truck',1000,'2030-01-01','2030-01-01','2030-01-01','tenant-a')`)
 	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO telemetry_devices (id, tenant_id, imei, device_model, status, vehicle_id, device_secret_hash)
+		VALUES ('dev-1','tenant-a','IMEI-PTT','MODEL-X','active','veh-1',$1)`,
+		telemetry.HashDeviceToken(testDevicePepper, testDeviceToken))
+	require.NoError(t, err)
 
 	cfg := &config.Config{AppEnv: "testing", Port: "8080", PublicBaseURL: "https://example.test"}
+	cfg.Telemetry.DeviceSecretPepper = testDevicePepper
 	authSvc := &mockAuthSvc{allowed: map[string]bool{
 		"reader-user:trips:read":   true,
 		"writer-user:trips:read":   true,
@@ -70,7 +76,7 @@ func setupPTTTestApp(t *testing.T) (*App, *chi.Mux, ptt.Message) {
 	return app, r, m
 }
 
-func pttRequest(r http.Handler, method, path, tenant, user string, form url.Values, body string) *httptest.ResponseRecorder {
+func pttRequest(r http.Handler, method, path, tenant, user string, form url.Values, body string, token ...string) *httptest.ResponseRecorder {
 	payload := body
 	if form != nil {
 		payload = form.Encode()
@@ -79,6 +85,9 @@ func pttRequest(r http.Handler, method, path, tenant, user string, form url.Valu
 	req.Header.Set("X-Test-Tenant", tenant)
 	if user != "" {
 		req.Header.Set("X-Test-User", user)
+	}
+	if len(token) > 0 {
+		req.Header.Set("X-Device-Token", token[0])
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -127,10 +136,13 @@ func TestPTTDeviceAPI_BearerTenantScope(t *testing.T) {
 	rec := pttRequest(r, http.MethodGet, "/api/v1/ptt/device/next?vehicle_id=veh-1", "", "", nil, "")
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 
-	rec = pttRequest(r, http.MethodGet, "/api/v1/ptt/device/next?vehicle_id=veh-1", "tenant-b", "", nil, "")
-	assert.Equal(t, http.StatusNotFound, rec.Code)
-
 	rec = pttRequest(r, http.MethodGet, "/api/v1/ptt/device/next?vehicle_id=veh-1", "tenant-a", "", nil, "")
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "bearer auth alone must not impersonate a device")
+
+	rec = pttRequest(r, http.MethodGet, "/api/v1/ptt/device/next?vehicle_id=veh-1", "tenant-b", "", nil, "", testDeviceToken)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	rec = pttRequest(r, http.MethodGet, "/api/v1/ptt/device/next?vehicle_id=veh-1", "tenant-a", "", nil, "", testDeviceToken)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var claimed ptt.Message
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &claimed))
@@ -140,7 +152,7 @@ func TestPTTDeviceAPI_BearerTenantScope(t *testing.T) {
 	rec = pttRequest(r, http.MethodPost, "/api/v1/ptt/device/"+m.ID+"/ack", "tenant-b", "", nil, `{"status":"DELIVERED"}`)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 
-	rec = pttRequest(r, http.MethodPost, "/api/v1/ptt/device/"+m.ID+"/ack", "tenant-a", "", nil, `{"status":"DELIVERED"}`)
+	rec = pttRequest(r, http.MethodPost, "/api/v1/ptt/device/"+m.ID+"/ack", "tenant-a", "", nil, `{"status":"DELIVERED"}`, testDeviceToken)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var acked ptt.Message
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &acked))
@@ -149,6 +161,9 @@ func TestPTTDeviceAPI_BearerTenantScope(t *testing.T) {
 	// Driver upload is idempotent on the client message id.
 	upload := `{"vehicle_id":"veh-1","audio_url":"https://audio.example/in.m4a","transcript":"at gate","idempotency_key":"cab-1"}`
 	rec = pttRequest(r, http.MethodPost, "/api/v1/ptt/device/messages", "tenant-a", "", nil, upload)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	rec = pttRequest(r, http.MethodPost, "/api/v1/ptt/device/messages", "tenant-a", "", nil, upload, testDeviceToken)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	var first struct {
 		Message ptt.Message `json:"message"`
@@ -157,7 +172,7 @@ func TestPTTDeviceAPI_BearerTenantScope(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &first))
 	assert.True(t, first.Created)
 
-	rec = pttRequest(r, http.MethodPost, "/api/v1/ptt/device/messages", "tenant-a", "", nil, upload)
+	rec = pttRequest(r, http.MethodPost, "/api/v1/ptt/device/messages", "tenant-a", "", nil, upload, testDeviceToken)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var second struct {
 		Message ptt.Message `json:"message"`

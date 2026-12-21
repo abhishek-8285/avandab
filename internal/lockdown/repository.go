@@ -53,18 +53,46 @@ func (r *Repository) AlertExists(ctx context.Context, tenantID, alertID string) 
 	return n > 0, nil
 }
 
-// InFlightCount counts non-terminal commands of one mode for a vehicle.
-// It replaces the partial unique index that only matches LOCKDOWN/UNLOCK
-// command_type values the legacy CHECK does not allow (see package comment).
-func (r *Repository) InFlightCount(ctx context.Context, tenantID, vehicleID, mode string) (int, error) {
+// InFlightCount counts non-terminal commands for a vehicle, across both
+// request modes, optionally excluding one command (the lockdown an unlock
+// releases). One physical command per vehicle may be live at a time.
+func (r *Repository) InFlightCount(ctx context.Context, tenantID, vehicleID, excludeCommandID string) (int, error) {
 	var n int
 	if err := r.q(ctx).QueryRowContext(ctx, `SELECT COUNT(*) FROM vehicle_commands
-		WHERE tenant_id = $1 AND vehicle_id = $2 AND request_mode = $3
+		WHERE tenant_id = $1 AND vehicle_id = $2 AND id != $3
 		  AND status IN ('pending', 'transmitted', 'acknowledged')`,
-		tenantID, vehicleID, mode).Scan(&n); err != nil {
+		tenantID, vehicleID, excludeCommandID).Scan(&n); err != nil {
 		return 0, err
 	}
 	return n, nil
+}
+
+// LockVehicle serializes concurrent command requests for one vehicle: the
+// no-op update takes the row lock (Postgres) / write lock (SQLite) held until
+// the surrounding transaction commits. false means the vehicle is absent.
+func (r *Repository) LockVehicle(ctx context.Context, tenantID, vehicleID string) (bool, error) {
+	res, err := r.q(ctx).ExecContext(ctx, `UPDATE vehicles SET updated_at = updated_at
+		WHERE id = $1 AND tenant_id = $2`, vehicleID, tenantID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// LatestSpeed reads the newest telemetry speed. ok is false when the vehicle
+// has no position yet, which callers treat as "cannot prove stationary".
+func (r *Repository) LatestSpeed(ctx context.Context, tenantID, vehicleID string) (speed float64, ok bool, err error) {
+	var v sql.NullFloat64
+	err = r.q(ctx).QueryRowContext(ctx, `SELECT speed FROM vehicle_latest_position
+		WHERE vehicle_id = $1 AND tenant_id = $2`, vehicleID, tenantID).Scan(&v)
+	if err == sql.ErrNoRows || !v.Valid {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return v.Float64, true, nil
 }
 
 func (r *Repository) InsertCommand(ctx context.Context, c Command) error {

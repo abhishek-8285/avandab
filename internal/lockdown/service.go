@@ -62,11 +62,11 @@ func (s *Service) RequestLockdown(ctx context.Context, in RequestInput) (*Comman
 	}
 	var commandID string
 	err := s.withTx(ctx, func(ctx context.Context) error {
-		ok, err := s.repo.VehicleExists(ctx, tenantID, vehicleID)
+		locked, err := s.repo.LockVehicle(ctx, tenantID, vehicleID)
 		if err != nil {
 			return err
 		}
-		if !ok {
+		if !locked {
 			return fmt.Errorf("%w: vehicle %s", ErrNotFound, vehicleID)
 		}
 		if alertID := strings.TrimSpace(in.SourceAlertID); alertID != "" {
@@ -78,7 +78,18 @@ func (s *Service) RequestLockdown(ctx context.Context, in RequestInput) (*Comman
 				return fmt.Errorf("%w: source alert %s", ErrNotFound, alertID)
 			}
 		}
-		if err := s.ensureNoInFlight(ctx, tenantID, vehicleID, ModeLockdown); err != nil {
+
+		now := s.now().UTC()
+		safeStop := true
+		if in.SafeStop != nil {
+			safeStop = *in.SafeStop
+		}
+		if !safeStop {
+			if err := s.requireStationary(ctx, tenantID, vehicleID); err != nil {
+				return err
+			}
+		}
+		if err := s.ensureNoInFlight(ctx, tenantID, vehicleID, ""); err != nil {
 			return err
 		}
 		state, err := s.repo.GetState(ctx, tenantID, vehicleID)
@@ -89,15 +100,7 @@ func (s *Service) RequestLockdown(ctx context.Context, in RequestInput) (*Comman
 			return ErrAlreadyInFlight
 		}
 
-		now := s.now().UTC()
-		safeStop := true
-		if in.SafeStop != nil {
-			safeStop = *in.SafeStop
-		}
 		approval := ApprovalPending
-		if in.RequireApproval != nil && !*in.RequireApproval {
-			approval = ApprovalApproved
-		}
 		reasonCode := strings.TrimSpace(in.ReasonCode)
 		if reasonCode == "" {
 			reasonCode = ReasonManual
@@ -120,9 +123,6 @@ func (s *Service) RequestLockdown(ctx context.Context, in RequestInput) (*Comman
 			ReasonCode: reasonCode, SourceAlertID: strings.TrimSpace(in.SourceAlertID),
 			RequestMode: ModeLockdown, ExpiresAt: &expires, CreatedAt: now,
 		}
-		if approval == ApprovalApproved {
-			cmd.ApprovedBy, cmd.ApprovedAt, cmd.ApprovalNote = defaultActor(in.IssuedBy), &now, "auto-approved"
-		}
 		commandID = cmd.ID
 		if err := s.repo.InsertCommand(ctx, cmd); err != nil {
 			return fmt.Errorf("create lockdown command: %w", err)
@@ -130,11 +130,6 @@ func (s *Service) RequestLockdown(ctx context.Context, in RequestInput) (*Comman
 		if err := s.appendEvent(ctx, cmd, EventRequested, "", StatusPending, cmd.IssuedBy,
 			map[string]any{"safe_stop": safeStop, "reason": in.Reason, "source_alert_id": cmd.SourceAlertID}, now); err != nil {
 			return err
-		}
-		if approval == ApprovalApproved {
-			if err := s.appendEvent(ctx, cmd, EventApproved, StatusPending, StatusPending, cmd.ApprovedBy, nil, now); err != nil {
-				return err
-			}
 		}
 		return s.repo.UpsertState(ctx, State{
 			VehicleID: vehicleID, TenantID: tenantID, Status: StateLockRequested,
@@ -161,25 +156,22 @@ func (s *Service) RequestUnlock(ctx context.Context, in UnlockInput) (*Command, 
 	}
 	var commandID string
 	err := s.withTx(ctx, func(ctx context.Context) error {
-		ok, err := s.repo.VehicleExists(ctx, tenantID, vehicleID)
+		locked, err := s.repo.LockVehicle(ctx, tenantID, vehicleID)
 		if err != nil {
 			return err
 		}
-		if !ok {
+		if !locked {
 			return fmt.Errorf("%w: vehicle %s", ErrNotFound, vehicleID)
 		}
-		if err := s.ensureNoInFlight(ctx, tenantID, vehicleID, ModeUnlock); err != nil {
-			return err
-		}
 		state, err := s.repo.GetState(ctx, tenantID, vehicleID)
-		if err != nil {
-			if errors.Is(err, ErrNotFound) {
+		if err != nil || state.Status != StateLocked {
+			if errors.Is(err, ErrNotFound) || err == nil {
+				if n, _ := s.repo.InFlightCount(ctx, tenantID, vehicleID, ""); n > 0 {
+					return ErrAlreadyInFlight
+				}
 				return ErrOverrideMismatch
 			}
 			return err
-		}
-		if state.Status != StateLocked {
-			return ErrOverrideMismatch
 		}
 		overrideID := strings.TrimSpace(in.OverrideOf)
 		if overrideID == "" {
@@ -201,12 +193,12 @@ func (s *Service) RequestUnlock(ctx context.Context, in UnlockInput) (*Command, 
 		if orig.Status != StatusAcknowledged && orig.Status != StatusExecuted {
 			return ErrOverrideMismatch
 		}
+		if err := s.ensureNoInFlight(ctx, tenantID, vehicleID, overrideID); err != nil {
+			return err
+		}
 
 		now := s.now().UTC()
 		approval := ApprovalPending
-		if in.RequireApproval != nil && !*in.RequireApproval {
-			approval = ApprovalApproved
-		}
 		payload, err := json.Marshal(map[string]any{
 			"mode":        ModeUnlock,
 			"override_of": overrideID,
@@ -223,9 +215,6 @@ func (s *Service) RequestUnlock(ctx context.Context, in UnlockInput) (*Command, 
 			ReasonCode: ReasonManualOverride, RequestMode: ModeUnlock,
 			OverrideOfCommandID: overrideID, ExpiresAt: &expires, CreatedAt: now,
 		}
-		if approval == ApprovalApproved {
-			cmd.ApprovedBy, cmd.ApprovedAt, cmd.ApprovalNote = defaultActor(in.IssuedBy), &now, "auto-approved"
-		}
 		commandID = cmd.ID
 		if err := s.repo.InsertCommand(ctx, cmd); err != nil {
 			return fmt.Errorf("create unlock command: %w", err)
@@ -233,11 +222,6 @@ func (s *Service) RequestUnlock(ctx context.Context, in UnlockInput) (*Command, 
 		if err := s.appendEvent(ctx, cmd, EventRequested, "", StatusPending, cmd.IssuedBy,
 			map[string]any{"override_of": overrideID, "reason": in.Reason}, now); err != nil {
 			return err
-		}
-		if approval == ApprovalApproved {
-			if err := s.appendEvent(ctx, cmd, EventApproved, StatusPending, StatusPending, cmd.ApprovedBy, nil, now); err != nil {
-				return err
-			}
 		}
 		state.Status = StateUnlockRequested
 		state.ActiveCommandID = cmd.ID
@@ -250,8 +234,8 @@ func (s *Service) RequestUnlock(ctx context.Context, in UnlockInput) (*Command, 
 	return s.repo.GetCommand(ctx, tenantID, commandID)
 }
 
-func (s *Service) ensureNoInFlight(ctx context.Context, tenantID, vehicleID, mode string) error {
-	n, err := s.repo.InFlightCount(ctx, tenantID, vehicleID, mode)
+func (s *Service) ensureNoInFlight(ctx context.Context, tenantID, vehicleID, excludeCommandID string) error {
+	n, err := s.repo.InFlightCount(ctx, tenantID, vehicleID, excludeCommandID)
 	if err != nil {
 		return err
 	}
@@ -261,7 +245,21 @@ func (s *Service) ensureNoInFlight(ctx context.Context, tenantID, vehicleID, mod
 	return nil
 }
 
-// Approve authorizes a pending command. Only approved commands dispatch.
+// requireStationary is the motion guard for a lockdown without safe-stop:
+// only fresh telemetry proving ~zero speed passes; no telemetry fails closed.
+func (s *Service) requireStationary(ctx context.Context, tenantID, vehicleID string) error {
+	speed, ok, err := s.repo.LatestSpeed(ctx, tenantID, vehicleID)
+	if err != nil {
+		return err
+	}
+	if !ok || speed >= stationarySpeedKMH {
+		return ErrUnsafeMotion
+	}
+	return nil
+}
+
+// Approve authorizes a pending command. Only approved commands dispatch, and
+// maker-checker applies: the approver must differ from the requester.
 func (s *Service) Approve(ctx context.Context, tenantID, commandID, approver, note string) (*Command, error) {
 	cmd, err := s.repo.GetCommand(ctx, tenantID, commandID)
 	if err != nil {
@@ -271,8 +269,15 @@ func (s *Service) Approve(ctx context.Context, tenantID, commandID, approver, no
 		return nil, ErrInvalidTransition
 	}
 	now := s.now().UTC()
+	if cmd.ExpiresAt != nil && !now.Before(*cmd.ExpiresAt) {
+		return nil, ErrExpired
+	}
+	approver = defaultActor(approver)
+	if cmd.IssuedBy != "" && strings.EqualFold(approver, cmd.IssuedBy) {
+		return nil, ErrSelfApproval
+	}
 	ok, err := s.repo.PatchCommand(ctx, tenantID, commandID, StatusPending, CommandPatch{
-		ApprovalStatus: ApprovalApproved, ApprovedBy: defaultActor(approver), ApprovedAt: &now, ApprovalNote: note,
+		ApprovalStatus: ApprovalApproved, ApprovedBy: approver, ApprovedAt: &now, ApprovalNote: note,
 	})
 	if err != nil {
 		return nil, err
@@ -280,7 +285,7 @@ func (s *Service) Approve(ctx context.Context, tenantID, commandID, approver, no
 	if !ok {
 		return nil, ErrInvalidTransition
 	}
-	if err := s.appendEvent(ctx, *cmd, EventApproved, StatusPending, StatusPending, defaultActor(approver),
+	if err := s.appendEvent(ctx, *cmd, EventApproved, StatusPending, StatusPending, approver,
 		map[string]any{"note": note}, now); err != nil {
 		return nil, err
 	}
@@ -318,7 +323,9 @@ func (s *Service) Reject(ctx context.Context, tenantID, commandID, approver, not
 	return s.repo.GetCommand(ctx, tenantID, commandID)
 }
 
-// Dispatch transmits an approved command to the vehicle.
+// Dispatch transmits an approved command to the vehicle. Safety gates are
+// re-checked here (never only at request time): TTL, the active-command
+// projection and, for a non-safe-stop lockdown, vehicle motion.
 func (s *Service) Dispatch(ctx context.Context, tenantID, commandID, actor string) (*Command, error) {
 	cmd, err := s.repo.GetCommand(ctx, tenantID, commandID)
 	if err != nil {
@@ -328,6 +335,24 @@ func (s *Service) Dispatch(ctx context.Context, tenantID, commandID, actor strin
 		return nil, ErrApprovalRequired
 	}
 	now := s.now().UTC()
+	if cmd.ExpiresAt != nil && !now.Before(*cmd.ExpiresAt) {
+		return nil, ErrExpired
+	}
+	state, err := s.repo.GetState(ctx, tenantID, cmd.VehicleID)
+	if err != nil || state.ActiveCommandID != cmd.ID {
+		return nil, ErrInvalidTransition
+	}
+	if cmd.RequestMode == ModeLockdown {
+		safeStop, err := commandSafeStop(*cmd)
+		if err != nil {
+			return nil, err
+		}
+		if !safeStop {
+			if err := s.requireStationary(ctx, tenantID, cmd.VehicleID); err != nil {
+				return nil, err
+			}
+		}
+	}
 	ok, err := s.repo.PatchCommand(ctx, tenantID, commandID, StatusPending, CommandPatch{
 		Status: StatusTransmitted, DispatchedAt: &now, LastAttemptAt: &now, BumpAttempt: true,
 	})
@@ -371,8 +396,11 @@ func (s *Service) Ack(ctx context.Context, tenantID, commandID, deviceCommandID,
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
-	if state == nil {
-		state = &State{VehicleID: cmd.VehicleID, TenantID: tenantID}
+	// The projection slot is owned by one command: a late ack (for example an
+	// unlock that arrives after the vehicle was re-locked) must not overwrite
+	// the newer state.
+	if state == nil || state.ActiveCommandID != cmd.ID {
+		return s.repo.GetCommand(ctx, tenantID, commandID)
 	}
 	state.LastCommandAt = &now
 	if cmd.RequestMode == ModeUnlock {
@@ -568,6 +596,21 @@ func ttl(d time.Duration) time.Duration {
 		return DefaultTTL
 	}
 	return d
+}
+
+// commandSafeStop decodes the frozen payload. A missing flag fails closed
+// (false) so an old/malformed lockdown is treated as unsafe.
+func commandSafeStop(cmd Command) (bool, error) {
+	var payload struct {
+		SafeStop *bool `json:"safe_stop"`
+	}
+	if strings.TrimSpace(cmd.ParametersJSON) == "" {
+		return false, nil
+	}
+	if err := json.Unmarshal([]byte(cmd.ParametersJSON), &payload); err != nil {
+		return false, fmt.Errorf("%w: command parameters are not valid JSON", ErrValidation)
+	}
+	return payload.SafeStop != nil && *payload.SafeStop, nil
 }
 
 func defaultActor(actor string) string {

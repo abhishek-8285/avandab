@@ -297,3 +297,31 @@ func TestUpsertLevelValidation(t *testing.T) {
 	_, err = svc.UpsertLevel(ctx, LevelInput{AlertType: "low_fuel", Level: 1, Action: ActionNotify})
 	assert.ErrorIs(t, err, ErrTenantRequired)
 }
+
+// The one-live-attempt invariant is enforced by the insert itself, so two
+// concurrent evaluators cannot append duplicate ladder attempts.
+func TestInsertLogDedupesLiveAttempt(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	insertAlert(t, db, "al-live", "tenant-a", "critical", now, "{}")
+	_, err := db.Exec(`INSERT INTO voice_escalation_levels
+		(id, tenant_id, alert_type, severity, level, after_seconds, action, enabled)
+		VALUES ('lvl-live', 'tenant-a', 'low_fuel', 'critical', 1, 0, 'VOICE', 1)`)
+	require.NoError(t, err)
+
+	first := &Log{ID: "vel-first", TenantID: "tenant-a", AlertID: "al-live", LevelID: "lvl-live",
+		Level: 1, Action: ActionVoice, Status: StatusSent, TriggeredAt: now}
+	inserted, err := repo.InsertLog(ctx, first)
+	require.NoError(t, err)
+	assert.True(t, inserted)
+
+	second := &Log{ID: "vel-second", TenantID: "tenant-a", AlertID: "al-live", LevelID: "lvl-live",
+		Level: 1, Action: ActionVoice, Status: StatusSent, TriggeredAt: now}
+	inserted, err = repo.InsertLog(ctx, second)
+	require.NoError(t, err)
+	assert.False(t, inserted)
+	assert.Equal(t, 1, countLogs(t, db, "tenant-a"))
+}

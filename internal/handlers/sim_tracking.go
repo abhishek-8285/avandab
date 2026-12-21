@@ -42,10 +42,11 @@ func (h *SimTrackingHandlers) Routes(r chi.Router) {
 }
 
 // RegisterAPIRoutes mounts the JSON API on the protected API router
-// (RequireAPIAuth already resolved the tenant). Ingest mirrors the telemetry
-// sync contract: bearer/API-key auth, no extra permission gate.
+// (RequireAPIAuth already resolved the tenant). Ingest requires the telemetry
+// update permission: sim_tracking_devices carries no device secret, so the
+// bearer principal (not an unverified body device id) is the trust boundary.
 func (h *SimTrackingHandlers) RegisterAPIRoutes(r chi.Router) {
-	r.Post("/api/v1/telemetry/sim/positions", h.APIIngestPosition)
+	r.With(middleware.RequirePermission(h.AuthSrv, "telemetry", "update")).Post("/api/v1/telemetry/sim/positions", h.APIIngestPosition)
 	r.With(middleware.RequirePermission(h.AuthSrv, "vehicles", "read")).Get("/api/v1/telemetry/sim/latest", h.APILatest)
 	r.With(middleware.RequirePermission(h.AuthSrv, "vehicles", "read")).Get("/api/v1/telemetry/sim/stale", h.APIStale)
 	r.With(middleware.RequirePermission(h.AuthSrv, "telemetry", "read")).Get("/api/v1/telemetry/sim/devices", h.APIListDevices)

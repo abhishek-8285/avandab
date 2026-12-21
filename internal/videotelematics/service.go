@@ -29,10 +29,20 @@ func NewService(repo Repository, mediaServerURL string) *Service {
 	return &Service{repo: repo, mediaServerURL: strings.TrimSpace(mediaServerURL)}
 }
 
+// ErrVehicleNotFound rejects profile writes for a vehicle outside the tenant.
+var ErrVehicleNotFound = errors.New("video telematics: vehicle not found")
+
 // ConfigureProfile configures or updates the dashcam profile and edge AI features for a vehicle.
 func (s *Service) ConfigureProfile(ctx context.Context, tenantID, vehicleID string, in ConfigureDashcamProfileInput) (*DashcamProfile, error) {
 	if err := in.Validate(); err != nil {
 		return nil, err
+	}
+	ok, err := s.repo.VehicleExists(ctx, tenantID, vehicleID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrVehicleNotFound
 	}
 
 	profile := &DashcamProfile{

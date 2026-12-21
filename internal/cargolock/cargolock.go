@@ -144,7 +144,7 @@ type UnlockInput struct {
 	LockID        string
 	Latitude      *float64
 	Longitude     *float64
-	SpeedKMH      float64
+	SpeedKMH      *float64
 	PIN           string
 	Source        string
 	DeviceEventID string
@@ -170,7 +170,7 @@ type evaluateInput struct {
 // EvaluateUnlock applies rule precedence: an explicit DENY always wins, then
 // the speed ceiling, then REQUIRE_PIN, then ALLOW. No matching enabled rule
 // fails closed. It is pure so precedence is unit-testable without a DB.
-func EvaluateUnlock(rules []UnlockRule, insideFence map[string]bool, speedKMH float64) UnlockDecision {
+func EvaluateUnlock(rules []UnlockRule, insideFence map[string]bool, speedKMH *float64) UnlockDecision {
 	var matched []UnlockRule
 	for _, r := range rules {
 		if r.Enabled && insideFence[r.GeofenceID] {
@@ -190,7 +190,12 @@ func EvaluateUnlock(rules []UnlockRule, insideFence map[string]bool, speedKMH fl
 
 	// 2. Speed ceiling on any matching rule (checked before allowing).
 	for _, r := range matched {
-		if r.MaxSpeedKMH != nil && speedKMH > *r.MaxSpeedKMH {
+		if r.MaxSpeedKMH == nil {
+			continue
+		}
+		// Unknown speed fails closed: a missing/invalid reading must never
+		// count as 0 km/h and slip past the ceiling.
+		if speedKMH == nil || *speedKMH > *r.MaxSpeedKMH {
 			max := *r.MaxSpeedKMH
 			return UnlockDecision{Reason: ReasonMaxSpeed, GeofenceID: r.GeofenceID, RuleID: r.ID, MaxSpeedKMH: &max}
 		}

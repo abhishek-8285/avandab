@@ -123,10 +123,11 @@ func (r *ReportRepository) EventStats(ctx context.Context, tenantID, driverID st
 		WHERE tenant_id = $1 AND driver_id = $2 AND event_time >= $3 AND event_time < $4
 		GROUP BY severity
 		UNION ALL
-		SELECT 'BEHAVIOUR', severity, COUNT(*), COALESCE(SUM(weight), 0)
-		FROM driver_behaviour_events
-		WHERE driver_id = $2 AND occurred_at >= $3 AND occurred_at < $4
-		GROUP BY severity`, tenantID, driverID, dbTimestamp(start), dbTimestamp(end))
+		SELECT 'BEHAVIOUR', be.severity, COUNT(*), COALESCE(SUM(be.weight), 0)
+		FROM driver_behaviour_events be
+		JOIN drivers d ON d.id = be.driver_id AND d.tenant_id = $1
+		WHERE be.driver_id = $2 AND be.occurred_at >= $3 AND be.occurred_at < $4
+		GROUP BY be.severity`, tenantID, driverID, dbTimestamp(start), dbTimestamp(end))
 	if err != nil {
 		return stats, err
 	}

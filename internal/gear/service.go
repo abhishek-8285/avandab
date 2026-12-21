@@ -292,6 +292,17 @@ func (s *Service) RecomputeDaily(ctx context.Context, tenantID, driverID, date s
 	if err != nil {
 		return err
 	}
+	// The flag list is paged: a driver-day can exceed the 500-row window and
+	// the score must count every flag, not just the first page.
+	for offset := 500; len(flags) == offset; offset += 500 {
+		page, _, err := s.repo.ListFlags(ctx, tenantID, FlagFilter{
+			DriverID: driverID, FromTime: &start, ToTime: &end, Limit: 500, Offset: offset,
+		})
+		if err != nil {
+			return err
+		}
+		flags = append(flags, page...)
+	}
 
 	a, err := s.analyzeDay(ctx, shifts, end)
 	if err != nil {

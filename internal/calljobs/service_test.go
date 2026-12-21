@@ -455,3 +455,26 @@ func TestMigrationsContainCallJobs(t *testing.T) {
 	assert.Contains(t, cols, "response_channel")
 	assert.Contains(t, cols, "response_reason")
 }
+
+// A crash after the dialing CAS leaves the job in 'dialing'; RunDue must
+// reclaim it instead of stranding it forever.
+func TestRunDueReclaimsStaleDialing(t *testing.T) {
+	db := openTestDB(t)
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	provider := &fakeProvider{}
+	svc := newTestService(t, db, provider, &now)
+	ctx := context.Background()
+
+	_, offerID := seedOffer(t, db, "tenant-a", "stale", "+919876543210", "")
+	job, err := svc.CreateFromOffer(ctx, calljobs.CreateFromOfferInput{TenantID: "tenant-a", OfferID: offerID})
+	require.NoError(t, err)
+
+	// Simulate the crash window: claimed for dialing, never finished.
+	mustExec(t, db, `UPDATE call_jobs SET status = 'dialing', updated_at = $1 WHERE id = $2`,
+		now.Add(-10*time.Minute), job.ID)
+
+	dialed, err := svc.RunDue(ctx, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 1, dialed)
+	assert.Equal(t, 1, provider.calls)
+}
