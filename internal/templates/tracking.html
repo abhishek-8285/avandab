@@ -6,7 +6,7 @@
      scraping), poll cadence, and tenant-scoped API endpoints. Session cookies
      ride along via same-origin fetch/EventSource; no tokens in markup. -->
 {{if .SimFallbackCount}}
-<!-- Low-accuracy cell-tower fallback exists for this tenant: link the
+<!-- Low-accuracy cell-tower fallback exists for this tenant: text-primary hover:underline the
      registry instead of drawing LBS markers as if they were GPS. -->
 <div class="flex items-center justify-end gap-2 mb-2">
     <a href="/sim-tracking" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-soft text-amber-strong border border-amber-500/20 hover:brightness-95 transition"

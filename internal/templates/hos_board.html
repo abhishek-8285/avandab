@@ -72,7 +72,7 @@
                     <td class="px-4 py-2 text-right tabular-nums">{{.RemainingDaily}}</td>
                     <td class="px-4 py-2 text-right tabular-nums">{{.RemainingWeek}}</td>
                     <td class="px-4 py-2 text-right tabular-nums">{{.RestDue}}</td>
-                    <td class="px-4 py-2 text-right tabular-nums {{if .OpenViolations}}text-alert font-semibold{{end}}">{{.OpenViolations}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums {{if .OpenViolations}}text-status-alert font-semibold{{end}}">{{.OpenViolations}}</td>
                 </tr>
                 {{end}}
             </tbody>

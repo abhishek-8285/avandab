@@ -13,7 +13,7 @@
         {{end}}
     </div>
 
-    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
     {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
 
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -31,11 +31,11 @@
         </div>
         <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
             <div class="text-eyebrow text-text-muted">Critical</div>
-            <div class="text-2xl font-black tracking-tight text-alert-strong tabular-nums mt-2">{{.Stats.Critical}}</div>
+            <div class="text-2xl font-black tracking-tight text-status-alert tabular-nums mt-2">{{.Stats.Critical}}</div>
         </div>
         <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
             <div class="text-eyebrow text-text-muted">Escalated</div>
-            <div class="text-2xl font-black tracking-tight text-alert-strong tabular-nums mt-2">{{.Stats.Escalated}}</div>
+            <div class="text-2xl font-black tracking-tight text-status-alert tabular-nums mt-2">{{.Stats.Escalated}}</div>
         </div>
     </div>
 
@@ -95,7 +95,7 @@
                         <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq .Status "resolved"}}badge-success{{else if eq .Status "dismissed"}}badge-neutral{{else if eq .Status "acknowledged"}}badge-info{{else}}badge-warning{{end}}">{{.Status}}</span></td>
                         <td class="px-5 py-3 text-on-surface">{{.AssignedTo}}</td>
                         <td class="px-5 py-3 text-secondary">{{if .TripID}}<a class="text-primary hover:underline" href="/trips/{{.TripID}}">{{.TripID}}</a>{{else}}—{{end}}{{if .StopID}} · {{.StopID}}{{end}}</td>
-                        <td class="px-5 py-3 text-secondary whitespace-nowrap">{{if .EscalatedAt}}<span class="text-alert-strong font-semibold">escalated</span>{{else}}{{derefTime .DueAt}}{{end}}</td>
+                        <td class="px-5 py-3 text-secondary whitespace-nowrap">{{if .EscalatedAt}}<span class="text-status-alert font-semibold">escalated</span>{{else}}{{derefTime .DueAt}}{{end}}</td>
                         <td class="px-5 py-3 text-text-muted whitespace-nowrap">{{datetime .CreatedAt}}</td>
                     </tr>
                     {{else}}

@@ -44,7 +44,7 @@
                         <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
                             {{if eq .Status "draft"}}bg-surface-container-low border-border-subtle text-secondary
                             {{else if eq .Status "submitted"}}bg-amber-soft border-amber-line text-amber-mid
-                            {{else if eq .Status "approved"}}bg-green-soft border-green-line text-green-mid
+                            {{else if eq .Status "approved"}}bg-status-success/10 border-status-success/30 text-status-success
                             {{else}}bg-red-soft border-red-line text-red-mid{{end}}">{{.Status}}</span>
                     </td>
                     <td data-label="Result" class="px-3 py-2 text-sm font-semibold capitalize">{{if .Result}}{{.Result}}{{else}}—{{end}}</td>

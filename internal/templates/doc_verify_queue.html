@@ -111,7 +111,7 @@
                     <td data-label="Type" class="px-3 py-2 text-xs uppercase text-secondary">{{.DocType}}</td>
                     <td data-label="Verdict" class="px-3 py-2">
                         <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
-                            {{if eq .Verdict "PASS"}}bg-green-soft border-green-line text-green-mid
+                            {{if eq .Verdict "PASS"}}bg-status-success/10 border-status-success/30 text-status-success
                             {{else if eq .Verdict "SUSPECT"}}bg-red-soft border-red-line text-red-mid
                             {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">{{.Verdict}}</span>
                     </td>

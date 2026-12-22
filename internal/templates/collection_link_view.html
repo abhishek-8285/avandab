@@ -1,15 +1,15 @@
 <div class="space-y-5 max-w-[1400px] mx-auto">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
-            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">Payment link {{.Link.LinkCode}}</h1>
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">Payment text-primary hover:underline {{.Link.LinkCode}}</h1>
             <p class="text-sm text-secondary mt-1">{{.Link.CustomerName}} · {{.Link.AllocationMode}} allocation · <span class="font-semibold uppercase tracking-wide text-xs">{{.Link.Status}}</span></p>
         </div>
         <a href="/collections/links/new" class="shrink-0 text-sm font-semibold text-primary hover:underline">New link</a>
     </div>
 
-    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
     {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
-    {{if .Link.DisputeReason}}<div class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">Disputed: {{.Link.DisputeReason}}</div>{{end}}
+    {{if .Link.DisputeReason}}<div class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">Disputed: {{.Link.DisputeReason}}</div>{{end}}
     {{if .Link.RejectionReason}}<div class="rounded-xl border border-border-subtle bg-surface-container px-4 py-3 text-sm text-secondary">Dispute rejected: {{.Link.RejectionReason}}</div>{{end}}
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">

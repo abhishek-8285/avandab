@@ -7,7 +7,7 @@
         <div class="flex items-center gap-2 shrink-0">
             {{if can .User "invoices" "update"}}
             <a href="/collections/links/new" class="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border-subtle bg-surface-container text-sm font-semibold text-on-surface hover:bg-surface-container-high transition">
-                New payment link
+                New payment text-primary hover:underline
             </a>
             {{end}}
             {{if can .User "settings" "update"}}
@@ -20,7 +20,7 @@
         </div>
     </div>
 
-    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
     {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">

@@ -1,4 +1,4 @@
-{{template "page_header.html" (dict "Title" (print "Verification " .Run.DocumentNumber) "Subtitle" "Immutable audit trail: input hash, fingerprint and per-check reasons")}}
+{{template "page_header.html" (dict "Title" (print "Verification " .Run.DocumentNumber) "Subtitle" "Immutable audit trail: w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface hash, fingerprint and per-check reasons")}}
 
 <div class="flex flex-wrap items-center gap-2 mb-5">
     <a href="/doc-verify" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold hover:bg-surface-container-low transition">Back to queue</a>
@@ -8,7 +8,7 @@
     <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 lg:col-span-2">
         <div class="flex items-center gap-3 mb-4">
             <span class="inline-flex px-3 py-1 text-xs rounded-full font-semibold border
-                {{if eq .Run.Verdict "PASS"}}bg-green-soft border-green-line text-green-mid
+                {{if eq .Run.Verdict "PASS"}}bg-status-success/10 border-status-success/30 text-status-success
                 {{else if eq .Run.Verdict "SUSPECT"}}bg-red-soft border-red-line text-red-mid
                 {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">{{.Run.Verdict}}</span>
             <span class="text-xs uppercase font-semibold text-secondary">{{.Run.DocType}}</span>
@@ -57,7 +57,7 @@
                     <td data-label="Check" class="px-3 py-2 font-mono text-xs">{{.Check}}</td>
                     <td data-label="Status" class="px-3 py-2">
                         <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
-                            {{if eq .Status "PASS"}}bg-green-soft border-green-line text-green-mid
+                            {{if eq .Status "PASS"}}bg-status-success/10 border-status-success/30 text-status-success
                             {{else if eq .Status "FAIL"}}bg-red-soft border-red-line text-red-mid
                             {{else if eq .Status "UNVERIFIED"}}bg-amber-soft border-amber-line text-amber-mid
                             {{else}}bg-surface-container-low border-border-subtle text-secondary{{end}}">{{.Status}}</span>

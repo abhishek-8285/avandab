@@ -52,7 +52,7 @@
             /* Desktop sections are always open; the summary itself is inert. */
             details.vsec > summary { cursor: default; pointer-events: none; }
             /* ...but interactive children must stay usable: pointer-events is
-               inherited, so without this the trip view "full ledger" link
+               inherited, so without this the trip view "full ledger" text-primary hover:underline
                (inside the kharcha summary) is dead on desktop. */
             details.vsec > summary a,
             details.vsec > summary button,
@@ -494,7 +494,7 @@
                 </div>
 
                 <div class="flex items-center gap-4 sm:gap-6 ml-auto">
-                    <!-- Quick navigation (Ctrl/Cmd+K). A real link so the
+                    <!-- Quick navigation (Ctrl/Cmd+K). A real text-primary hover:underline so the
                          control still works before/defer without JS. -->
                     <a href="/search" data-cp-open
                        aria-label="Quick navigation (Control K or Command K)" aria-keyshortcuts="Control+K Meta+K"

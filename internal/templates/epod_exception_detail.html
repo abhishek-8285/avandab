@@ -16,9 +16,9 @@
         <a href="/epod-exceptions" class="text-sm font-medium text-secondary hover:text-on-surface">← Back to queue</a>
     </div>
 
-    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
     {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
-    {{if .Exception.EscalatedAt}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">SLA breached and escalated on {{derefTime .Exception.EscalatedAt}}.</div>{{end}}
+    {{if .Exception.EscalatedAt}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">SLA breached and escalated on {{derefTime .Exception.EscalatedAt}}.</div>{{end}}
 
     <div class="grid lg:grid-cols-3 gap-5">
         <div class="lg:col-span-2 space-y-5">

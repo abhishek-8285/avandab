@@ -23,7 +23,7 @@
                     <td data-label="Template" class="px-3 py-2 text-sm text-secondary">{{.TemplateName}}</td>
                     <td data-label="Result" class="px-3 py-2">
                         <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
-                            {{if eq .ResultValue "pass"}}bg-green-soft border-green-line text-green-mid
+                            {{if eq .ResultValue "pass"}}bg-status-success/10 border-status-success/30 text-status-success
                             {{else if eq .ResultValue "fail"}}bg-red-soft border-red-line text-red-mid
                             {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">{{if .Result}}{{.Result}}{{else}}pending{{end}}</span>
                     </td>

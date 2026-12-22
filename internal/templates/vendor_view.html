@@ -1,10 +1,10 @@
 {{define "vendor_view.html"}}
 {{template "page_header.html" (dict "Title" .Vendor.Name "Subtitle" .Vendor.VendorCode "BackHref" "/vendors" "BackLabel" "Vendors")}}
 {{if .FlashError}}<div class="mb-4 rounded-lg border border-red-line bg-red-soft px-4 py-2 text-sm text-red-mid">{{.FlashError}}</div>{{end}}
-{{if .FlashSuccess}}<div class="mb-4 rounded-lg border border-green-line bg-green-soft px-4 py-2 text-sm text-green-mid">{{.FlashSuccess}}</div>{{end}}
+{{if .FlashSuccess}}<div class="mb-4 rounded-lg border border-status-success/30 bg-status-success/10 px-4 py-2 text-sm text-status-success">{{.FlashSuccess}}</div>{{end}}
 {{if .InviteLink}}
 <div class="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
-    <div class="font-medium">Invite link for {{.InviteEmail}} (single use, 72h)</div>
+    <div class="font-medium">Invite text-primary hover:underline for {{.InviteEmail}} (single use, 72h)</div>
     <code class="break-all text-xs">{{.InviteLink}}</code>
 </div>
 {{end}}
@@ -63,7 +63,7 @@
                         <td class="text-right">
                             {{if or (eq .VerificationStatus "PENDING") (eq .VerificationStatus "REJECTED")}}
                             <form method="POST" action="/vendors/{{$.Vendor.ID}}/documents/{{.ID}}/review" class="inline-flex gap-1">
-                                <button name="status" value="VERIFIED" class="text-xs px-2 py-1 rounded-full bg-green-soft text-green-mid border border-green-line">Verify</button>
+                                <button name="status" value="VERIFIED" class="text-xs px-2 py-1 rounded-full bg-status-success/10 text-status-success border border-status-success/30">Verify</button>
                                 <button name="status" value="REJECTED" class="text-xs px-2 py-1 rounded-full bg-red-soft text-red-mid border border-red-line">Reject</button>
                             </form>
                             {{end}}

@@ -2,12 +2,12 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
             <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">New payment link</h1>
-            <p class="text-sm text-secondary mt-1">One link across several unpaid invoices of a customer, with FIFO or manual allocation and TDS deduction.</p>
+            <p class="text-sm text-secondary mt-1">One text-primary hover:underline across several unpaid invoices of a customer, with FIFO or manual allocation and TDS deduction.</p>
         </div>
         <a href="/collections" class="shrink-0 text-sm font-semibold text-primary hover:underline">Back to collections</a>
     </div>
 
-    {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
 
     <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
         <h2 class="text-sm font-semibold text-on-surface mb-3">1 · Customer</h2>

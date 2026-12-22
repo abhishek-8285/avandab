@@ -6,7 +6,7 @@
         </div>
     </div>
 
-    {{if .FlashError}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.FlashError}}</div>{{end}}
+    {{if .FlashError}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.FlashError}}</div>{{end}}
     {{if .FlashSuccess}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.FlashSuccess}}</div>{{end}}
 
     <div class="flex flex-wrap items-center gap-2 text-sm">
@@ -69,12 +69,12 @@
                             <span class="px-2 py-0.5 rounded-full text-xs
                                 {{if eq .Status "validated"}}bg-emerald-soft text-emerald-strong
                                 {{else if eq .Status "converted"}}bg-primary/10 text-primary
-                                {{else if eq .Status "rejected"}}bg-alert-soft text-alert-strong
+                                {{else if eq .Status "rejected"}}bg-status-alert/10 text-status-alert
                                 {{else}}bg-surface-container-low{{end}}">{{.Status}}</span>
                             {{if .BookingID}}<div class="text-xs text-secondary mt-1">Booking {{.BookingID}}</div>{{end}}
-                            {{if .RejectReason}}<div class="text-xs text-alert-strong mt-1">{{.RejectReason}}</div>{{end}}
+                            {{if .RejectReason}}<div class="text-xs text-status-alert mt-1">{{.RejectReason}}</div>{{end}}
                         </td>
-                        <td class="px-4 py-3 text-xs text-alert-strong max-w-[260px]">{{.ErrorSummary}}</td>
+                        <td class="px-4 py-3 text-xs text-status-alert max-w-[260px]">{{.ErrorSummary}}</td>
                         <td class="px-4 py-3">
                             <div class="flex flex-col gap-2">
                                 {{if and .CanConvert (can $.User "order_intake" "convert")}}
@@ -85,7 +85,7 @@
                                 {{if and .CanReject (can $.User "order_intake" "reject")}}
                                 <form method="POST" action="/order-intake/{{.ID}}/reject" class="flex gap-1">
                                     <input name="reason" placeholder="reason" class="w-28 bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1 text-xs">
-                                    <button type="submit" class="px-2 py-1 rounded-lg border border-alert-line text-alert-strong text-xs">Reject</button>
+                                    <button type="submit" class="px-2 py-1 rounded-lg border border-status-alert/30 text-status-alert text-xs">Reject</button>
                                 </form>
                                 {{end}}
                             </div>

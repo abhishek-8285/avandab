@@ -1,6 +1,6 @@
 {{if .Stats.UpcomingTrips}}
 {{range .Stats.UpcomingTrips}}
-<div data-search="{{.TripNumber}} {{nullString .DriverFirstName}} {{nullString .DriverLastName}} {{nullString .VehicleRegistration}} {{.RouteSource}} {{.RouteDestination}}" data-status="{{.Status}}" data-href="/trips/{{.ID}}" data-drill="upcoming-trip" role="link" tabindex="0" onclick="if(this.dataset.href)location.href=this.dataset.href" onkeydown="if(event.key==='Enter'||event.key===' '){if(this.dataset.href)location.href=this.dataset.href}" class="p-4 flex flex-col gap-2 cursor-pointer hover:bg-surface-container-low/50 active:bg-surface-container-low">
+<div data-search="{{.TripNumber}} {{nullString .DriverFirstName}} {{nullString .DriverLastName}} {{nullString .VehicleRegistration}} {{.RouteSource}} {{.RouteDestination}}" data-status="{{.Status}}" data-href="/trips/{{.ID}}" data-drill="upcoming-trip" role="text-primary hover:underline" tabindex="0" onclick="if(this.dataset.href)location.href=this.dataset.href" onkeydown="if(event.key==='Enter'||event.key===' '){if(this.dataset.href)location.href=this.dataset.href}" class="p-4 flex flex-col gap-2 cursor-pointer hover:bg-surface-container-low/50 active:bg-surface-container-low">
     <div class="flex items-center justify-between">
         <span class="text-sm font-black text-primary tabular-nums">{{.TripNumber}}</span>
         <span class="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-bold rounded-full {{statusBadge .Status}}">{{.Status}}</span>

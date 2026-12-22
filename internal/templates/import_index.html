@@ -6,7 +6,7 @@
         </div>
     </div>
 
-    {{if .FlashError}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.FlashError}}</div>{{end}}
+    {{if .FlashError}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.FlashError}}</div>{{end}}
     {{if .FlashSuccess}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.FlashSuccess}}</div>{{end}}
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">

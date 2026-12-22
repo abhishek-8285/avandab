@@ -16,10 +16,10 @@
             <span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-semibold border
                 {{if eq $insp.Status "draft"}}bg-surface-container-low border-border-subtle text-secondary
                 {{else if eq $insp.Status "submitted"}}bg-amber-soft border-amber-line text-amber-mid
-                {{else if eq $insp.Status "approved"}}bg-green-soft border-green-line text-green-mid
+                {{else if eq $insp.Status "approved"}}bg-status-success/10 border-status-success/30 text-status-success
                 {{else}}bg-red-soft border-red-line text-red-mid{{end}}">{{$insp.Status}}</span>
             {{if $insp.Result}}<span class="inline-flex px-2.5 py-1 text-[11px] rounded-full font-semibold border
-                {{if eq $insp.ResultValue "pass"}}bg-green-soft border-green-line text-green-mid
+                {{if eq $insp.ResultValue "pass"}}bg-status-success/10 border-status-success/30 text-status-success
                 {{else if eq $insp.ResultValue "fail"}}bg-red-soft border-red-line text-red-mid
                 {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">result: {{$insp.Result}}</span>{{end}}
         </div>
@@ -129,7 +129,7 @@
                     {{if .WorkOrderID}}<a href="/maintenance/work-orders/{{.WorkOrderID}}" class="text-[11px] text-primary font-semibold hover:underline">job card</a>{{end}}
                 </div>
                 <span class="text-xs font-semibold
-                    {{if .Failed}}text-red-mid{{else if eq .PassedValue "pass"}}text-green-mid{{else}}text-secondary{{end}}">
+                    {{if .Failed}}text-red-mid{{else if eq .PassedValue "pass"}}text-status-success{{else}}text-secondary{{end}}">
                     {{if .PassedValue}}{{.PassedValue}}{{else if .YesNoValue}}{{.YesNoValue}}{{else if .Answer}}{{.Answer}}{{else}}—{{end}}
                 </span>
             </div>
