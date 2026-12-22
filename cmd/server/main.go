@@ -35,6 +35,7 @@ import (
 	"transport-app/internal/apm"
 	"transport-app/internal/availability"
 	"transport-app/internal/cargolock"
+	clientapp "transport-app/internal/client"
 	"transport-app/internal/coaching"
 	"transport-app/internal/shared/resilience"
 
@@ -834,7 +835,7 @@ func run() error {
 	subscriptionSvc := entitlementApp.NewService(database)
 
 	// Sprint 1 – Booking use cases
-	createBookingUC := bookingApp.NewCreateBookingUseCase(sqlUoW, idGen, realClock).WithOperationGate(subscriptionSvc).WithUsageMeter(subscriptionSvc)
+	createBookingUC := bookingApp.NewCreateBookingUseCase(sqlUoW, idGen, realClock).WithOperationGate(subscriptionSvc).WithUsageMeter(subscriptionSvc).WithClientContractGate(clientapp.NewService(database))
 	confirmBookingUC := bookingApp.NewConfirmBookingUseCase(sqlUoW, realClock)
 	cancelBookingUC := bookingApp.NewCancelBookingUseCase(sqlUoW, realClock).WithUsageMeter(subscriptionSvc)
 	updateBookingUC := bookingApp.NewUpdateBookingUseCase(sqlUoW)
@@ -1427,6 +1428,8 @@ func run() error {
 		app.Inventory.RegisterAPIRoutes(r)
 		// Freight audit and overbilling deductions (P3 3.3) JSON API — tenant-scoped, freight_audit RBAC.
 		app.FreightAudit.RegisterAPIRoutes(r)
+		// 3PL client hierarchy JSON API — tenant-scoped, reuses customers RBAC.
+		r.Route("/api/v1/clients", handlers.NewClientHandlers(app).Routes)
 		// Freight document verification (00238) JSON API — tenant-scoped, documents RBAC.
 		app.DocVerify.RegisterAPIRoutes(r)
 		// Master import desk JSON API — tenant-scoped, reuses master RBAC.
@@ -1962,6 +1965,8 @@ func run() error {
 
 			// Customers
 			r.Route("/customers", app.Customers.Routes) // Routes
+			// 3PL client hierarchy (client-of-customer) console.
+			r.Route("/clients", handlers.NewClientHandlers(app).Routes)
 			// Vendor / carrier collaboration portal (internal admin surface;
 			// external vendor-user routes are mounted separately below).
 			r.Route("/vendors", app.VendorPortal.Routes)

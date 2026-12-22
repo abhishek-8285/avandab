@@ -84,7 +84,7 @@ func (h *CustomerPortalHandlers) ListMyBookings(w http.ResponseWriter, r *http.R
 	h.renderPage(w, r, "customer_bookings.html", PageData{
 		Title: "My Shipments",
 		User:  session,
-		Extra: h.withBrand(r.Context(), map[string]interface{}{"Bookings": bookings, "Pagination": pd, "Query": pp.Query, "StatusFilter": pp.Status}),
+		Extra: h.withBrandForUser(r.Context(), session.UserID, map[string]interface{}{"Bookings": bookings, "Pagination": pd, "Query": pp.Query, "StatusFilter": pp.Status}),
 	})
 }
 
@@ -133,7 +133,7 @@ func (h *CustomerPortalHandlers) ListMyInvoices(w http.ResponseWriter, r *http.R
 	h.renderPage(w, r, "customer_invoices.html", PageData{
 		Title: "My Invoices",
 		User:  session,
-		Extra: h.withBrand(r.Context(), map[string]interface{}{"Invoices": invoices, "Pagination": pd, "Query": pp.Query, "StatusFilter": pp.Status, "PortalPay": true}),
+		Extra: h.withBrandForUser(r.Context(), session.UserID, map[string]interface{}{"Invoices": invoices, "Pagination": pd, "Query": pp.Query, "StatusFilter": pp.Status, "PortalPay": true}),
 	})
 }
 
@@ -285,7 +285,7 @@ func (h *CustomerPortalHandlers) Tracking(w http.ResponseWriter, r *http.Request
 	h.renderPage(w, r, "customer_tracking.html", PageData{
 		Title: "Shipment Tracking",
 		User:  session,
-		Extra: h.withBrand(r.Context(), map[string]interface{}{
+		Extra: h.withBrandForUser(r.Context(), session.UserID, map[string]interface{}{
 			"TripID":       tripID,
 			"TripNumber":   tripNumber,
 			"Status":       status,
@@ -462,6 +462,19 @@ func (a *App) tenantBrand(ctx context.Context) brandView {
 		return brandView{Name: "Avandab"}
 	}
 	return customerportal.TenantBrand(ctx, a.DB)
+}
+
+// withBrandForUser injects the brand for a portal user: client white-label
+// when the login is pinned to a client, tenant brand otherwise.
+func (a *App) withBrandForUser(ctx context.Context, userID string, extra map[string]interface{}) map[string]interface{} {
+	if extra == nil {
+		extra = map[string]interface{}{}
+	}
+	b := customerportal.BrandForUser(ctx, a.DB, userID)
+	extra["BrandName"] = b.Name
+	extra["BrandLogo"] = b.Logo
+	extra["BrandColor"] = b.Color
+	return extra
 }
 
 // withBrand injects the brand into an existing template Extra map.

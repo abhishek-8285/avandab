@@ -230,7 +230,7 @@ CREATE TABLE bookings (
     notes          TEXT,
     status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'cancelled', 'completed')),
     created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')), tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, idempotency_key TEXT, pickup_facility_id TEXT, drop_facility_id TEXT,
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')), tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, idempotency_key TEXT, pickup_facility_id TEXT, drop_facility_id TEXT, client_id TEXT,
     FOREIGN KEY (customer_id) REFERENCES customers(id),
     FOREIGN KEY (route_id) REFERENCES routes(id)
 );
@@ -344,6 +344,54 @@ CREATE TABLE cargo_lock_unlock_rules (
     created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at   DATETIME NOT NULL DEFAULT (datetime('now')),
     UNIQUE (lock_id, geofence_id)
+);
+CREATE TABLE client_contacts (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    client_id  TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL DEFAULT '',
+    email      TEXT NOT NULL DEFAULT '',
+    phone      TEXT NOT NULL DEFAULT '',
+    role       TEXT NOT NULL DEFAULT '',
+    user_id    TEXT,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE client_contracts (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    client_id        TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    agreement_number TEXT NOT NULL,
+    name             TEXT NOT NULL DEFAULT '',
+    valid_from       DATETIME NOT NULL,
+    valid_to         DATETIME,
+    rate_card_id     TEXT,
+    status           TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','expired','cancelled')),
+    notes            TEXT NOT NULL DEFAULT '',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, agreement_number)
+);
+CREATE TABLE clients (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    code                TEXT NOT NULL,
+    name                TEXT NOT NULL,
+    billing_name        TEXT NOT NULL DEFAULT '',
+    billing_email       TEXT NOT NULL DEFAULT '',
+    billing_address     TEXT NOT NULL DEFAULT '',
+    gstin               TEXT NOT NULL DEFAULT '',
+    billing_cycle       TEXT NOT NULL DEFAULT 'monthly'
+                        CHECK (billing_cycle IN ('weekly','fortnightly','monthly','quarterly')),
+    credit_limit        REAL NOT NULL DEFAULT 0 CHECK (credit_limit >= 0),
+    contract_valid_from DATETIME,
+    contract_valid_to   DATETIME,
+    brand_name          TEXT NOT NULL DEFAULT '',
+    brand_logo_url      TEXT NOT NULL DEFAULT '',
+    brand_color         TEXT NOT NULL DEFAULT '',
+    status              TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, code)
 );
 CREATE TABLE coaching_assignments (
     id             TEXT PRIMARY KEY,
@@ -732,7 +780,7 @@ CREATE TABLE customer_users (
     id TEXT PRIMARY KEY,
     customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')), client_id TEXT,
     UNIQUE(customer_id, user_id)
 );
 CREATE TABLE customers (
@@ -1770,7 +1818,7 @@ CREATE TABLE freight_rate_cards (
     effective_to            DATETIME,
     is_active               INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     created_at              DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at              DATETIME NOT NULL DEFAULT (datetime('now')), client_id TEXT,
     FOREIGN KEY (tenant_id) REFERENCES tenants(id),
     FOREIGN KEY (route_id) REFERENCES routes(id)
 );
@@ -2227,7 +2275,7 @@ CREATE TABLE "invoices" (
     irn_ack_date   TEXT,
     signed_qr      TEXT,
     ewb_number     TEXT,
-    irn_cancelled_at TIMESTAMP,
+    irn_cancelled_at TIMESTAMP, client_id TEXT,
     FOREIGN KEY (booking_id) REFERENCES bookings(id),
     FOREIGN KEY (customer_id) REFERENCES customers(id),
     FOREIGN KEY (trip_id) REFERENCES trips(id)
@@ -4634,6 +4682,7 @@ CREATE UNIQUE INDEX idx_bookings_idempotency
 CREATE INDEX idx_bookings_pickup_facility
     ON bookings(tenant_id, pickup_facility_id) WHERE pickup_facility_id IS NOT NULL;
 CREATE INDEX idx_bookings_tenant ON bookings(tenant_id);
+CREATE INDEX idx_bookings_tenant_client ON bookings (tenant_id, client_id);
 CREATE INDEX idx_bookings_tenant_status_pickup
     ON bookings(tenant_id, status, pickup_date DESC);
 CREATE INDEX idx_breach_incidents_detected_at ON breach_incidents(detected_at);
@@ -4657,6 +4706,10 @@ CREATE INDEX idx_cargo_lock_events_vehicle_time
     ON cargo_lock_events (vehicle_id, occurred_at DESC);
 CREATE INDEX idx_cargo_lock_rules_lock
     ON cargo_lock_unlock_rules (lock_id, enabled);
+CREATE INDEX idx_client_contacts_client ON client_contacts (tenant_id, client_id);
+CREATE INDEX idx_client_contracts_client_validity
+    ON client_contracts (tenant_id, client_id, valid_from, valid_to);
+CREATE INDEX idx_clients_tenant_status ON clients (tenant_id, status);
 CREATE INDEX idx_coaching_assets_locale
     ON coaching_module_assets (tenant_id, locale);
 CREATE INDEX idx_coaching_assets_module
@@ -4906,6 +4959,7 @@ CREATE INDEX idx_freight_audits_tenant_trip
     ON freight_audits(tenant_id, trip_id);
 CREATE INDEX idx_freight_deductions_audit
     ON freight_audit_deductions(tenant_id, audit_id);
+CREATE INDEX idx_freight_rate_cards_tenant_client ON freight_rate_cards (tenant_id, client_id);
 CREATE INDEX idx_freight_rates_lookup
     ON freight_rate_cards(tenant_id, route_id, vehicle_type, is_active);
 CREATE INDEX idx_freight_rates_tenant_contract
@@ -4979,6 +5033,7 @@ CREATE INDEX idx_invoices_due_date ON invoices(due_date);
 CREATE UNIQUE INDEX idx_invoices_irn ON invoices(irn) WHERE irn IS NOT NULL;
 CREATE INDEX idx_invoices_status ON invoices(status);
 CREATE INDEX idx_invoices_tenant ON invoices(tenant_id);
+CREATE INDEX idx_invoices_tenant_client ON invoices (tenant_id, client_id);
 CREATE UNIQUE INDEX idx_invoices_tenant_number ON invoices(tenant_id, invoice_number);
 CREATE INDEX idx_invoices_tenant_payment_status ON invoices(tenant_id, payment_status);
 CREATE UNIQUE INDEX idx_invoices_tenant_trip_unique

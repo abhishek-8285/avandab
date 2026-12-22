@@ -23,6 +23,10 @@ func setupTestDB(t *testing.T) *sql.DB {
 
 	require.NoError(t, goose.SetDialect("sqlite"))
 	require.NoError(t, goose.UpTo(db, "../../db/migrations", 173))
+	// This fixture pins the 00173 freight-audit schema; add the later
+	// append-only column it reads so rate-card CRUD matches production.
+	_, err = db.Exec(`ALTER TABLE freight_rate_cards ADD COLUMN client_id TEXT`)
+	require.NoError(t, err)
 
 	// Seed basic tenant and dependencies
 	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('t-fa-1', 'Freight Tenant 1', 't-fa-1')`)
@@ -80,6 +84,39 @@ func TestFreightAudit_RateCardsCRUDAndTenantIsolation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
 	assert.Len(t, list, 1)
+}
+
+func TestFreightAudit_RateCardClientLink(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	svc := freightaudit.NewService(freightaudit.NewRepository(db))
+	ctx := context.Background()
+
+	clientID := "cli-3pl-1"
+	rc, err := svc.CreateRateCard(ctx, "t-fa-1", freightaudit.CreateRateCardInput{
+		ContractNumber: "RC-CLIENT-01",
+		Name:           "3PL client contract",
+		ClientID:       &clientID,
+		BillingBasis:   freightaudit.BillingBasisPerKM,
+		Rate:           30,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, rc.ClientID)
+	assert.Equal(t, clientID, *rc.ClientID)
+
+	got, err := svc.GetRateCard(ctx, "t-fa-1", rc.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.ClientID)
+	assert.Equal(t, clientID, *got.ClientID)
+
+	list, total, err := svc.ListRateCards(ctx, "t-fa-1", freightaudit.RateCardFilter{ClientID: clientID})
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, list, 1)
+
+	_, total, err = svc.ListRateCards(ctx, "t-fa-1", freightaudit.RateCardFilter{ClientID: "other-client"})
+	require.NoError(t, err)
+	assert.Zero(t, total)
 }
 
 func TestFreightAudit_ThreeWayAuditCalculation(t *testing.T) {

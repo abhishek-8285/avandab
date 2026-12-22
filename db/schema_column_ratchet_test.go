@@ -37,7 +37,10 @@ var maxColumns = map[string]int{
 	"TripStop":              29,
 	"Tyre":                  28,
 	"TelemetryPosition":     26,
-	"Invoice":               26,
+	// 26 -> 27 (00244): client_id is the 3PL client link read on every
+	// invoice list/statement; a satellite would add a join to each of those
+	// reads for one nullable scalar.
+	"Invoice":               27,
 	"DriverExpense":         26,
 	"Rfq":                   25,
 	"DriverSettlement":      25,
