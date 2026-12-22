@@ -55,7 +55,7 @@ export default defineConfig({
       // lack. Pin it here so E2E means the same thing everywhere; without it
       // every spec shares tenant "1" and counts accumulate across tests.
       MULTI_TENANT_ENABLED: 'true',
-      DATABASE_URL: `file:${databasePath}?mode=rwc&cache=shared&_foreign_keys=on&_journal_mode=WAL`,
+      DATABASE_URL: `file:${databasePath}?mode=rwc&_foreign_keys=on&_journal_mode=WAL`,
     },
     port: 8094,
     // Locally, reusing a running server saves a cold `go run` compile. On CI
