@@ -3,7 +3,7 @@
     <div class="flex items-start justify-between gap-3">
         <div>
             <div class="text-xs font-mono text-secondary">{{.Client.Code}}</div>
-            <h1 class="text-2xl font-bold text-on-surface">{{.Client.Name}}</h1>
+            <h1 class="text-2xl font-semibold text-on-surface">{{.Client.Name}}</h1>
             <p class="text-sm text-secondary mt-1">
                 {{.Client.BillingProfile.BillingCycle}} billing ·
                 credit limit {{printf "%.2f" .Client.BillingProfile.CreditLimit}} ·

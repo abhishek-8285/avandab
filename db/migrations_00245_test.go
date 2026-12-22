@@ -21,7 +21,7 @@ func TestMigration00245_3PLClientHierarchy(t *testing.T) {
 	defer db.Close()
 
 	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.UpTo(db, "migrations", 244))
+	require.NoError(t, goose.UpTo(db, "migrations", 245))
 
 	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('t-3pl', '3PL Co', '3pl-co')`)
 	require.NoError(t, err)
@@ -49,7 +49,7 @@ func TestMigration00245_3PLClientHierarchy(t *testing.T) {
 	_, err = db.Exec(`UPDATE customer_users SET client_id = 'cl-1' WHERE 0 = 1`)
 	require.NoError(t, err)
 
-	require.NoError(t, goose.DownTo(db, "migrations", 243))
+	require.NoError(t, goose.DownTo(db, "migrations", 244))
 
 	_, err = db.Exec(`SELECT COUNT(*) FROM clients`)
 	require.Error(t, err, "expected clients gone after rollback")

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -152,17 +151,6 @@ func (h *BookingHandlers) New(w http.ResponseWriter, r *http.Request) {
 		User:  session,
 		Extra: map[string]interface{}{"Customers": customers, "Routes": routes, "Clients": clients, "IdempotencyKey": uuid.NewString()},
 	})
-}
-
-// parseBookingPrice rejects missing/non-numeric/NaN/Inf/negative prices and
-// values that would overflow int64 minor units (paise).
-func parseBookingPrice(raw string) (float64, error) {
-	s := strings.TrimSpace(raw)
-	v, err := strconv.ParseFloat(s, 64)
-	if s == "" || err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > float64(math.MaxInt64)/100.0 {
-		return 0, errors.New("price must be a non-negative number")
-	}
-	return v, nil
 }
 
 // renderBookingCreateError re-renders the new-booking form with the data it

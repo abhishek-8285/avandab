@@ -1,7 +1,7 @@
 <div class="space-y-5 max-w-[1600px] mx-auto">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
-            <h1 class="text-[22px] sm:text-2xl font-bold tracking-tight text-on-surface font-display">{{t "fl.preventive_maintenance"}}</h1>
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">{{t "fl.preventive_maintenance"}}</h1>
             <p class="text-sm text-secondary mt-1">{{t "fl.schedule_tracking_dtc_diagnostics_and_vehicl"}}</p>
         </div>
         <div class="flex gap-2 flex-wrap shrink-0">
@@ -27,9 +27,9 @@
         <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between flex-wrap gap-2 bg-gradient-to-r from-amber-500/[0.07] to-transparent">
             <div class="flex items-center gap-3">
                 <span class="w-7 h-7 rounded-lg bg-amber-soft border border-amber-line grid place-items-center text-amber-mid"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
-                <h2 class="text-sm font-bold text-on-surface">{{t "fl.vehicles_requiring_maintenance"}}</h2>
+                <h2 class="text-sm font-semibold text-on-surface">{{t "fl.vehicles_requiring_maintenance"}}</h2>
             </div>
-            <span class="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-full bg-amber-500 text-white text-xs font-bold tabular-nums" data-numeric>{{len .DueVehicles}}</span>
+            <span class="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-full bg-amber-500 text-white text-xs font-semibold tabular-nums" data-numeric>{{len .DueVehicles}}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="rtable w-full text-left text-sm">
@@ -46,15 +46,15 @@
                 <tbody class="divide-y divide-border-subtle">
                     {{range .DueVehicles}}
                     <tr class="hover:bg-amber-500/[0.04] transition-colors">
-                        <td data-label="{{t "fl.vehicle"}}" class="px-3 py-2 text-sm font-bold tabular-nums">
+                        <td data-label="{{t "fl.vehicle"}}" class="px-3 py-2 text-sm font-semibold tabular-nums">
                             <a href="/vehicles/{{.ID}}" class="text-primary hover:underline">{{.VehicleNumber}}</a>
                         </td>
                         <td data-label="{{t "fl.registration"}}" class="px-3 py-2 text-xs font-semibold text-on-surface uppercase tabular-nums">{{.Registration}}</td>
                         <td data-label="{{t "fl.type"}}" class="px-3 py-2 text-sm capitalize text-secondary">{{.VehicleType}}</td>
-                        <td data-label="{{t "fl.due_since"}}" class="px-3 py-2 text-sm font-bold text-status-warning tabular-nums" data-numeric>{{.DueDate}}</td>
+                        <td data-label="{{t "fl.due_since"}}" class="px-3 py-2 text-sm font-semibold text-status-warning tabular-nums" data-numeric>{{.DueDate}}</td>
                         <td data-label="{{t "fl.dispatch_status"}}" class="px-3 py-2">
                             {{if .IsOverridden}}
-                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-bold" title="{{t "fl.reason"}}: {{.OverrideReason}}">{{t "fl.overridden_by"}} {{.OverrideBy}}</span>
+                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-semibold" title="{{t "fl.reason"}}: {{.OverrideReason}}">{{t "fl.overridden_by"}} {{.OverrideBy}}</span>
                             {{else}}
                             <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-status-alert/10 border border-status-alert/20 text-status-alert font-bold">{{t "fl.blocked"}}</span>
                             {{end}}
