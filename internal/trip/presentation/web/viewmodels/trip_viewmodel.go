@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"transport-app/internal/tat"
 	"transport-app/internal/trip/application"
 )
 
@@ -39,6 +40,7 @@ type TripDetailViewModel struct {
 	ParentTripID     *string
 	LegType          string
 	LegSequence      int
+	TAT              *tat.TripPrediction
 }
 
 func FromDTO(dto application.TripResponseDTO) TripDetailViewModel {
@@ -71,6 +73,7 @@ func FromDTO(dto application.TripResponseDTO) TripDetailViewModel {
 		ParentTripID:     dto.ParentTripID,
 		LegType:          dto.LegType,
 		LegSequence:      dto.LegSequence,
+		TAT:              dto.TAT,
 	}
 }
 

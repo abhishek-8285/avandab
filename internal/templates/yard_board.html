@@ -82,6 +82,9 @@
                         </td>
                         <td class="px-4 py-3 text-xs text-secondary">
                             {{datetime .EnteredAt}}
+                            {{if $.TAT}}{{with index $.TAT .ID}}
+                            <div class="mt-1 text-[11px] font-mono text-primary" data-numeric>TAT ~{{.ExpectedMinutes}} min · {{.Basis}} · n={{.SampleCount}} · conf {{printf "%.2f" .Confidence}}</div>
+                            {{end}}{{end}}
                         </td>
                         <td class="px-4 py-3">
                             {{if .SlotCode}}

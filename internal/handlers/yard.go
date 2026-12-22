@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,9 +14,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	alertpipeline "transport-app/internal/alerts/pipeline"
 	"transport-app/internal/middleware"
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/id"
+	"transport-app/internal/tat"
 	"transport-app/internal/yard"
 )
 
@@ -31,6 +35,67 @@ func NewYardHandlers(app *App) *YardHandlers { return &YardHandlers{App: app} }
 
 func (h *YardHandlers) service() *yard.Service {
 	return yard.NewService(yard.NewRepository(h.DB), id.NewUUIDGenerator())
+}
+
+// tatService wires the predictor to the canonical alert pipeline when the
+// handler app has one. A nil repo leaves the sink off (prediction only).
+func (h *YardHandlers) tatService() *tat.Service {
+	if h.DB == nil {
+		return nil
+	}
+	svc := tat.NewService(h.DB)
+	if h.AlertsRepo != nil {
+		svc.WithAlertSink(alertpipeline.NewEngine(h.AlertsRepo, nil, nil))
+	}
+	return svc
+}
+
+// visitTAT forecasts the open visits in one history read. A prediction error
+// is logged and drops the forecast, never the board.
+func (h *YardHandlers) visitTAT(ctx context.Context, tenantID string, visits []yard.VisitRow) map[string]*tat.Prediction {
+	svc := h.tatService()
+	if svc == nil || len(visits) == 0 {
+		return nil
+	}
+	in := make([]tat.VisitContext, 0, len(visits))
+	for _, v := range visits {
+		in = append(in, tat.VisitContext{
+			VisitID:     v.ID,
+			FacilityID:  v.FacilityID,
+			Purpose:     v.Purpose,
+			VehicleType: v.VehicleType,
+		})
+	}
+	out, err := svc.PredictVisits(ctx, tenantID, in)
+	if err != nil {
+		slog.WarnContext(ctx, "yard TAT forecast unavailable", "error", err)
+		return nil
+	}
+	return out
+}
+
+// checkTATDeviation compares the closed visit with its prediction and raises a
+// deduped detention-style alert. Errors are logged: the gate-out already
+// committed and must not be reported as failed.
+func (h *YardHandlers) checkTATDeviation(ctx context.Context, tenantID string, v *yard.Visit) {
+	if v == nil || v.ExitedAt == nil {
+		return
+	}
+	svc := h.tatService()
+	if svc == nil {
+		return
+	}
+	if _, err := svc.CheckDeviation(ctx, tenantID, tat.ClosedVisit{
+		VisitID:    v.ID,
+		FacilityID: v.FacilityID,
+		VehicleID:  v.VehicleID,
+		TripID:     derefStr(v.TripID),
+		Purpose:    v.Purpose,
+		EnteredAt:  v.EnteredAt,
+		ExitedAt:   *v.ExitedAt,
+	}); err != nil {
+		slog.WarnContext(ctx, "yard TAT deviation check failed", "visit_id", v.ID, "error", err)
+	}
 }
 
 func (h *YardHandlers) sessionUserID(r *http.Request) string {
@@ -97,12 +162,14 @@ func (h *YardHandlers) WebBoard(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusInternalServerError, "Failed to load yard board", err.Error(), user)
 		return
 	}
+	tatByVisit := h.visitTAT(r.Context(), tenantID, board.Visits)
 
 	h.renderPage(w, r, "yard_board.html", PageData{
 		Title: "Yard Board",
 		User:  user,
 		Extra: map[string]interface{}{
 			"Board":      board,
+			"TAT":        tatByVisit,
 			"FacilityID": facilityID,
 			"Error":      r.URL.Query().Get("error"),
 			"Success":    r.URL.Query().Get("ok"),
@@ -142,11 +209,14 @@ func (h *YardHandlers) WebGateIn(w http.ResponseWriter, r *http.Request) {
 
 func (h *YardHandlers) WebGateOut(w http.ResponseWriter, r *http.Request) {
 	visitID := strings.TrimSpace(r.PostFormValue("visit_id"))
-	if _, err := h.service().GateOut(r.Context(), string(shared.TenantIDFromContext(r.Context())), h.sessionUserID(r),
-		visitID, r.PostFormValue("gate_code"), r.PostFormValue("notes")); err != nil {
+	tenantID := string(shared.TenantIDFromContext(r.Context()))
+	visit, err := h.service().GateOut(r.Context(), tenantID, h.sessionUserID(r),
+		visitID, r.PostFormValue("gate_code"), r.PostFormValue("notes"))
+	if err != nil {
 		h.redirectBoard(w, r, "error", err.Error())
 		return
 	}
+	h.checkTATDeviation(r.Context(), tenantID, visit)
 	h.redirectBoard(w, r, "ok", "Vehicle gated out")
 }
 
@@ -353,13 +423,16 @@ func parseLimitOffset(r *http.Request) (int, int) {
 }
 
 func (h *YardHandlers) APIBoard(w http.ResponseWriter, r *http.Request) {
-	board, err := h.service().Board(r.Context(), string(shared.TenantIDFromContext(r.Context())),
-		r.URL.Query().Get("facility_id"))
+	tenantID := string(shared.TenantIDFromContext(r.Context()))
+	board, err := h.service().Board(r.Context(), tenantID, r.URL.Query().Get("facility_id"))
 	if err != nil {
 		yardFail(w, err)
 		return
 	}
-	yardJSON(w, http.StatusOK, map[string]interface{}{"board": board})
+	yardJSON(w, http.StatusOK, map[string]interface{}{
+		"board": board,
+		"tat":   h.visitTAT(r.Context(), tenantID, board.Visits),
+	})
 }
 
 func (h *YardHandlers) APIListVisits(w http.ResponseWriter, r *http.Request) {
@@ -414,6 +487,7 @@ func (h *YardHandlers) APIGateOut(w http.ResponseWriter, r *http.Request) {
 		yardFail(w, err)
 		return
 	}
+	h.checkTATDeviation(r.Context(), string(shared.TenantIDFromContext(r.Context())), visit)
 	yardJSON(w, http.StatusOK, map[string]interface{}{"visit": visit})
 }
 

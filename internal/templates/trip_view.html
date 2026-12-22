@@ -55,6 +55,42 @@
         {{template "multistop_timeline.html" (dict "Mode" "dispatcher" "Stops" .Stops "CurrentStop" .CurrentStop "Progression" .Progression)}}
         {{end}}
 
+        {{if .Trip.TAT}}
+        <section class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="tat-forecast">
+            <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-semibold text-on-surface">TAT forecast</h3>
+                    <p class="text-xs text-text-muted">Predicted turnaround from facility, stop type, hour and vehicle type history{{if .Trip.TAT.FacilityID}} · facility {{.Trip.TAT.FacilityID}}{{end}}</p>
+                </div>
+                <span class="text-xs font-mono bg-surface-container px-2.5 py-1 rounded-full text-secondary font-semibold" data-numeric>~{{.Trip.TAT.TotalMinutes}} MIN</span>
+            </div>
+            {{if .Trip.TAT.Stops}}
+            <div class="overflow-x-auto">
+                <table class="rtable min-w-full divide-y divide-border-subtle">
+                    <thead class="bg-surface-container-low">
+                        <tr>
+                            <th class="px-4 py-2 text-left text-eyebrow text-text-muted">Stop</th>
+                            <th class="px-4 py-2 text-right text-eyebrow text-text-muted">Expected</th>
+                            <th class="px-4 py-2 text-right text-eyebrow text-text-muted">Range</th>
+                            <th class="px-4 py-2 text-left text-eyebrow text-text-muted">Basis</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle text-xs text-on-surface">
+                        {{range .Trip.TAT.Stops}}
+                        <tr>
+                            <td class="px-4 py-2 font-semibold">#{{.StopSequence}} {{.StopType}} <span class="text-text-muted font-normal">{{.Status}}</span></td>
+                            <td class="px-4 py-2 text-right font-mono font-semibold" data-numeric>{{.Prediction.ExpectedMinutes}} min</td>
+                            <td class="px-4 py-2 text-right font-mono text-secondary" data-numeric>{{.Prediction.LowMinutes}}–{{.Prediction.HighMinutes}}</td>
+                            <td class="px-4 py-2 text-secondary">{{.Prediction.Basis}} · n={{.Prediction.SampleCount}} · conf {{printf "%.2f" .Prediction.Confidence}}</td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+            {{end}}
+        </section>
+        {{end}}
+
         <!-- Secondary jobs: sub-legs under this primary trip -->
         <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="legs" data-m-open="0" open>
             <summary class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 cursor-pointer">

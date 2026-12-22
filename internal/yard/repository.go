@@ -32,6 +32,7 @@ type Lookup struct {
 type VisitRow struct {
 	Visit
 	VehicleNumber string `json:"vehicle_number"`
+	VehicleType   string `json:"vehicle_type"`
 	FacilityName  string `json:"facility_name"`
 	SlotCode      string `json:"slot_code"`
 }
@@ -338,7 +339,7 @@ func (r *Repository) ListVisitRows(ctx context.Context, tenantID, facilityID, st
 		limit = 200
 	}
 	q := `SELECT v.` + strings.ReplaceAll(visitCols, ", ", ", v.") + `,
-	             veh.registration_number, f.name, COALESCE(s.slot_code, '')
+	             veh.registration_number, COALESCE(veh.vehicle_type, ''), f.name, COALESCE(s.slot_code, '')
 	      FROM yard_visits v
 	      JOIN vehicles veh ON veh.id = v.vehicle_id
 	      JOIN facilities f ON f.id = v.facility_id
@@ -368,7 +369,7 @@ func (r *Repository) ListVisitRows(ctx context.Context, tenantID, facilityID, st
 		var exitedAt sql.NullTime
 		if err := rows.Scan(&row.ID, &row.TenantID, &row.FacilityID, &row.VehicleID, &driverID, &tripID, &bookingID,
 			&row.Purpose, &row.Status, &row.GatePassNumber, &row.EnteredAt, &exitedAt,
-			&row.CreatedAt, &row.UpdatedAt, &row.VehicleNumber, &row.FacilityName, &row.SlotCode); err != nil {
+			&row.CreatedAt, &row.UpdatedAt, &row.VehicleNumber, &row.VehicleType, &row.FacilityName, &row.SlotCode); err != nil {
 			return nil, err
 		}
 		row.DriverID = strPtr(driverID)

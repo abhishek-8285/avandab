@@ -7,6 +7,7 @@ import (
 
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/ports"
+	"transport-app/internal/tat"
 	"transport-app/internal/trip/domain"
 	"transport-app/internal/trip/domain/aggregate"
 )
@@ -43,6 +44,9 @@ type TripResponseDTO struct {
 	ParentTripID              *string    `json:"parent_trip_id"`
 	LegType                   string     `json:"leg_type"`
 	LegSequence               int        `json:"leg_sequence"`
+	// TAT is the turnaround forecast; handlers decorate it when a predictor is
+	// wired (nil otherwise, so the payload is unchanged without one).
+	TAT *tat.TripPrediction `json:"tat,omitempty"`
 }
 
 // VehicleRegistration returns VehicleRegistrationNumber for template compatibility.

@@ -41,6 +41,7 @@ import (
 	id "transport-app/internal/shared/id"
 	"transport-app/internal/shared/ports"
 	uow "transport-app/internal/shared/uow"
+	"transport-app/internal/tat"
 	"transport-app/internal/telemetry"
 	tripapp "transport-app/internal/trip/application"
 	tripagg "transport-app/internal/trip/domain/aggregate"
@@ -450,6 +451,15 @@ func (h *TripHandlers) View(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound, "Trip Not Found", fmt.Sprintf("No trip found with ID %q.", tripID), session)
 		return
 	}
+	// TAT forecast decorates the view only: a predictor failure never hides
+	// the trip. PredictTrip is tenant-scoped, so another tenant's id is a miss.
+	if h.DB != nil {
+		if tp, tatErr := tat.NewService(h.DB).PredictTrip(r.Context(), string(shared.TenantIDFromContext(r.Context())), tripID); tatErr == nil {
+			trip.TAT = tp
+		} else if !errors.Is(tatErr, tat.ErrNotFound) {
+			slog.WarnContext(r.Context(), "trip TAT forecast unavailable", "trip_id", tripID, "error", tatErr)
+		}
+	}
 
 	var availableDrivers, availableVehicles interface{}
 	if trip.DriverID == nil || trip.VehicleID == nil {
@@ -523,6 +533,7 @@ func (h *TripHandlers) View(w http.ResponseWriter, r *http.Request) {
 		RequiresOTP     bool
 		ConsigneeName   string
 		ConsigneePhone  string
+		TAT             *tat.StopPrediction
 	}
 	type progressionInfo struct {
 		TotalStops        int
@@ -541,6 +552,13 @@ func (h *TripHandlers) View(w http.ResponseWriter, r *http.Request) {
 		})
 		if err == nil {
 			completedCount := 0
+			tatByStop := map[string]*tat.StopPrediction{}
+			if trip.TAT != nil {
+				for i := range trip.TAT.Stops {
+					sp := trip.TAT.Stops[i]
+					tatByStop[sp.StopID] = &sp
+				}
+			}
 			for _, record := range records {
 				stop := stopItem{
 					ID:              record.ID,
@@ -556,6 +574,7 @@ func (h *TripHandlers) View(w http.ResponseWriter, r *http.Request) {
 					RequiresOTP:     record.RequiresOTP,
 					ConsigneeName:   record.ConsigneeName,
 					ConsigneePhone:  record.ConsigneePhone,
+					TAT:             tatByStop[record.ID],
 				}
 				if stop.Status == "completed" {
 					completedCount++

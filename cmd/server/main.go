@@ -85,6 +85,7 @@ import (
 	"transport-app/internal/service"
 	settlementMonitor "transport-app/internal/settlement/monitor"
 	rzpxPayout "transport-app/internal/settlement/payout/razorpayx"
+	"transport-app/internal/tat"
 	"transport-app/internal/telemetry"
 	"transport-app/internal/tyre"
 
@@ -891,7 +892,7 @@ func run() error {
 		createTrip, assignDriver, assignVehicle, scheduleTrip, startTrip, reachPickup, startTransit, deliver, completeTrip, cancelTrip, getTrip, listTrips,
 		services.OpsAlerts,
 		authSvc,
-	)
+	).WithTAT(tat.NewService(database))
 	vehicleAPIHandler := vehicleAPIHandlers.NewAPIVehicleHandler(
 		createVehicle, updateVehicle, deleteVehicle, getVehicle, listVehicles,
 		createMeasPoint, recordMeasurement, listMeasurements,
