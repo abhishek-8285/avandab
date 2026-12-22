@@ -4283,6 +4283,17 @@ type VehicleReeferTelemetryLatest struct {
 	LastSyncAt          time.Time       `json:"last_sync_at"`
 }
 
+type VehicleRiskScore struct {
+	ID                string    `json:"id"`
+	TenantID          string    `json:"tenant_id"`
+	VehicleID         string    `json:"vehicle_id"`
+	Score             int64     `json:"score"`
+	Band              string    `json:"band"`
+	Factors           string    `json:"factors"`
+	RecommendedAction string    `json:"recommended_action"`
+	ComputedAt        time.Time `json:"computed_at"`
+}
+
 type VehicleSimLatestPosition struct {
 	VehicleID  string          `json:"vehicle_id"`
 	TenantID   string          `json:"tenant_id"`

@@ -26,6 +26,10 @@ func (h *MaintenanceHandlers) RegisterAPIRoutes(r chi.Router) {
 	r.With(middleware.RequirePermission(h.AuthSrv, "maintenance", "create")).Post("/api/v1/work-orders", h.APICreateWorkOrder)
 	r.With(middleware.RequirePermission(h.AuthSrv, "maintenance", "update")).Post("/api/v1/work-orders/{id}/assign", h.APIAssignWorkOrder)
 	r.With(middleware.RequirePermission(h.AuthSrv, "maintenance", "update")).Post("/api/v1/work-orders/{id}/transition", h.APITransitionWorkOrder)
+	// Heuristic predictive-maintenance risk (00244) — same RBAC resource.
+	r.With(middleware.RequirePermission(h.AuthSrv, "maintenance", "read")).Get("/api/v1/maintenance/risk", h.APIListRiskScores)
+	r.With(middleware.RequirePermission(h.AuthSrv, "maintenance", "read")).Get("/api/v1/maintenance/risk/{vehicle_id}", h.APIGetRiskScore)
+	r.With(middleware.RequirePermission(h.AuthSrv, "maintenance", "update")).Post("/api/v1/maintenance/risk/{vehicle_id}/refresh", h.APIRefreshRiskScore)
 }
 
 func writeWOJSON(w http.ResponseWriter, code int, v interface{}) {

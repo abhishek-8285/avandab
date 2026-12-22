@@ -370,6 +370,7 @@ type LiveMapConfig struct {
 	SSEKeepaliveSec         int
 	PMEnabled               bool
 	PMCheckIntervalMin      int
+	PMRiskIntervalMin       int
 	PMCriticalDTCs          string
 }
 
@@ -571,6 +572,7 @@ func Load() *Config {
 		SSEKeepaliveSec:         getEnvInt("SSE_KEEPALIVE_SEC", 15),
 		PMEnabled:               getEnv("PM_ENABLED", "true") == "true",
 		PMCheckIntervalMin:      getEnvInt("PM_CHECK_INTERVAL_MIN", 15),
+		PMRiskIntervalMin:       getEnvInt("PM_RISK_INTERVAL_MIN", 60),
 		PMCriticalDTCs:          getEnv("PM_CRITICAL_DTCS", "P0A0F,P1602"),
 	}
 
