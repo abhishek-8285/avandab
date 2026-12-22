@@ -92,7 +92,7 @@
                     <p class="text-[11px] text-text-muted">Heuristic weighted model (not ML) — every factor is stored and shown.</p>
                 </div>
             </div>
-            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{len .RiskScores}}</span>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{with .RiskScores}}{{len .}}{{else}}0{{end}}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="rtable w-full text-left text-sm">

@@ -165,7 +165,7 @@
         </div>
         <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
             <div class="text-eyebrow text-text-muted mb-1">{{t "mo.pnl.col_margin"}}</div>
-            <div class="text-xl font-black tabular-nums {{if lt .Summary.Margin 0.0}}text-status-alert{{else}}text-status-success{{end}}" data-numeric>₹{{printf "%.2f" .Summary.Margin}}</div>
+            <div class="text-xl font-black tabular-nums {{$margin := 0.0}}{{with .Summary}}{{$margin = .Margin}}{{end}}{{if lt $margin 0.0}}text-status-alert{{else}}text-status-success{{end}}" data-numeric>₹{{printf "%.2f" .Summary.Margin}}</div>
         </div>
         <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
             <div class="text-eyebrow text-text-muted mb-1">{{t "mo.pnl.col_trips"}}</div>
@@ -179,7 +179,7 @@
                 <p class="text-xs text-text-muted">{{t "mo.pnl.rollup_note"}}</p>
             </div>
             {{$rows := .RouteRollups}}{{if eq .Tab "vehicle"}}{{$rows = .VehicleRollups}}{{end}}
-            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{len $rows}}</span>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{if $rows}}{{len $rows}}{{else}}0{{end}}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="rtable min-w-full divide-y divide-border-subtle">
