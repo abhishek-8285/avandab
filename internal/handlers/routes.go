@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -57,6 +59,57 @@ type OptimizeRequest struct {
 	Vehicles    []optimizer.Vehicle   `json:"vehicles"`
 	Constraints optimizer.Constraints `json:"constraints,omitempty"`
 	Provider    string                `json:"provider,omitempty"` // override ROUTING_PROVIDER
+	// VehicleID loads class/axles/dimensions/hazmat from the tenant's vehicle
+	// master (vehicle_truck_profiles) and applies them to that request vehicle.
+	VehicleID string `json:"vehicle_id,omitempty"`
+	// VehicleClass overrides the class: fleet-wide when no vehicle_id is set.
+	VehicleClass optimizer.VehicleClass `json:"vehicle_class,omitempty"`
+}
+
+// applyTruckSelection merges the optional vehicle-master lookup and class
+// override into the request vehicles. A vehicle_id pins one vehicle (or the
+// single vehicle when ids are omitted); a bare class is a fleet-wide default
+// for vehicles that carry no profile yet.
+func applyTruckSelection(in *optimizer.OptimizationInput, master *routeapp.OptimizationVehicle, class optimizer.VehicleClass) error {
+	if master == nil && class == "" {
+		return nil
+	}
+	if len(in.Vehicles) == 0 {
+		return errors.New("vehicles with start coordinates are required to apply a truck profile")
+	}
+	profile := optimizer.TruckProfile{Class: class}
+	if master != nil {
+		profile = master.TruckProfile()
+		if class != "" {
+			profile.Class = class
+		}
+	}
+	if err := profile.Validate(); err != nil {
+		return err
+	}
+	if master == nil {
+		for i := range in.Vehicles {
+			if in.Vehicles[i].Truck == nil {
+				p := profile
+				in.Vehicles[i].Truck = &p
+			}
+		}
+		return nil
+	}
+	for i := range in.Vehicles {
+		if in.Vehicles[i].ID == master.ID {
+			p := profile
+			in.Vehicles[i].Truck = &p
+			return nil
+		}
+	}
+	if len(in.Vehicles) == 1 && in.Vehicles[0].ID == "" {
+		p := profile
+		in.Vehicles[0].Truck = &p
+		in.Vehicles[0].ID = master.ID
+		return nil
+	}
+	return fmt.Errorf("vehicle_id %q does not match any request vehicle", master.ID)
 }
 
 // Optimize handles POST /routes/optimize/jobs (web) and POST /api/v1/routes/optimize (API).
@@ -72,6 +125,22 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 		Vehicles:    req.Vehicles,
 		Constraints: req.Constraints,
 	}
+
+	tenantID := string(shared.MustTenantID(r.Context()))
+	svc := routeapp.NewRouteOptimizationService(h.DB)
+	var master *routeapp.OptimizationVehicle
+	if req.VehicleID != "" {
+		veh, err := svc.VehicleForOptimization(r.Context(), tenantID, req.VehicleID)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "vehicle not found"})
+			return
+		}
+		master = &veh
+	}
+	if err := applyTruckSelection(&in, master, req.VehicleClass); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	if err := in.Validate(); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -81,7 +150,6 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tenantID := string(shared.MustTenantID(r.Context()))
 	user, _ := h.getUserFromContext(r)
 	createdBy := ""
 	if user != nil {
@@ -98,7 +166,6 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Insert pending job, then solve synchronously (providers are fast).
-	svc := routeapp.NewRouteOptimizationService(h.DB)
 	jobID, err := svc.CreateJob(r.Context(), tenantID, string(inputJSON), prov, createdBy)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create job"})

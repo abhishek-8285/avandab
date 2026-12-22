@@ -4374,6 +4374,19 @@ CREATE TABLE vehicle_sim_latest_positions (
     observed_at DATETIME NOT NULL,
     updated_at  DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE vehicle_truck_profiles (
+    vehicle_id     TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id      TEXT NOT NULL,
+    vehicle_class  TEXT NOT NULL DEFAULT 'truck_2axle',
+    axle_count     INTEGER NOT NULL DEFAULT 2 CHECK (axle_count BETWEEN 1 AND 12),
+    height_m       REAL NOT NULL DEFAULT 0 CHECK (height_m >= 0 AND height_m <= 6),
+    weight_kg      REAL NOT NULL DEFAULT 0 CHECK (weight_kg >= 0 AND weight_kg <= 100000),
+    length_m       REAL NOT NULL DEFAULT 0 CHECK (length_m >= 0 AND length_m <= 30),
+    hazmat_allowed INTEGER NOT NULL DEFAULT 0 CHECK (hazmat_allowed IN (0, 1)),
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
 CREATE TABLE "vehicles" (
     id                TEXT PRIMARY KEY,
     registration_number TEXT NOT NULL,
@@ -5636,6 +5649,8 @@ CREATE INDEX idx_vehicle_risk_scores_vehicle
     ON vehicle_risk_scores (tenant_id, vehicle_id);
 CREATE INDEX idx_vehicle_sim_latest_tenant
     ON vehicle_sim_latest_positions(tenant_id, observed_at DESC);
+CREATE INDEX idx_vehicle_truck_profiles_tenant
+    ON vehicle_truck_profiles(tenant_id);
 CREATE INDEX idx_vehicles_tenant ON vehicles(tenant_id);
 CREATE INDEX idx_vehicles_tenant_status ON vehicles(tenant_id, status);
 CREATE INDEX idx_vendor_documents_tenant_expiry
