@@ -30,16 +30,17 @@ read-only audit agents, one per product family.
 
 ### Progress since the audit (implementation waves)
 
-21 rows moved to COMPLETED: GSTR-1 file, evidence archive, TPMS, auto-coaching,
+24 rows moved to COMPLETED: GSTR-1 file, evidence archive, TPMS, auto-coaching,
 30-day monitoring, AI ePOD agent, order intake, forged-document detection,
 HOS engine, GPS cornering, AI reports, route/truck P&L, driver payroll, TAT
 prediction, predictive maintenance, 3PL client hierarchy, LR document chain,
 Zoho sync, UPI/RTGS/bulk payouts, fill-rate optimizer, multi-bill collections
-with TDS.
+with TDS, control-tower decisioning, payment-request messaging and
+truck-aware routing.
 
 | Family | Rows | Completed | Partial | Seam-only | Absent |
 |---|---|---|---|---|---|
-| **Total now** | **129** | **77** | **48** | **3** | **1** |
+| **Total now** | **129** | **80** | **45** | **3** | **1** |
 
 The remaining rows are hardware/credential-bound (camera detection models and
 talkback, live media server, telephony/TTS, IRNSS, certified devices) or deep
