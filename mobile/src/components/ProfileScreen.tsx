@@ -56,9 +56,17 @@ export function ProfileScreen({ onBack, onSignOut, onOpenDocumentVault }: Profil
   const [phoneSubmitted, setPhoneSubmitted] = useState(false);
 
   // Document states
-  const [documents, setDocuments] = useState([
+  // Hermes builds can ship without Intl.RelativeTimeFormat; never crash a screen on it.
+  const relativeDays = (days: number) => {
+    try {
+      return new Intl.RelativeTimeFormat(intlTag, { numeric: 'auto' }).format(days, 'day');
+    } catch {
+      return days >= 0 ? `in ${days} days` : `${Math.abs(days)} days ago`;
+    }
+  };
+  const [documents] = useState([
     { id: 'dl', key: 'docs.dl', defaultTitle: 'Driving License', status: 'VALID', expiry: `Exp: ${intlDate(2028, 11)}`, warning: false },
-    { id: 'insurance', key: 'docs.insurance', defaultTitle: 'Vehicle Insurance', status: 'EXPIRING_SOON', expiry: new Intl.RelativeTimeFormat(intlTag, { numeric: 'auto' }).format(15, 'day'), warning: true },
+    { id: 'insurance', key: 'docs.insurance', defaultTitle: 'Vehicle Insurance', status: 'EXPIRING_SOON', expiry: relativeDays(15), warning: true },
     { id: 'fitness', key: 'docs.fitness', defaultTitle: 'Fitness Certificate', status: 'VALID', expiry: `Exp: ${intlDate(2027, 7)}`, warning: false },
     { id: 'puc', key: 'docs.puc', defaultTitle: 'PUC Certificate', status: 'VALID', expiry: `Exp: ${intlDate(2026, 10)}`, warning: false },
   ]);

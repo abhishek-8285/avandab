@@ -81,7 +81,7 @@ func handlerLineCaps() map[string]int {
 		"tenants.go":              465,
 		"public_payment.go":       290,
 		"tenant_purge.go":         56,
-		"routes.go":               329,
+		"routes.go":               289,
 		"sos.go":                  165,
 		"ewaybill.go":             371,
 		"console.go":              258,

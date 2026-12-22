@@ -2,26 +2,8 @@ import * as Location from 'expo-location';
 import { Camera } from 'expo-camera';
 import { DB } from './storage';
 import { BackgroundGPS } from './backgroundLocation';
+import { readBatteryPct } from './battery';
 import { filterLocationFrame } from '../features/telemetry/location/locationFilter';
-
-// readBatteryPct returns the phone battery as 0-100, or null when the
-// platform refuses (expo-battery absence/emulator quirk must never break a
-// GPS fix — every caller treats null as "unknown").
-export async function readBatteryPct(): Promise<number | null> {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional native module; a static import would break builds without it
-    const Battery = require('expo-battery');
-    if (Battery && typeof Battery.getBatteryLevelAsync === 'function') {
-      const lvl = await Battery.getBatteryLevelAsync();
-      if (typeof lvl === 'number' && lvl >= 0 && lvl <= 1) {
-        return Math.round(lvl * 100);
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
 
 export interface LocationState {
   /** OS foreground permission ONLY — never conflated with fix availability. */

@@ -4,7 +4,7 @@ import * as Location from 'expo-location';
 import { DB } from './storage';
 import { MQTT } from './mqtt';
 import { useAuthStore } from '../stores/authStore';
-import { readBatteryPct } from './telemetry';
+import { readBatteryPct } from './battery';
 import { filterLocationFrame } from '../features/telemetry/location/locationFilter';
 
 export const BACKGROUND_LOCATION_TASK = 'AVANDAB_BACKGROUND_GPS';

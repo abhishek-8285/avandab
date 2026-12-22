@@ -139,50 +139,6 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// OptimizeJobs lists recent jobs for current tenant (web fragment + JSON).
-func (h *RouteHandlers) OptimizeJobs(w http.ResponseWriter, r *http.Request) {
-	tenantID := string(shared.MustTenantID(r.Context()))
-	jobs, err := routeapp.NewRouteOptimizationService(h.DB).RecentJobs(r.Context(), tenantID)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "query failed"})
-		return
-	}
-	if isDatastarRequest(r) {
-		h.renderFragment(w, r, "route_optimize_jobs.html", map[string]interface{}{"Jobs": jobs})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"jobs": jobs})
-}
-
-// OptimizeJobStatus returns a single job (polling).
-func (h *RouteHandlers) OptimizeJobStatus(w http.ResponseWriter, r *http.Request) {
-	jobID := chi.URLParam(r, "jobID")
-	tenantID := string(shared.MustTenantID(r.Context()))
-	job, err := routeapp.NewRouteOptimizationService(h.DB).Job(r.Context(), jobID, tenantID)
-	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "job not found"})
-		return
-	}
-	resp := map[string]interface{}{
-		"id":         job.ID,
-		"status":     job.Status,
-		"provider":   job.Provider,
-		"created_at": job.CreatedAt,
-	}
-	if job.ResultJSON.Valid && job.ResultJSON.String != "" {
-		var res optimizer.OptimizationOutput
-		_ = json.Unmarshal([]byte(job.ResultJSON.String), &res)
-		resp["result"] = res
-	}
-	if job.ErrorMessage.Valid {
-		resp["error"] = job.ErrorMessage.String
-	}
-	if job.CompletedAt.Valid {
-		resp["completed_at"] = job.CompletedAt.String
-	}
-	writeJSON(w, http.StatusOK, resp)
-}
-
 func (h *RouteHandlers) List(w http.ResponseWriter, r *http.Request) {
 	session, _ := h.getUserFromContext(r)
 	pp := parsePaginationParams(r)
