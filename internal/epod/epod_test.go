@@ -39,12 +39,18 @@ func tenantCtx(tenant string) context.Context {
 }
 
 func seedStop(t *testing.T, db *sql.DB, tenant, tripID, stopID string) {
+	seedStopPlanned(t, db, tenant, tripID, stopID, "2026-12-21 08:00:00")
+}
+
+// seedStopPlanned seeds a stop with an explicit planned arrival so tests that
+// assert an exact exception set are not sensitive to the wall clock.
+func seedStopPlanned(t *testing.T, db *sql.DB, tenant, tripID, stopID, planned string) {
 	t.Helper()
 	_, err := db.Exec(`INSERT INTO trip_stops
 		(id, tenant_id, trip_id, stop_sequence, stop_type, location_name, address,
 		 latitude, longitude, otp_required, planned_arrival)
-		VALUES (?, ?, ?, 1, 'drop', 'Drop yard', 'Somewhere', 12.9716, 77.5946, 0, '2026-12-21 08:00:00')`,
-		stopID, tenant, tripID)
+		VALUES (?, ?, ?, 1, 'drop', 'Drop yard', 'Somewhere', 12.9716, 77.5946, 0, ?)`,
+		stopID, tenant, tripID, planned)
 	require.NoError(t, err)
 }
 
@@ -173,7 +179,7 @@ func TestEPODAccountabilityDerivation(t *testing.T) {
 func TestEPODDedupeAndTenantIsolation(t *testing.T) {
 	db := openTestDB(t)
 	svc := epod.NewService(db)
-	seedStop(t, db, "tenant-a", "trip-1", "stop-1")
+	seedStopPlanned(t, db, "tenant-a", "trip-1", "stop-1", time.Now().UTC().Add(-2*time.Hour).Format("2006-01-02 15:04:05"))
 
 	obs := epod.Observation{TripID: "trip-1", StopID: "stop-1", OTPVerified: true}
 	first, err := svc.EvaluateSubmission(tenantCtx("tenant-a"), obs)
