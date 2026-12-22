@@ -622,17 +622,14 @@ func (s *Service) pushPending(ctx context.Context, tenantID, entity string) (Pus
 	if err != nil {
 		return PushRunResult{}, fmt.Errorf("sap sync: list pending: %w", err)
 	}
+	defer rows.Close()
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
 			return PushRunResult{}, err
 		}
 		ids = append(ids, id)
-	}
-	if err := rows.Close(); err != nil {
-		return PushRunResult{}, err
 	}
 
 	var res PushRunResult
@@ -763,10 +760,6 @@ func (s *Service) processInbound(ctx context.Context, tenantID string, in Inboun
 	externalID := strings.TrimSpace(in.ExternalID)
 	if externalID == "" {
 		externalID = in.MessageID
-	}
-	externalType := strings.TrimSpace(in.ExternalType)
-	if externalType == "" {
-		externalType = "SAP_" + strings.ToUpper(entityType)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)

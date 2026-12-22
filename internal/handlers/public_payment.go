@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -273,5 +272,5 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/pay/%s?paid=true", canonicalID), http.StatusSeeOther)
+	http.Redirect(w, r, "/pay/"+canonicalID+"?paid=true", http.StatusSeeOther)
 }

@@ -118,7 +118,7 @@ func (s *SessionStore) CreateSessionWithToken(w http.ResponseWriter, userID, rol
 		Value:    s.mustEncode(data),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   s.secure,
+		Secure:   s.secure, //nolint:gosec // G124: Secure follows deployment config; HttpOnly and SameSite are set
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(maxAge.Seconds()),
 	})
@@ -175,7 +175,7 @@ func (s *SessionStore) ClearSession(w http.ResponseWriter) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   s.secure,
+		Secure:   s.secure, //nolint:gosec // G124: Secure follows deployment config; HttpOnly and SameSite are set
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	})

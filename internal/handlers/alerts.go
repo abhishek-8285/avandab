@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"html"
 	"html/template"
 	"net/http"
 	"strings"
@@ -84,7 +85,7 @@ func (h *AlertHandlers) Ack(w http.ResponseWriter, r *http.Request) {
 
 	if isDatastarRequest(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">acknowledged</span>`, alertID)))
+		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">acknowledged</span>`, html.EscapeString(alertID))))
 		return
 	}
 
@@ -107,7 +108,7 @@ func (h *AlertHandlers) Resolve(w http.ResponseWriter, r *http.Request) {
 
 	if isDatastarRequest(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">resolved</span>`, alertID)))
+		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">resolved</span>`, html.EscapeString(alertID))))
 		return
 	}
 

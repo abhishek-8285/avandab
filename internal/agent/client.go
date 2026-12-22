@@ -103,14 +103,14 @@ func (c *Client) Complete(ctx context.Context, messages []Message, tools []Tool)
 		return Message{}, fmt.Errorf("marshal request: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/chat/completions", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/chat/completions", bytes.NewReader(body)) //nolint:gosec // G704: baseURL is operator-configured LLM endpoint, never request input
 	if err != nil {
 		return Message{}, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 
-	resp, err := c.http.Do(req)
+	resp, err := c.http.Do(req) //nolint:gosec // G704: baseURL is operator-configured LLM endpoint, never request input
 	if err != nil {
 		return Message{}, fmt.Errorf("send request: %w", err)
 	}

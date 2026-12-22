@@ -341,7 +341,7 @@ func (h *InvoiceHandlers) DownloadPDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.pdf"`, safeNum))
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(pdfBytes)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(pdfBytes)
+	_, _ = w.Write(pdfBytes) //nolint:gosec // G705: PDF served as application/pdf, never HTML
 }
 
 // buildInvoicePDFData composes the complete render input for the invoice
@@ -727,7 +727,7 @@ func (h *InvoiceHandlers) AddLineItem(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to determine tax configuration", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%s/line-items", invoiceID), http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+invoiceID+"/line-items", http.StatusSeeOther)
 }
 
 func (h *InvoiceHandlers) EditLineItem(w http.ResponseWriter, r *http.Request) {
@@ -775,7 +775,7 @@ func (h *InvoiceHandlers) EditLineItem(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to determine tax configuration", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%s/line-items", invoiceID), http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+invoiceID+"/line-items", http.StatusSeeOther)
 }
 
 func (h *InvoiceHandlers) DeleteLineItem(w http.ResponseWriter, r *http.Request) {
@@ -805,7 +805,7 @@ func (h *InvoiceHandlers) DeleteLineItem(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Failed to delete line item", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%s/line-items", invoiceID), http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+invoiceID+"/line-items", http.StatusSeeOther)
 }
 
 // writeLineItemFailure maps a line-item write failure to a legacy HTTP status.

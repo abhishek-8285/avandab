@@ -210,16 +210,15 @@ func (s *Service) ClosePeriod(ctx context.Context, periodID, closedBy string) (C
 		if err != nil {
 			return err
 		}
+		defer rows.Close()
 		var pl []plRow
 		for rows.Next() {
 			var r plRow
 			if err := rows.Scan(&r.id, &r.code, &r.bal); err != nil {
-				rows.Close()
 				return err
 			}
 			pl = append(pl, r)
 		}
-		rows.Close()
 		if err := rows.Err(); err != nil {
 			return err
 		}
@@ -240,7 +239,7 @@ func (s *Service) ClosePeriod(ctx context.Context, periodID, closedBy string) (C
 			if err != nil {
 				return err
 			}
-			net := debitPL - creditPL // positive = profit
+			net := debitPL - creditPL // a positive net means profit
 			if net > 0 {
 				lines = append(lines, VoucherLine{AccountID: retainedID, CreditMinor: net, Memo: "retained earnings " + p.PeriodKey})
 			} else if net < 0 {
@@ -298,16 +297,15 @@ func (s *Service) ClosePeriod(ctx context.Context, periodID, closedBy string) (C
 		if err != nil {
 			return err
 		}
+		defer accountRows.Close()
 		var accountIDs []string
 		for accountRows.Next() {
 			var id string
 			if err := accountRows.Scan(&id); err != nil {
-				accountRows.Close()
 				return err
 			}
 			accountIDs = append(accountIDs, id)
 		}
-		accountRows.Close()
 		if err := accountRows.Err(); err != nil {
 			return err
 		}

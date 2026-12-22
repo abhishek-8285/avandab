@@ -513,7 +513,15 @@ func saveBase64PODImage(dataURI, baseDir string) (string, error) {
 
 	filename := uuid.NewString() + ext
 	targetPath := filepath.Join(podDir, filename)
-	if err := os.WriteFile(targetPath, raw, 0o600); err != nil {
+	out, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return "", err
+	}
+	if _, err := out.Write(raw); err != nil {
+		_ = out.Close()
+		return "", err
+	}
+	if err := out.Close(); err != nil {
 		return "", err
 	}
 	return "/uploads/pod/" + filename, nil

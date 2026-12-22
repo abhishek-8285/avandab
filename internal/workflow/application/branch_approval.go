@@ -544,20 +544,18 @@ func (s *Service) RunSLASweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	var tenants []string
 	for rows.Next() {
 		var t string
 		if err := rows.Scan(&t); err != nil {
-			_ = rows.Close()
 			return err
 		}
 		tenants = append(tenants, t)
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
 		return err
 	}
-	_ = rows.Close()
 	for _, t := range tenants {
 		if _, err := s.EmitSLABreaches(ctx, t); err != nil {
 			return err

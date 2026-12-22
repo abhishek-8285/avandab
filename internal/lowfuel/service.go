@@ -127,12 +127,6 @@ func (s *Service) Evaluate(ctx context.Context, in Sample) (Result, error) {
 	if occurred.IsZero() {
 		occurred = now
 	}
-	source := in.Source
-	switch source {
-	case SourceManual, SourceBackfill:
-	default:
-		source = SourceTelemetry
-	}
 
 	st, err := s.repo.GetState(ctx, tenantID, vehicleID)
 	if errors.Is(err, ErrNotFound) {
@@ -151,7 +145,8 @@ func (s *Service) Evaluate(ctx context.Context, in Sample) (Result, error) {
 		return Result{State: st, Action: EventSensorFault}, nil
 	}
 
-	window := append(s.windows[vehicleID], pct)
+	window := s.windows[vehicleID]
+	window = append(window, pct)
 	if len(window) > s.opt.MedianWindow {
 		window = window[len(window)-s.opt.MedianWindow:]
 	}

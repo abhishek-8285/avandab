@@ -172,10 +172,6 @@ func (c *zohoClient) do(ctx context.Context, method, path string, payload any, o
 // findContactID looks a contact up by name and returns its Zoho id, creating
 // it when absent. Keeps invoice pushes working on a fresh Books org.
 func (c *zohoClient) findContactID(ctx context.Context, ct Contact) (string, error) {
-	contactType := ct.ContactType
-	if contactType != "vendor" {
-		contactType = "customer"
-	}
 	var list struct {
 		zohoEnvelope
 		Contacts []struct {

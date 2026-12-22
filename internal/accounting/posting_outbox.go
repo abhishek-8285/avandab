@@ -109,20 +109,18 @@ func (s *Service) ProcessDue(ctx context.Context, limit int) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("accounting: poll posting outbox: %w", err)
 	}
+	defer rows.Close()
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
 			return 0, fmt.Errorf("accounting: scan posting outbox: %w", err)
 		}
 		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
 		return 0, err
 	}
-	_ = rows.Close()
 
 	processed := 0
 	for _, id := range ids {

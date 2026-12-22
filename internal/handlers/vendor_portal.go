@@ -270,7 +270,7 @@ func (h *VendorPortalHandlers) InviteVendorUser(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	userID, existingName, userTenant, err := svc.FindUserByEmail(r.Context(), email)
+	userID, _, userTenant, err := svc.FindUserByEmail(r.Context(), email)
 	inviteLink := ""
 	switch {
 	case errors.Is(err, vendorportal.ErrNotFound):
@@ -316,9 +316,6 @@ func (h *VendorPortalHandlers) InviteVendorUser(w http.ResponseWriter, r *http.R
 		if userTenant != "" && userTenant != tenantID {
 			http.NotFound(w, r)
 			return
-		}
-		if existingName != "" {
-			name = existingName
 		}
 	}
 
@@ -481,7 +478,7 @@ func (h *VendorPortalHandlers) PortalUploadDocument(w http.ResponseWriter, r *ht
 	tenantID := string(shared.TenantIDFromContext(r.Context()))
 	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBodyBytes)
 	if strings.Contains(r.Header.Get("Content-Type"), "multipart/form-data") {
-		if err := r.ParseMultipartForm(10 << 20); err != nil {
+		if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}

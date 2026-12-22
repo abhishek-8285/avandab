@@ -84,7 +84,7 @@ func (h *SettingsHandlers) SaveOnboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBodyBytes)
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
+	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		if err := r.ParseForm(); err != nil {
 			h.failPage(w, r, err, http.StatusBadRequest, "Invalid Form Submission")
 			return
@@ -404,7 +404,7 @@ func (h *SettingsHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBodyBytes)
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
+	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		h.failPage(w, r, err, http.StatusBadRequest, "Invalid Form Submission")
 		return
 	}

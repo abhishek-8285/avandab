@@ -87,7 +87,7 @@ func (h *LoadPlanHandlers) failTo(w http.ResponseWriter, r *http.Request, base s
 		h.planError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, base+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+	redirectLocal(w, r, base+"?error="+url.QueryEscape(err.Error()))
 }
 
 // List renders the plan index with the trip picker.

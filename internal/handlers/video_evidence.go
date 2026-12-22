@@ -175,7 +175,7 @@ func (h *VideoTelematicsHandlers) exportEvidence(w http.ResponseWriter, r *http.
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) //nolint:gosec // G705: zip served as application/zip with nosniff, never HTML
 }
 
 // APIGetFaceMatch returns the non-biometric driver/trip assessment.

@@ -217,16 +217,16 @@ func (s *Service) SweepExpiredDocumentsAllTenants(ctx context.Context, now time.
 	if err != nil {
 		return 0, fmt.Errorf("find expiring vendor documents: %w", err)
 	}
+	defer rows.Close()
 	var tenants []string
 	for rows.Next() {
 		var tenantID string
 		if err := rows.Scan(&tenantID); err != nil {
-			_ = rows.Close()
 			return 0, err
 		}
 		tenants = append(tenants, tenantID)
 	}
-	if err := rows.Close(); err != nil {
+	if err := rows.Err(); err != nil {
 		return 0, err
 	}
 	var total int64

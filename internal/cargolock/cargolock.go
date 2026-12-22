@@ -42,14 +42,6 @@ const (
 	StatusUnknown  = "UNKNOWN"
 )
 
-// LastSeenLabel is the display form of the nullable timestamp.
-func (d Device) LastSeenLabel() string {
-	if d.LastSeenAt == nil {
-		return "never"
-	}
-	return d.LastSeenAt.Format("02-01-2006 15:04")
-}
-
 // Event types mirror the cargo_lock_events CHECK list.
 const (
 	EventLocked         = "LOCKED"
@@ -107,6 +99,14 @@ type Device struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
+// LastSeenLabel is the display form of the nullable timestamp.
+func (d Device) LastSeenLabel() string {
+	if d.LastSeenAt == nil {
+		return "never"
+	}
+	return d.LastSeenAt.Format("02-01-2006 15:04")
+}
+
 // Event is one ledger row.
 type Event struct {
 	ID          string    `json:"id"`
@@ -158,13 +158,6 @@ type UnlockDecision struct {
 	GeofenceID  string   `json:"geofence_id,omitempty"`
 	RuleID      string   `json:"rule_id,omitempty"`
 	MaxSpeedKMH *float64 `json:"max_speed_kmh,omitempty"`
-}
-
-// evaluateInput is the pure data a decision needs.
-type evaluateInput struct {
-	Rules       []UnlockRule
-	InsideFence map[string]bool
-	SpeedKMH    float64
 }
 
 // EvaluateUnlock applies rule precedence: an explicit DENY always wins, then

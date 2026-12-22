@@ -166,22 +166,20 @@ func (s *RollupService) Refresh(ctx context.Context, tenantID string, from, to t
 	if err != nil {
 		return res, fmt.Errorf("pnl rollup expense read failed: %w", err)
 	}
+	defer expenseRows.Close()
 	type expSplit struct{ fuel, toll, kharcha float64 }
 	expense := map[string]expSplit{}
 	for expenseRows.Next() {
 		var tripID string
 		var e expSplit
 		if err := expenseRows.Scan(&tripID, &e.fuel, &e.toll, &e.kharcha); err != nil {
-			_ = expenseRows.Close()
 			return res, err
 		}
 		expense[tripID] = e
 	}
 	if err := expenseRows.Err(); err != nil {
-		_ = expenseRows.Close()
 		return res, err
 	}
-	_ = expenseRows.Close()
 
 	for _, tr := range trips {
 		e := expense[tr.id]
@@ -240,20 +238,18 @@ func (s *RollupService) Refresh(ctx context.Context, tenantID string, from, to t
 	if err != nil {
 		return res, fmt.Errorf("pnl rollup untripped fastag read failed: %w", err)
 	}
+	defer fastagRows.Close()
 	for fastagRows.Next() {
 		var vehicleID, day string
 		var amount float64
 		if err := fastagRows.Scan(&vehicleID, &day, &amount); err != nil {
-			_ = fastagRows.Close()
 			return res, err
 		}
 		addRollup(accs, labels, rollupKey{day, string(DimensionVehicle), vehicleID}, "", 0, 0, 0, 0, amount, 0, 0)
 	}
 	if err := fastagRows.Err(); err != nil {
-		_ = fastagRows.Close()
 		return res, err
 	}
-	_ = fastagRows.Close()
 
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM pnl_dimension_daily WHERE tenant_id = $1 AND snapshot_date BETWEEN $2 AND $3`,

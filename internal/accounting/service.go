@@ -78,13 +78,6 @@ func tenantOf(ctx context.Context) (string, error) {
 	return t, nil
 }
 
-// dbtx is satisfied by both *sql.DB and *sql.Tx.
-type dbtx interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
 // withTx runs fn in a transaction unless the context already carries one
 // (repository.WithTxInContext), in which case the ambient transaction is
 // reused so accounting writes join the caller's unit of work.
