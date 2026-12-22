@@ -38,9 +38,6 @@ const LANGUAGES: { code: SupportedLocale; label: string; native: string }[] = [
 export function ProfileScreen({ onBack, onSignOut, onOpenDocumentVault }: ProfileScreenProps) {
   const { token, user } = useAuthStore();
   const { locale, setLanguage } = useLanguageStore();
-  const intlTag = `${locale}-IN`;
-  const intlDate = (y: number, m: number) =>
-    new Intl.DateTimeFormat(intlTag, { month: 'short', year: 'numeric' }).format(new Date(y, m, 1));
   const [profile, setProfile] = useState<DriverProfile | null>(null);
   const [loading] = useState(false);
   const [bgGpsOn, setBgGpsOn] = useState(true);
@@ -56,20 +53,6 @@ export function ProfileScreen({ onBack, onSignOut, onOpenDocumentVault }: Profil
   const [phoneSubmitted, setPhoneSubmitted] = useState(false);
 
   // Document states
-  // Hermes builds can ship without Intl.RelativeTimeFormat; never crash a screen on it.
-  const relativeDays = (days: number) => {
-    try {
-      return new Intl.RelativeTimeFormat(intlTag, { numeric: 'auto' }).format(days, 'day');
-    } catch {
-      return days >= 0 ? `in ${days} days` : `${Math.abs(days)} days ago`;
-    }
-  };
-  const [documents] = useState([
-    { id: 'dl', key: 'docs.dl', defaultTitle: 'Driving License', status: 'VALID', expiry: `Exp: ${intlDate(2028, 11)}`, warning: false },
-    { id: 'insurance', key: 'docs.insurance', defaultTitle: 'Vehicle Insurance', status: 'EXPIRING_SOON', expiry: relativeDays(15), warning: true },
-    { id: 'fitness', key: 'docs.fitness', defaultTitle: 'Fitness Certificate', status: 'VALID', expiry: `Exp: ${intlDate(2027, 7)}`, warning: false },
-    { id: 'puc', key: 'docs.puc', defaultTitle: 'PUC Certificate', status: 'VALID', expiry: `Exp: ${intlDate(2026, 10)}`, warning: false },
-  ]);
 
   useEffect(() => {
     let alive = true;
@@ -280,41 +263,24 @@ export function ProfileScreen({ onBack, onSignOut, onOpenDocumentVault }: Profil
             </View>
 
             <View style={styles.card}>
-              {documents.map((doc, idx) => {
-                const docTitle = t(doc.key, doc.defaultTitle, locale);
-                return (
-                  <React.Fragment key={doc.id}>
-                    {idx > 0 && <View style={styles.divider} />}
-                    <View style={styles.docRow}>
-                      <View style={[styles.docIconBox, doc.warning ? styles.docIconWarning : styles.docIconValid]}>
-                        <MaterialCommunityIcons 
-                          name={doc.status === 'UNDER_REVIEW' ? 'clock-outline' : doc.warning ? 'alert' : 'check-decagram'} 
-                          size={20} 
-                          color={doc.status === 'UNDER_REVIEW' ? Colors.info : doc.warning ? Colors.warningText : Colors.primary} 
-                          accessible={false}
-                        />
-                      </View>
-                      <View style={styles.docContent}>
-                        <Text style={styles.docTitle} numberOfLines={1} ellipsizeMode="tail">{docTitle}</Text>
-                        <Text style={[styles.docExpiry, doc.warning && styles.docExpiryWarning]} numberOfLines={1} ellipsizeMode="tail">{doc.expiry}</Text>
-                      </View>
-                      <TouchableOpacity 
-                        style={[styles.renewBtn, doc.warning ? styles.renewBtnWarning : styles.renewBtnOutline]}
-                        onPress={() => onOpenDocumentVault()}
-                        activeOpacity={0.8}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${docTitle}: ${doc.warning ? t('docs.renew', 'RENEW', locale) : t('docs.update', 'UPDATE', locale)}`}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <MaterialCommunityIcons name="camera-plus" size={14} color={doc.warning ? Colors.textOnPrimary : Colors.primary} accessible={false} />
-                        <Text style={[styles.renewBtnText, doc.warning ? styles.renewBtnTextWarning : styles.renewBtnTextOutline]}>
-                          {doc.warning ? t('docs.renew', 'RENEW', locale) : t('docs.update', 'UPDATE', locale)}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </React.Fragment>
-                );
-              })}
+              <TouchableOpacity
+                style={styles.interactiveRow}
+                onPress={() => onOpenDocumentVault()}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t('docs.vault_title', 'Document Vault', locale)}
+              >
+                <View style={styles.rowIconBox}>
+                  <MaterialCommunityIcons name="folder-account-outline" size={20} color={Colors.primary} accessible={false} />
+                </View>
+                <View style={styles.rowContent}>
+                  <Text style={styles.rowLabel}>{t('docs.vault_title', 'Document Vault', locale)}</Text>
+                  <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">
+                    {t('docs.vault_sub', 'Licence, insurance, RC, permit and more', locale)}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={Colors.textMuted} accessible={false} />
+              </TouchableOpacity>
             </View>
 
             {/* 3. Language & GPS Preferences */}

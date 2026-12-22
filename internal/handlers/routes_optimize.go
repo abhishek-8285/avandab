@@ -86,8 +86,12 @@ func WriteJSON(w http.ResponseWriter, status int, v interface{}) { writeJSON(w, 
 
 // OptimizeJobs lists recent jobs for current tenant (web fragment + JSON).
 func (h *RouteHandlers) OptimizeJobs(w http.ResponseWriter, r *http.Request) {
-	tenantID := string(shared.MustTenantID(r.Context()))
-	jobs, err := routeapp.NewRouteOptimizationService(h.DB).RecentJobs(r.Context(), tenantID)
+	tenantID, terr := shared.TenantRequired(r.Context())
+	if terr != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	jobs, err := routeapp.NewRouteOptimizationService(h.DB).RecentJobs(r.Context(), string(tenantID))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "query failed"})
 		return
@@ -102,8 +106,12 @@ func (h *RouteHandlers) OptimizeJobs(w http.ResponseWriter, r *http.Request) {
 // OptimizeJobStatus returns a single job (polling).
 func (h *RouteHandlers) OptimizeJobStatus(w http.ResponseWriter, r *http.Request) {
 	jobID := chi.URLParam(r, "jobID")
-	tenantID := string(shared.MustTenantID(r.Context()))
-	job, err := routeapp.NewRouteOptimizationService(h.DB).Job(r.Context(), jobID, tenantID)
+	tenantID, terr := shared.TenantRequired(r.Context())
+	if terr != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	job, err := routeapp.NewRouteOptimizationService(h.DB).Job(r.Context(), jobID, string(tenantID))
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "job not found"})
 		return

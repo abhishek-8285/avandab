@@ -132,6 +132,12 @@ class TripPollerService {
         },
       });
       if (!res.ok) {
+        if (res.status === 401) {
+          // Bearer rejected: the session is dead. Drop to login instead of
+          // polling a dead token forever behind an "Online" badge.
+          useAuthStore.getState().logout();
+          return;
+        }
         console.warn(`[TRIP POLLER] Offer poll failed: HTTP ${res.status}`);
         return;
       }
