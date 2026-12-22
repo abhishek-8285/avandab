@@ -1,5 +1,5 @@
 -- +goose Up
--- 00249: Truck routing profile per vehicle. Satellite of vehicles (width
+-- 00251: Truck routing profile per vehicle. Satellite of vehicles (width
 -- rule): class, axle count and physical dimensions feed the route cost model
 -- in internal/route/optimizer. hazmat_allowed is the vehicle capability flag.
 CREATE TABLE IF NOT EXISTS vehicle_truck_profiles (

@@ -12,8 +12,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func TestMigration00249VehicleTruckProfiles(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "mig_00249.db")
+func TestMigration00251VehicleTruckProfiles(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mig_00251.db")
 	database, err := sql.Open("sqlite", "file:"+dbPath+"?_pragma=foreign_keys(1)")
 	require.NoError(t, err)
 	defer database.Close()
@@ -24,9 +24,9 @@ func TestMigration00249VehicleTruckProfiles(t *testing.T) {
 	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migFS)
 	require.NoError(t, err)
 
-	_, err = provider.UpTo(ctx, 249)
+	_, err = provider.UpTo(ctx, 251)
 	require.NoError(t, err)
-	assertForeignKeyCheckClean(t, database, "after 00249 up")
+	assertForeignKeyCheckClean(t, database, "after 00251 up")
 
 	var n int
 	require.NoError(t, database.QueryRowContext(ctx,
@@ -60,10 +60,10 @@ func TestMigration00249VehicleTruckProfiles(t *testing.T) {
 	require.Equal(t, 3, axles)
 
 	// Down rollback removes the satellite table.
-	_, err = provider.DownTo(ctx, 248)
+	_, err = provider.DownTo(ctx, 250)
 	require.NoError(t, err)
 	require.NoError(t, database.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='vehicle_truck_profiles'`).Scan(&n))
 	require.Equal(t, 0, n, "down must drop the table")
-	assertForeignKeyCheckClean(t, database, "after 00249 down")
+	assertForeignKeyCheckClean(t, database, "after 00251 down")
 }

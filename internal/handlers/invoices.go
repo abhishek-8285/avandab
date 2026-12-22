@@ -549,19 +549,6 @@ func (h *InvoiceHandlers) loadLineItems(ctx context.Context, invoiceID string) [
 	return records
 }
 
-// loadHSNRecords lists the active HSN/SAC master rows for the editor datalist.
-func (h *InvoiceHandlers) loadHSNRecords(ctx context.Context) []HSNSACRecord {
-	records, err := h.docQ.ActiveHSNRecords(ctx)
-	if err != nil {
-		return nil
-	}
-	var out []HSNSACRecord
-	for _, rec := range records {
-		out = append(out, HSNSACRecord{Code: rec.Code, Description: rec.Description, Type: rec.Type, Rate: rec.Rate})
-	}
-	return out
-}
-
 func sanitizeHeaderFilename(name string) string {
 	var b strings.Builder
 	for _, r := range name {

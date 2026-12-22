@@ -24,7 +24,7 @@ func TestMigration00250PaymentRequests(t *testing.T) {
 	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migFS)
 	require.NoError(t, err)
 
-	_, err = provider.UpTo(ctx, 249)
+	_, err = provider.UpTo(ctx, 250)
 	require.NoError(t, err)
 	assertForeignKeyCheckClean(t, database, "after 00250 up")
 
@@ -60,7 +60,7 @@ func TestMigration00250PaymentRequests(t *testing.T) {
 		 VALUES ('pr-dup', 't-pr', 'inv-pr', 'email', 'a@b.c', 'k-1')`)
 	require.Error(t, err)
 
-	_, err = provider.DownTo(ctx, 248)
+	_, err = provider.DownTo(ctx, 249)
 	require.NoError(t, err)
 	require.NoError(t, database.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='payment_requests'`).Scan(&n))

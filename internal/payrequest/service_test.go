@@ -30,7 +30,7 @@ func newTestService(t *testing.T) (*Service, *sql.DB) {
 	require.NoError(t, err)
 	provider, err := goose.NewProvider(goose.DialectSQLite3, d, migFS)
 	require.NoError(t, err)
-	_, err = provider.UpTo(context.Background(), 249)
+	_, err = provider.UpTo(context.Background(), 250)
 	require.NoError(t, err)
 
 	_, err = d.Exec(`INSERT INTO tenants (id, name, slug) VALUES
