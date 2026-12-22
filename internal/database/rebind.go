@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Rebind converts a query using `?` placeholders (sqlite/mysql style,
+// Rebind converts a query using `?` placeholders (sqlite style,
 // including sqlc's numbered `?N` form) into Postgres `$N` form for the pgx
 // driver, which rejects `?`. Question marks inside single-quoted string
 // literals are left untouched.

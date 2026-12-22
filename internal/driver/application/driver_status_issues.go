@@ -9,6 +9,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
+	"transport-app/internal/shared"
 )
 
 // DriverIssue is one driver_issues row rendered by
@@ -28,12 +30,17 @@ type DriverIssue struct {
 // available/leave/inactive are accepted by the handler; on_trip stays
 // system-controlled by the trip lifecycle and is rejected there.
 //
-// The identity lookup keeps its legacy tenant-unscoped rule, and the status
-// write keeps the migration-00185 semantics: inactive stamps deactivated_at
-// once, available/leave clear it, on_trip (impossible through this path)
-// leaves it untouched. kyc_purged_at is never modified.
+// Identity is tenant-scoped (Spec 13 §2.2): a user id/email match from another
+// org never resolves. The status write keeps the migration-00185 semantics:
+// inactive stamps deactivated_at once, available/leave clear it, on_trip
+// (impossible through this path) leaves it untouched. kyc_purged_at is never
+// modified.
 func (s *DriverSelfService) UpdateMyStatus(ctx context.Context, userID, status string) (string, error) {
-	driverID, err := s.ResolveActorDriverID(ctx, userID)
+	tenantID := shared.TenantIDFromContext(ctx)
+	if tenantID == "" {
+		return "", ErrDriverNotFound
+	}
+	driverID, err := s.resolveTenantDriverID(ctx, userID, tenantID)
 	if err != nil {
 		return "", err
 	}
@@ -44,8 +51,8 @@ func (s *DriverSelfService) UpdateMyStatus(ctx context.Context, userID, status s
 		     deactivated_at = CASE
 		         WHEN $1 = 'inactive' THEN COALESCE(deactivated_at, CURRENT_TIMESTAMP)
 		         ELSE NULL END
-		 WHERE id = $2`,
-		status, driverID)
+		 WHERE id = $2 AND tenant_id = $3`,
+		status, driverID, string(tenantID))
 	if err != nil {
 		return "", err
 	}

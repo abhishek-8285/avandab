@@ -33,7 +33,7 @@ type AlertRepository interface {
 	// (e.g. the SLA monitor when measured uptime is back above target);
 	// platform-scoped by design, not request-scoped.
 	ResolveOpenBySourceType(ctx context.Context, source, alertType, resolvedBy string, at time.Time) (int64, error)
-	MarkAllRead(ctx context.Context, userID string) error
+	MarkAllRead(ctx context.Context, userID, tenantID string) error
 
 	// Inbox operations (Spec 22 S1). status is one of open|snoozed|acked|
 	// resolved|all; snoozed rows count as visible-open once snoozed_until
@@ -43,9 +43,9 @@ type AlertRepository interface {
 	// InboxCounts returns (visible-open, rank-1-critical) counts using the
 	// same visibility rule as ListInbox status=open (expired snoozes count).
 	InboxCounts(ctx context.Context, tenantID string) (open int, critical int, err error)
-	InboxAck(ctx context.Context, alertID, userID string) (bool, error)
-	InboxSnooze(ctx context.Context, alertID, userID string, until time.Time) (bool, error)
-	InboxSnoozeAll(ctx context.Context, ids []string, userID string, until time.Time) (int64, error)
+	InboxAck(ctx context.Context, alertID, userID, tenantID string) (bool, error)
+	InboxSnooze(ctx context.Context, alertID, userID, tenantID string, until time.Time) (bool, error)
+	InboxSnoozeAll(ctx context.Context, ids []string, userID, tenantID string, until time.Time) (int64, error)
 	ReopenExpiredSnoozes(ctx context.Context, now time.Time) (int64, error)
 	ReopenExpiredSnoozesForTenant(ctx context.Context, tenantID string, now time.Time) (int64, error)
 }

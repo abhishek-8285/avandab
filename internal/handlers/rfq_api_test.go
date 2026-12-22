@@ -589,5 +589,7 @@ func TestLoadBoardCounterOfferAPI(t *testing.T) {
 	err = app.DB.QueryRow(`SELECT status, bid_amount FROM load_board_bids WHERE id = ?`, bidID).Scan(&bidStatus, &bidAmount)
 	require.NoError(t, err)
 	assert.Equal(t, "ACCEPTED", bidStatus)
-	assert.Equal(t, 33000.0, bidAmount)
+	// The historical bid amount is preserved; the agreed counter-offer amount
+	// lives on the counter_offers row.
+	assert.Equal(t, 34500.0, bidAmount)
 }

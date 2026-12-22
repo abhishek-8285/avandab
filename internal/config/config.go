@@ -20,7 +20,7 @@ type RoutingConfig struct {
 // env-only change: set DATABASE_DRIVER plus DATABASE_URL (and pool sizing)
 // — no code edits required. Drivers are registered by internal/database.
 type DatabaseConfig struct {
-	Driver          string        // sqlite (default) | postgres | mysql
+	Driver          string        // sqlite (default) | postgres
 	URL             string        // engine-specific DSN
 	MaxOpenConns    int           // 0 = engine default; sqlite default 64
 	MaxIdleConns    int           // negative = Go default; sqlite default 32
@@ -128,30 +128,39 @@ type Config struct {
 	RazorpayKeyID       string
 	RazorpayKeySecret   string
 	RazorpayWebhook     string
-	OCRProvider         string // mock | http (Spec 22 §6)
+	OCRProvider         string // mock | http | alibaba (Spec 22 §6)
 	OCRHTTPURL          string
 	OCRHTTPKey          string
-	BootstrapAdmin      BootstrapAdminConfig
-	MultiTenant         MultiTenantConfig
-	RAG                 RAGConfig
-	Agent               AgentConfig
-	Experiment          ExperimentConfig
-	Telemetry           TelemetryConfig
-	LiveMap             LiveMapConfig
-	Alerts              AlertConfig
-	EWayBill            EWayBillConfig
-	GSTN                GSTNConfig
-	FASTag              FASTagConfig
-	Video               VideoConfig
-	Routing             RoutingConfig
-	Cache               CacheConfig
-	Storage             StorageConfig
-	WorkerLeaderLock    bool
-	Notify              NotifyConfig
-	Comm                CommConfig
-	Google              GoogleConfig
-	FCM                 FCMConfig
-	Turnstile           TurnstileConfig
+
+	// Alibaba OCR provider (Spec 22 §6).
+	OCRAlibabaRegionID        string
+	OCRAlibabaAccessKeyID     string
+	OCRAlibabaAccessKeySecret string
+
+	BootstrapAdmin   BootstrapAdminConfig
+	MultiTenant      MultiTenantConfig
+	RAG              RAGConfig
+	Agent            AgentConfig
+	Experiment       ExperimentConfig
+	Telemetry        TelemetryConfig
+	LiveMap          LiveMapConfig
+	Alerts           AlertConfig
+	EWayBill         EWayBillConfig
+	GSTN             GSTNConfig
+	FASTag           FASTagConfig
+	Video            VideoConfig
+	Routing          RoutingConfig
+	Cache            CacheConfig
+	Storage          StorageConfig
+	WorkerLeaderLock bool
+	// CoachingMonitorWindowDays is the symmetric pre/post risk-event window
+	// (days) used when a coaching assignment completes. Default 30.
+	CoachingMonitorWindowDays int
+	Notify                    NotifyConfig
+	Comm                      CommConfig
+	Google                    GoogleConfig
+	FCM                       FCMConfig
+	Turnstile                 TurnstileConfig
 }
 
 // CommConfig controls the durable outbound queue (comm_outbox, migration
@@ -361,6 +370,7 @@ type LiveMapConfig struct {
 	SSEKeepaliveSec         int
 	PMEnabled               bool
 	PMCheckIntervalMin      int
+	PMRiskIntervalMin       int
 	PMCriticalDTCs          string
 }
 
@@ -412,9 +422,9 @@ func Load() *Config {
 	}
 
 	// Database: driver defaults to sqlite with the legacy file DSN. Setting
-	// DATABASE_DRIVER=postgres|mysql plus a matching DATABASE_URL switches
+	// DATABASE_DRIVER=postgres plus a matching DATABASE_URL switches
 	// engines without touching code (pool knobs are optional).
-	dbURL := getEnv("DATABASE_URL", "file:transport.db?mode=rwc&cache=shared&_foreign_keys=on&_journal_mode=WAL")
+	dbURL := getEnv("DATABASE_URL", "file:transport.db?mode=rwc&_foreign_keys=on&_journal_mode=WAL")
 	dbDriver := strings.ToLower(getEnv("DATABASE_DRIVER", "sqlite"))
 	maxOpenConns := 0
 	if v := os.Getenv("DB_MAX_OPEN_CONNS"); v != "" {
@@ -444,38 +454,43 @@ func Load() *Config {
 			MaxIdleConns:    maxIdleConns,
 			ConnMaxLifetime: getEnvDuration("DB_CONN_MAX_LIFETIME", 15*time.Minute),
 		},
-		CookieSecret:           getEnv("COOKIE_SECRET", "dev-secret-key-change-in-production-32b!"),
-		APITokenSecret:         getEnv("API_SECRET", ""),
-		PublicBaseURL:          strings.TrimRight(getEnv("APP_PUBLIC_URL", "https://avandab.com"), "/"),
-		SessionMaxAge:          sessionMaxAge,
-		CookieSecure:           cookieSecure,
-		LogLevel:               getEnv("LOG_LEVEL", "info"),
-		UploadDir:              getEnv("UPLOAD_DIR", "./uploads"),
-		StaticDir:              getEnv("STATIC_DIR", "internal/static"),
-		MaxUploadSize:          maxUpload,
-		ExportMaxRows:          getEnvInt("EXPORT_MAX_ROWS", 50000),
-		DashboardSSEEnabled:    getEnvBool("DASHBOARD_SSE_ENABLED", true),
-		DashboardSSEInterval:   time.Duration(getEnvInt("DASHBOARD_SSE_INTERVAL_SEC", 5)) * time.Second,
-		PWAEnabled:             getEnvBool("PWA_ENABLED", false),
-		UptimeSampleInterval:   getEnvDuration("UPTIME_SAMPLE_INTERVAL", time.Minute),
-		UptimeSLACheckInterval: getEnvDuration("UPTIME_SLA_CHECK_INTERVAL", 15*time.Minute),
-		RetentionWorkerEnabled: getEnvBool("RETENTION_WORKER_ENABLED", true),
-		RetentionInterval:      getEnvDuration("RETENTION_INTERVAL", 24*time.Hour),
-		KYCPostTenureRetention: getEnvDuration("KYC_POST_TENURE_RETENTION", 3*365*24*time.Hour),
-		PayoutRailEnabled:      getEnvBool("PAYOUT_RAIL_ENABLED", false),
-		PayoutStuckAfter:       getEnvDuration("PAYOUT_STUCK_AFTER", 24*time.Hour),
-		PayoutSweepInterval:    getEnvDuration("PAYOUT_SWEEP_INTERVAL", time.Hour),
-		PayoutProvider:         getEnv("PAYOUT_PROVIDER", ""),
-		PayoutAccountNumber:    os.Getenv("RAZORPAYX_ACCOUNT_NUMBER"),
-		PayoutWebhookSecret:    getEnv("PAYOUT_WEBHOOK_SECRET", os.Getenv("RAZORPAYX_WEBHOOK_SECRET")),
-		RazorpayXKeyID:         getEnv("RAZORPAYX_KEY_ID", os.Getenv("RAZORPAY_KEY_ID")),
-		RazorpayXKeySecret:     getEnv("RAZORPAYX_KEY_SECRET", os.Getenv("RAZORPAY_KEY_SECRET")),
-		RazorpayKeyID:          getEnv("RAZORPAY_KEY_ID", ""),
-		RazorpayKeySecret:      getEnv("RAZORPAY_KEY_SECRET", ""),
-		RazorpayWebhook:        os.Getenv("RAZORPAY_WEBHOOK_SECRET"),
-		OCRProvider:            getEnv("OCR_PROVIDER", "mock"),
-		OCRHTTPURL:             getEnv("OCR_HTTP_URL", ""),
-		OCRHTTPKey:             getEnv("OCR_HTTP_KEY", ""),
+		CookieSecret:              getEnv("COOKIE_SECRET", "dev-secret-key-change-in-production-32b!"),
+		APITokenSecret:            getEnv("API_SECRET", ""),
+		PublicBaseURL:             strings.TrimRight(getEnv("APP_PUBLIC_URL", "https://avandab.com"), "/"),
+		SessionMaxAge:             sessionMaxAge,
+		CookieSecure:              cookieSecure,
+		LogLevel:                  getEnv("LOG_LEVEL", "info"),
+		UploadDir:                 getEnv("UPLOAD_DIR", "./uploads"),
+		StaticDir:                 getEnv("STATIC_DIR", "internal/static"),
+		MaxUploadSize:             maxUpload,
+		ExportMaxRows:             getEnvInt("EXPORT_MAX_ROWS", 50000),
+		DashboardSSEEnabled:       getEnvBool("DASHBOARD_SSE_ENABLED", true),
+		DashboardSSEInterval:      time.Duration(getEnvInt("DASHBOARD_SSE_INTERVAL_SEC", 5)) * time.Second,
+		PWAEnabled:                getEnvBool("PWA_ENABLED", false),
+		UptimeSampleInterval:      getEnvDuration("UPTIME_SAMPLE_INTERVAL", time.Minute),
+		UptimeSLACheckInterval:    getEnvDuration("UPTIME_SLA_CHECK_INTERVAL", 15*time.Minute),
+		RetentionWorkerEnabled:    getEnvBool("RETENTION_WORKER_ENABLED", true),
+		RetentionInterval:         getEnvDuration("RETENTION_INTERVAL", 24*time.Hour),
+		KYCPostTenureRetention:    getEnvDuration("KYC_POST_TENURE_RETENTION", 3*365*24*time.Hour),
+		PayoutRailEnabled:         getEnvBool("PAYOUT_RAIL_ENABLED", false),
+		CoachingMonitorWindowDays: getEnvInt("COACHING_MONITOR_WINDOW_DAYS", 30),
+		PayoutStuckAfter:          getEnvDuration("PAYOUT_STUCK_AFTER", 24*time.Hour),
+		PayoutSweepInterval:       getEnvDuration("PAYOUT_SWEEP_INTERVAL", time.Hour),
+		PayoutProvider:            getEnv("PAYOUT_PROVIDER", ""),
+		PayoutAccountNumber:       os.Getenv("RAZORPAYX_ACCOUNT_NUMBER"),
+		PayoutWebhookSecret:       getEnv("PAYOUT_WEBHOOK_SECRET", os.Getenv("RAZORPAYX_WEBHOOK_SECRET")),
+		RazorpayXKeyID:            getEnv("RAZORPAYX_KEY_ID", os.Getenv("RAZORPAY_KEY_ID")),
+		RazorpayXKeySecret:        getEnv("RAZORPAYX_KEY_SECRET", os.Getenv("RAZORPAY_KEY_SECRET")),
+		RazorpayKeyID:             getEnv("RAZORPAY_KEY_ID", ""),
+		RazorpayKeySecret:         getEnv("RAZORPAY_KEY_SECRET", ""),
+		RazorpayWebhook:           os.Getenv("RAZORPAY_WEBHOOK_SECRET"),
+		OCRProvider:               getEnv("OCR_PROVIDER", "mock"),
+		OCRHTTPURL:                getEnv("OCR_HTTP_URL", ""),
+		OCRHTTPKey:                getEnv("OCR_HTTP_KEY", ""),
+
+		OCRAlibabaRegionID:        getEnv("OCR_ALIBABA_REGION_ID", "ap-southeast-1"),
+		OCRAlibabaAccessKeyID:     getEnv("OCR_ALIBABA_ACCESS_KEY_ID", ""),
+		OCRAlibabaAccessKeySecret: getEnv("OCR_ALIBABA_ACCESS_KEY_SECRET", ""),
 		BootstrapAdmin: BootstrapAdminConfig{
 			Email:    os.Getenv("BOOTSTRAP_ADMIN_EMAIL"),
 			Name:     getEnv("BOOTSTRAP_ADMIN_NAME", "Admin"),
@@ -557,6 +572,7 @@ func Load() *Config {
 		SSEKeepaliveSec:         getEnvInt("SSE_KEEPALIVE_SEC", 15),
 		PMEnabled:               getEnv("PM_ENABLED", "true") == "true",
 		PMCheckIntervalMin:      getEnvInt("PM_CHECK_INTERVAL_MIN", 15),
+		PMRiskIntervalMin:       getEnvInt("PM_RISK_INTERVAL_MIN", 60),
 		PMCriticalDTCs:          getEnv("PM_CRITICAL_DTCS", "P0A0F,P1602"),
 	}
 
@@ -744,12 +760,8 @@ func (c *Config) Validate() error {
 		if strings.TrimSpace(dsn) == "" {
 			return fmt.Errorf("DATABASE_URL: required when DATABASE_DRIVER=postgres")
 		}
-	case "mysql":
-		if strings.TrimSpace(dsn) == "" {
-			return fmt.Errorf("DATABASE_URL: required when DATABASE_DRIVER=mysql")
-		}
 	default:
-		return fmt.Errorf("DATABASE_DRIVER: unsupported driver %q; use sqlite, postgres or mysql", c.Database.Driver)
+		return fmt.Errorf("DATABASE_DRIVER: unsupported driver %q; use sqlite or postgres", c.Database.Driver)
 	}
 
 	switch c.Cache.Driver {
@@ -842,4 +854,16 @@ func (c *Config) UsingKnownDefaultSecret() bool {
 		return true
 	}
 	return false
+}
+
+// AppEnvFromEnv returns the effective APP_ENV and whether the operator set it.
+// Load keeps the historical "development" default so local runs work; main uses
+// the explicit signal to refuse a deployment that silently downgraded the
+// known-default-secret guard by leaving APP_ENV unset.
+func AppEnvFromEnv() (string, bool) {
+	raw := os.Getenv("APP_ENV")
+	if raw == "" {
+		return "development", false
+	}
+	return raw, true
 }

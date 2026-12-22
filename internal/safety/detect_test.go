@@ -144,12 +144,13 @@ func TestDetectIdlingEmitsOncePerEpisode(t *testing.T) {
 	t0 := time.Date(2026, 8, 20, 10, 0, 0, 0, time.UTC)
 	ts := t0
 	var got []detectedEvent
-	for i := 0; i < 12; i++ {
+	// 12 minutes: two IdleMinutes windows, still one episode.
+	for i := 0; i < 24; i++ {
 		got = append(got, detect(p, st, snap(ts, 0, boolPtr(true)), time.UTC)...)
 		ts = ts.Add(30 * time.Second)
 	}
 	if len(got) != 1 || got[0].eventType != EventIdling {
-		t.Fatalf("6-minute idle with ignition on must emit exactly one idling event, got %v", got)
+		t.Fatalf("12-minute idle with ignition on must emit exactly one idling event, got %v", got)
 	}
 	if got[0].severity != "low" || got[0].weight != 3 {
 		t.Fatalf("unexpected idling severity/weight: %+v", got[0])

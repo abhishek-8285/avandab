@@ -311,13 +311,6 @@ func (h *CustomerHandlers) fetchUnbilledTrips(
 	})
 }
 
-// isJSONRequest checks if the client asked for JSON.
-func isJSONRequest(r *http.Request) bool {
-	return strings.Contains(r.Header.Get("Accept"), "application/json") ||
-		strings.Contains(r.Header.Get("Content-Type"), "application/json") ||
-		r.URL.Query().Get("format") == "json"
-}
-
 // ---------------------------------------------------------------------------
 // Merged from freight_audit.go
 // ---------------------------------------------------------------------------
@@ -449,6 +442,9 @@ func (h *FreightAuditHandlers) WebCreateRateCard(w http.ResponseWriter, r *http.
 		MinCharge:            minCharge,
 		FreeDetentionHours:   freeDetention,
 		DetentionRatePerHour: detentionRate,
+	}
+	if clientID := strings.TrimSpace(r.FormValue("client_id")); clientID != "" {
+		in.ClientID = &clientID
 	}
 
 	if _, err := h.service().CreateRateCard(r.Context(), tenantID, in); err != nil {
@@ -643,6 +639,7 @@ func (h *FreightAuditHandlers) APIListRateCards(w http.ResponseWriter, r *http.R
 	filter := freightaudit.RateCardFilter{
 		RouteID:     r.URL.Query().Get("route_id"),
 		VehicleType: r.URL.Query().Get("vehicle_type"),
+		ClientID:    r.URL.Query().Get("client_id"),
 		ActiveOnly:  r.URL.Query().Get("active_only") == "true",
 		Search:      r.URL.Query().Get("search"),
 		Limit:       limit,

@@ -43,6 +43,10 @@ export default defineConfig({
     command: 'go run ./cmd/server/',
     env: {
       PORT: '8094',
+      // E2E is a development-mode run: the server refuses to boot when APP_ENV
+      // is unset and secrets are the committed defaults (silent downgrade of
+      // the secret guard), so state the mode explicitly.
+      APP_ENV: 'development',
       EXPERIMENT_ROLLOUT: '100',
       RATE_LIMIT_DISABLED: '1',
       // The suite asserts multi-tenant isolation (fresh signup sees only its
@@ -51,7 +55,7 @@ export default defineConfig({
       // lack. Pin it here so E2E means the same thing everywhere; without it
       // every spec shares tenant "1" and counts accumulate across tests.
       MULTI_TENANT_ENABLED: 'true',
-      DATABASE_URL: `file:${databasePath}?mode=rwc&cache=shared&_foreign_keys=on&_journal_mode=WAL`,
+      DATABASE_URL: `file:${databasePath}?mode=rwc&_foreign_keys=on&_journal_mode=WAL`,
     },
     port: 8094,
     // Locally, reusing a running server saves a cold `go run` compile. On CI

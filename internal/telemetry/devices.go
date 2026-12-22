@@ -18,6 +18,7 @@ import (
 var (
 	ErrDuplicateDevice   = errors.New("device already exists")
 	ErrDeviceNotFound    = errors.New("device not found")
+	ErrVehicleNotFound   = errors.New("vehicle not found in this tenant")
 	ErrInvalidTransition = errors.New("invalid device state transition")
 	ErrVehicleAssigned   = errors.New("vehicle already has a device assigned")
 	ErrBatchTooLarge     = errors.New("bulk registration batch exceeds 500 rows")
@@ -116,16 +117,20 @@ func (s *DeviceStore) updateStatus(ctx context.Context, tenantID, imei, from, to
 // The partial UNIQUE(vehicle_id) index enforces one device per vehicle.
 func (s *DeviceStore) SetVehicle(ctx context.Context, tenantID, imei, vehicleID string) error {
 	db := s.dbFromContext(ctx)
-	_, err := db.ExecContext(ctx,
+	res, err := db.ExecContext(ctx,
 		`UPDATE telemetry_devices
          SET vehicle_id = $1, status = $2, updated_at = CURRENT_TIMESTAMP
-         WHERE imei = $3 AND tenant_id = $4`,
+         WHERE imei = $3 AND tenant_id = $4
+           AND EXISTS (SELECT 1 FROM vehicles WHERE id = $1 AND tenant_id = $4)`,
 		vehicleID, DeviceStatusAssigned, imei, tenantID)
 	if err != nil {
 		if isUniqueConstraint(err) {
 			return ErrVehicleAssigned
 		}
 		return fmt.Errorf("assign vehicle: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrVehicleNotFound
 	}
 	return nil
 }
@@ -341,6 +346,25 @@ func tenantFromContext(ctx context.Context) (string, error) {
 	return string(t), nil
 }
 
+// validateVehicleOwnership refuses to bind a device to a vehicle outside the
+// caller's tenant (a caller-supplied vehicle_id must never cross orgs).
+func (s *DeviceService) validateVehicleOwnership(ctx context.Context, tenantID string, vehicleID *string) error {
+	if vehicleID == nil || *vehicleID == "" {
+		return nil
+	}
+	db := s.store.dbFromContext(ctx)
+	var n int
+	if err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM vehicles WHERE id = $1 AND tenant_id = $2`,
+		*vehicleID, tenantID).Scan(&n); err != nil {
+		return fmt.Errorf("validate vehicle ownership: %w", err)
+	}
+	if n == 0 {
+		return errors.New("vehicle not found in tenant")
+	}
+	return nil
+}
+
 // RegisterDevice inserts a device in `inventory` state (Spec 01 §3).
 func (s *DeviceService) RegisterDevice(ctx context.Context, cmd RegisterDeviceCommand) (string, error) {
 	tenantID, err := tenantFromContext(ctx)
@@ -352,6 +376,9 @@ func (s *DeviceService) RegisterDevice(ctx context.Context, cmd RegisterDeviceCo
 	}
 	if cmd.DeviceType == "" {
 		cmd.DeviceType = DeviceTypeHardware
+	}
+	if err := s.validateVehicleOwnership(ctx, tenantID, cmd.VehicleID); err != nil {
+		return "", err
 	}
 
 	d := Device{
@@ -411,6 +438,9 @@ func (s *DeviceService) BulkRegister(ctx context.Context, cmds []RegisterDeviceC
 				return err
 			} else if n > 0 {
 				return ErrDuplicateDevice
+			}
+			if err := s.validateVehicleOwnership(txCtx, tenantID, c.VehicleID); err != nil {
+				return err
 			}
 		}
 
@@ -668,4 +698,32 @@ func generateDeviceSecret() (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%x", b), nil
+}
+
+// DeviceAuthIdentity is the identity material needed to authenticate a device
+// request (device token verification).
+type DeviceAuthIdentity struct {
+	ID         string
+	IMEI       string
+	VehicleID  string
+	SecretHash string
+}
+
+// LookupDeviceAuth resolves a device by id, IMEI, vehicle, SIM number or
+// ICCID within one tenant. sql.ErrNoRows means "no such device".
+func LookupDeviceAuth(ctx context.Context, db *sql.DB, tenantID, ref string) (*DeviceAuthIdentity, error) {
+	var (
+		out           DeviceAuthIdentity
+		vehicle, hash sql.NullString
+	)
+	err := db.QueryRowContext(ctx, `SELECT id, imei, vehicle_id, device_secret_hash
+		FROM telemetry_devices
+		WHERE (id = $1 OR imei = $1 OR vehicle_id = $1 OR sim_number = $1 OR iccid = $1)
+		  AND tenant_id = $2`, ref, tenantID).Scan(&out.ID, &out.IMEI, &vehicle, &hash)
+	if err != nil {
+		return nil, err
+	}
+	out.VehicleID = vehicle.String
+	out.SecretHash = hash.String
+	return &out, nil
 }

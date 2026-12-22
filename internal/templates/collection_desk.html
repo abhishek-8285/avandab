@@ -1,0 +1,109 @@
+<div class="space-y-5 max-w-[1600px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">Collections</h1>
+            <p class="text-sm text-secondary mt-1">Dunning desk for overdue invoices: cases, promises and outcomes.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            {{if can .User "invoices" "update"}}
+            <a href="/collections/links/new" class="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border-subtle bg-surface-container text-sm font-semibold text-on-surface hover:bg-surface-container-high transition">
+                New payment text-primary hover:underline
+            </a>
+            {{end}}
+            {{if can .User "settings" "update"}}
+            <form method="POST" action="/collections/sweep" class="shrink-0">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">
+                    Run overdue sweep
+                </button>
+            </form>
+            {{end}}
+        </div>
+    </div>
+
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
+    {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Cases</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">{{.Stats.Cases}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Escalated</div>
+            <div class="text-2xl font-black tracking-tight text-status-warning tabular-nums mt-2">{{.Stats.Escalated}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Promised</div>
+            <div class="text-2xl font-black tracking-tight text-primary tabular-nums mt-2">{{.Stats.Promised}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Outstanding (INR)</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">{{.Stats.OutstandingINR}}</div>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <form method="GET" action="/collections" class="px-5 py-4 border-b border-border-subtle flex flex-wrap items-end gap-3">
+            <div class="min-w-[180px] flex-1">
+                <label for="collection-q" class="block text-eyebrow text-text-muted mb-1.5">Search</label>
+                <input id="collection-q" name="q" value="{{.Filter.Query}}" placeholder="Invoice number or customer"
+                       class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10">
+            </div>
+            <div>
+                <label for="collection-status" class="block text-eyebrow text-text-muted mb-1.5">Status</label>
+                <select id="collection-status" name="status" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="">All</option>
+                    {{range $s := (chips "Open" "open" "Contacting" "contacting" "Promised" "promised" "Escalated" "escalated" "Resolved" "resolved" "Closed" "closed" "Written off" "written_off")}}
+                    <option value="{{$s.Value}}" {{if eq $.Filter.Status $s.Value}}selected{{end}}>{{$s.Label}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="collection-priority" class="block text-eyebrow text-text-muted mb-1.5">Priority</label>
+                <select id="collection-priority" name="priority" class="bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="">All</option>
+                    {{range $p := (chips "Low" "low" "Normal" "normal" "High" "high" "Urgent" "urgent")}}
+                    <option value="{{$p.Value}}" {{if eq $.Filter.Priority $p.Value}}selected{{end}}>{{$p.Label}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Filter</button>
+            <a href="/collections" class="px-3 py-2 text-sm font-medium text-secondary hover:text-on-surface">Reset</a>
+        </form>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Invoice</th>
+                        <th scope="col" class="px-5 py-3">Customer</th>
+                        <th scope="col" class="px-5 py-3">Status</th>
+                        <th scope="col" class="px-5 py-3">Priority</th>
+                        <th scope="col" class="px-5 py-3 text-right">Outstanding</th>
+                        <th scope="col" class="px-5 py-3">Promise due</th>
+                        <th scope="col" class="px-5 py-3">Next action</th>
+                        <th scope="col" class="px-5 py-3">Opened</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Cases}}
+                    <tr class="hover:bg-surface-container-low transition">
+                        <td class="px-5 py-3 font-semibold">
+                            <a class="text-primary hover:underline" href="/collections/cases/{{.ID}}">{{.InvoiceNumber}}</a>
+                        </td>
+                        <td class="px-5 py-3 text-on-surface">{{if .CustomerName}}{{.CustomerName}}{{else}}<span class="text-text-muted">—</span>{{end}}</td>
+                        <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq .Status "escalated"}}badge-alert{{else if eq .Status "promised"}}badge-info{{else if eq .Status "contacting"}}badge-warning{{else if eq .Status "resolved"}}badge-success{{else if eq .Status "written_off"}}badge-alert{{else}}badge-neutral{{end}}">{{.Status}}</span></td>
+                        <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide {{if eq .Priority "urgent"}}badge-alert{{else if eq .Priority "high"}}badge-warning{{else if eq .Priority "normal"}}badge-info{{else}}badge-neutral{{end}}">{{.Priority}}</span></td>
+                        <td class="px-5 py-3 text-right tabular-nums font-semibold">₹{{.OutstandingINR}}</td>
+                        <td class="px-5 py-3 text-secondary">{{derefTime .PromiseDueAt}}</td>
+                        <td class="px-5 py-3 text-secondary">{{derefTime .NextActionAt}}</td>
+                        <td class="px-5 py-3 text-text-muted whitespace-nowrap">{{datetime .OpenedAt}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="8" class="px-5 py-10 text-center text-sm text-text-muted">No collection cases yet. Run a sweep to open cases for overdue invoices.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

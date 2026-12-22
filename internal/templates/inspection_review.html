@@ -1,0 +1,41 @@
+{{template "page_header.html" (dict "Title" "Inspection Review" "Subtitle" "Submitted inspections waiting for an approve or reject decision")}}
+
+<div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+    <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Review queue</h2>
+        <span class="text-xs text-text-muted">{{.Total}} awaiting review</span>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="rtable w-full text-left text-sm">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="th-cell">Vehicle</th>
+                    <th class="th-cell">Template</th>
+                    <th class="th-cell">Result</th>
+                    <th class="th-cell">Submitted</th>
+                    <th class="th-cell-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Inspections}}
+                <tr class="hover:bg-surface-container-low transition-colors">
+                    <td data-label="Vehicle" class="px-3 py-2 text-sm font-semibold">{{index $.VehicleLabels .VehicleID}}</td>
+                    <td data-label="Template" class="px-3 py-2 text-sm text-secondary">{{.TemplateName}}</td>
+                    <td data-label="Result" class="px-3 py-2">
+                        <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
+                            {{if eq .ResultValue "pass"}}bg-status-success/10 border-status-success/30 text-status-success
+                            {{else if eq .ResultValue "fail"}}bg-red-soft border-red-line text-red-mid
+                            {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">{{if .Result}}{{.Result}}{{else}}pending{{end}}</span>
+                    </td>
+                    <td data-label="Submitted" class="px-3 py-2 text-xs text-text-muted tabular-nums">{{if .SubmittedAt}}{{.SubmittedAt.Format "02-01-2006 15:04"}}{{else}}—{{end}}</td>
+                    <td class="px-3 py-2 text-right">
+                        <a href="/inspections/{{.ID}}" class="text-primary text-xs font-semibold hover:underline">Review</a>
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="5" class="px-4 py-8 text-center text-sm text-text-muted">Nothing awaiting review.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

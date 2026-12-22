@@ -16,7 +16,9 @@ import (
 	alertsdomain "transport-app/internal/alerts/domain"
 	"transport-app/internal/auth"
 	bookingapp "transport-app/internal/booking/application"
+	"transport-app/internal/coaching"
 	"transport-app/internal/coldchain"
+	"transport-app/internal/collection"
 	ctdomain "transport-app/internal/controltower/domain"
 	"transport-app/internal/domain"
 	domaindaudit "transport-app/internal/domain/audit"
@@ -25,6 +27,7 @@ import (
 	domainpayment "transport-app/internal/domain/payment"
 	domaintrip "transport-app/internal/domain/trip"
 	driverapp "transport-app/internal/driver/application"
+	"transport-app/internal/epod"
 	"transport-app/internal/ev"
 	"transport-app/internal/facility"
 	"transport-app/internal/fastag"
@@ -32,22 +35,33 @@ import (
 	"transport-app/internal/freightaudit"
 	"transport-app/internal/fuel"
 	geofencedomain "transport-app/internal/geofence/domain"
+	"transport-app/internal/integration/sap"
 	"transport-app/internal/inventory"
 	invoiceapp "transport-app/internal/invoice/application"
+	"transport-app/internal/loadplan"
+	"transport-app/internal/lrdoc"
 	maintenancedomain "transport-app/internal/maintenance/domain"
 	opserrors "transport-app/internal/operations/errors"
+	"transport-app/internal/orderintake"
+	"transport-app/internal/payrequest"
+	"transport-app/internal/pnl"
+	"transport-app/internal/reconciliation"
 	"transport-app/internal/reportbuilder"
 	"transport-app/internal/repository"
 	"transport-app/internal/rfq"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
+	"transport-app/internal/simtracking"
 	"transport-app/internal/sto"
 	"transport-app/internal/sustainability"
 	"transport-app/internal/telemetry"
 	tripapp "transport-app/internal/trip/application"
+	tripdomain "transport-app/internal/trip/domain"
 	"transport-app/internal/tyre"
 	vehicleapp "transport-app/internal/vehicle/application"
+	"transport-app/internal/vendorportal"
 	"transport-app/internal/videotelematics"
+	"transport-app/internal/yard"
 )
 
 // TestAllTemplatesRender executes every registered template with representative
@@ -202,6 +216,20 @@ func TestAllTemplatesRender(t *testing.T) {
 		template string
 		data     interface{}
 	}{
+		{"order_intake_inbox", "order_intake.html", map[string]interface{}{
+			"Title": "Order Intake", "User": user,
+			"Orders": []*orderintake.StagingOrder{{
+				ID: "oi-1", TenantID: "tenant-1", Channel: orderintake.ChannelAPI,
+				ExternalReference: "PO-1", Status: orderintake.StatusValidated, ReceivedAt: now,
+				Normalized: &orderintake.Envelope{
+					Customer: "Acme", PickupAddress: "Mumbai", DropAddress: "Pune", CargoDescription: "Steel",
+				},
+			}},
+			"Counts":   map[string]int{orderintake.StatusValidated: 1},
+			"Statuses": orderintake.Statuses,
+			"Status":   "",
+			"Channels": orderintake.Channels,
+		}},
 		// ---- Auth flows ----
 		{"login_form", "login_form.html", map[string]interface{}{
 			"Email": "", "Error": "", "FlashSuccess": "", "Redirect": "",
@@ -298,6 +326,95 @@ func TestAllTemplatesRender(t *testing.T) {
 			"LedgerEntries": []service.KharchaExpense{sampleExpense},
 		}},
 
+		// ---- Collections ----
+		{"collection_desk", "collection_desk.html", map[string]interface{}{
+			"Cases": []collection.Case{{
+				ID: "case-1", TenantID: "tenant-1", InvoiceID: "inv-1", InvoiceNumber: "INV-001",
+				CustomerID: "cust-1", CustomerName: "Acme Logistics", Status: "escalated",
+				Priority: "urgent", OutstandingMinor: 120000, OutstandingINR: "1200.00",
+				OpenedAt: now, UpdatedAt: now,
+			}},
+			"Filter": collection.CaseFilter{Status: "escalated"},
+			"Stats":  CollectionStats{Cases: 1, Escalated: 1, OutstandingMinor: 120000, OutstandingINR: "1200.00"},
+			"User":   user,
+		}},
+		{"collection_case", "collection_case.html", map[string]interface{}{
+			"Detail": collection.CaseDetail{
+				Case: collection.Case{
+					ID: "case-1", TenantID: "tenant-1", InvoiceID: "inv-1", InvoiceNumber: "INV-001",
+					CustomerName: "Acme Logistics", Status: "promised", Priority: "high",
+					OutstandingMinor: 120000, OutstandingINR: "1200.00", PromisedINR: "500.00",
+					PromiseDueAt: &now, NextActionAt: &now, OpenedAt: now, UpdatedAt: now,
+				},
+				Messages: []collection.Message{{
+					ID: "msg-1", Direction: "outbound", Channel: "email", Status: "queued",
+					Subject: "Payment reminder", Body: "Please pay invoice INV-001.", CreatedAt: now,
+				}},
+				Outcomes: []collection.Outcome{{
+					ID: "out-1", CaseID: "case-1", Outcome: "promise_to_pay", AmountMinor: 50000,
+					AmountINR: "500.00", Reward: 0.5, Notes: "caller promised", RecordedAt: now,
+				}},
+			},
+			"User": user,
+		}},
+		{"collection_link_new", "collection_link_new.html", map[string]interface{}{
+			"Customers": []collection.DueCustomer{{ID: "cust-1", Name: "Acme Logistics",
+				InvoiceCount: 2, OutstandingMinor: 150000, OutstandingINR: "1500.00"}},
+			"SelectedCustomer": "cust-1",
+			"Invoices": []collection.UnpaidInvoice{{ID: "inv-1", InvoiceNumber: "INV-001",
+				TotalMinor: 100000, OutstandingMinor: 100000, OutstandingINR: "1000.00",
+				PaymentStatus: "pending", DueDate: &now}},
+			"User": user,
+		}},
+		{"collection_link_view", "collection_link_view.html", map[string]interface{}{
+			"Link": &collection.PaymentLink{
+				ID: "link-1", TenantID: "tenant-1", CustomerID: "cust-1", CustomerName: "Acme Logistics",
+				LinkCode: "PL-ABC12345", Status: "partially_paid", AllocationMode: "fifo",
+				TotalMinor: 150000, TotalINR: "1500.00", PaidMinor: 110000, PaidINR: "1100.00",
+				TDSMinor: 10000, TDSINR: "100.00", OpenBalanceMinor: 30000, OpenBalanceINR: "300.00",
+				CreatedAt: now, UpdatedAt: now,
+				Bills: []collection.PaymentLinkBill{{ID: "bill-1", InvoiceID: "inv-1",
+					InvoiceNumber: "INV-001", AmountDueMinor: 100000, AmountDueINR: "1000.00",
+					AllocatedMinor: 100000, AllocatedINR: "1000.00", OpenINR: "0.00",
+					Position: 0, DueDate: &now}},
+				Allocations: []collection.PaymentLinkAllocation{{ID: "alloc-1", BillID: "bill-1",
+					InvoiceID: "inv-1", InvoiceNumber: "INV-001", AmountMinor: 100000, AmountINR: "1000.00",
+					TDSMinor: 10000, TDSINR: "100.00", CashMinor: 90000, CashINR: "900.00",
+					Mode: "fifo", CreatedAt: now}},
+				TDSReceivables: []collection.TDSReceivable{{ID: "tds-1", CustomerID: "cust-1",
+					LinkID: "link-1", Section: "194C", AmountMinor: 10000, AmountINR: "100.00",
+					Status: "receivable", CreatedAt: now}},
+			},
+			"User": user,
+		}},
+		{"epod_exception_queue", "epod_exception_queue.html", map[string]interface{}{
+			"Exceptions": []epod.Exception{{
+				ID: "ex-1", TenantID: "tenant-1", TripID: "trip-1", StopID: "stop-1",
+				Type: epod.TypeMissingSignature, Severity: epod.SeverityMedium,
+				Status: epod.StatusOpen, AssignedTo: epod.ResponsibleConsignee,
+				DueAt: &now, CreatedAt: now, UpdatedAt: now,
+			}},
+			"Filter": epod.Filter{Status: "open"},
+			"Stats":  epodStats{Total: 1, Open: 1, Critical: 0},
+			"User":   user,
+		}},
+		{"epod_exception_detail", "epod_exception_detail.html", map[string]interface{}{
+			"Exception": epod.Exception{
+				ID: "ex-1", TenantID: "tenant-1", TripID: "trip-1", StopID: "stop-1",
+				Type: epod.TypeGPSMismatch, Severity: epod.SeverityHigh,
+				Status: epod.StatusAcknowledged, AssignedTo: epod.ResponsibleDriver,
+				EvidenceJSON: `{"distance_m":900}`, DedupeKey: "stop-1:gps_mismatch",
+				PODSHA256: "abc123", SLAHours: 12, DueAt: &now, CreatedAt: now, UpdatedAt: now,
+			},
+			"Actions": []epod.Action{{
+				ID: "act-1", ExceptionID: "ex-1", Action: epod.ActionDetected,
+				Actor: "system", CreatedAt: now,
+			}},
+			"Evidence":  map[string]any{"distance_m": 900.0, "pod_url": "/uploads/pod/x.jpg"},
+			"AIEnabled": true,
+			"User":      user,
+		}},
+
 		// ---- Maintenance ----
 		{"maintenance_index", "maintenance_index.html", map[string]interface{}{
 			"DueVehicles": []map[string]interface{}{{
@@ -319,7 +436,16 @@ func TestAllTemplatesRender(t *testing.T) {
 				CreatedAt: now,
 			}},
 			"VehicleLabels": map[string]string{"veh-1": "MH12AB1234"},
-			"User":          user,
+			"RiskScores": []maintenancedomain.RiskScore{{
+				ID: "risk-1", TenantID: "tenant-1", VehicleID: "veh-1", Score: 72,
+				Band: maintenancedomain.RiskBandHigh,
+				Factors: []maintenancedomain.RiskFactor{{
+					Key: "dtc_pressure", Label: "Diagnostic trouble codes",
+					Weight: 0.25, Normalized: 0.5, Contribution: 12.5, Detail: "3 recent DTC(s)",
+				}},
+				RecommendedAction: "Inspect within 7 days.", ComputedAt: now,
+			}},
+			"User": user,
 		}},
 		{"maintenance_schedule_form", "maintenance_schedule_form.html", map[string]interface{}{
 			"VehicleID":    "veh-1",
@@ -339,6 +465,44 @@ func TestAllTemplatesRender(t *testing.T) {
 		}},
 		{"maintenance_work_order_form", "maintenance_work_order_form.html", map[string]interface{}{
 			"VehicleID": "veh-1",
+		}},
+
+		{"loadplan_list", "loadplan_list.html", map[string]interface{}{
+			"Plans": []loadplan.Plan{{ID: "lp-1", PlanNumber: "LP-20261221-ABC123", Status: loadplan.StatusDraft,
+				TripID: "trip-1", VehicleID: "veh-1", UtilizationPct: 42.5, PayloadWeightKG: 1200, CreatedAt: now}},
+			"Trips": []loadplan.TripOption{{ID: "trip-1", TripNumber: "TRIP-001", Status: "draft", VehicleID: "veh-1"}},
+		}},
+		{"loadplan_view", "loadplan_view.html", map[string]interface{}{
+			"Plan": &loadplan.Plan{ID: "lp-1", PlanNumber: "LP-20261221-ABC123", Status: loadplan.StatusDraft,
+				BayCode: "BAY-1", BayLengthMM: ptrFloat(6000), BayWidthMM: ptrFloat(2400), BayHeightMM: ptrFloat(2600),
+				MaxPayloadKG: ptrFloat(5000), TripID: "trip-1", VehicleID: "veh-1"},
+			"Items": []loadPlanItemView{{
+				Item: loadplan.Item{ID: "it-1", HandlingUnitCode: "HU-1", SourceType: loadplan.SourceManual,
+					LengthMM: 1000, WidthMM: 800, HeightMM: 600, WeightKG: 100},
+				Style: "left:0%;top:0%;width:10%;height:10%;", Label: "HU-1",
+			}},
+			"Util": loadPlanUtilView{VolumeM3: 1, WeightKG: 100, VolumePct: 10, WeightPct: 5,
+				RawPct: 10, VolumeBar: 10, WeightBar: 5},
+			"Groups": []loadplan.SequenceGroup{{StopSequence: 2, StopName: "Drop A", StopType: "drop",
+				Items: []loadplan.Item{{ID: "it-1", HandlingUnitCode: "HU-1", UnloadSequence: 2001}}}},
+			"NextStatuses": loadplan.NextStatuses(loadplan.StatusDraft),
+			"HasBay":       true,
+			"BayLabel":     "6000 × 2400 mm",
+			"OptimizerVehicles": []loadplan.VehicleOption{{ID: "veh-1", BayCode: "MH12-AB-1234",
+				BayLengthMM: 6000, BayWidthMM: 2400, BayHeightMM: 2600, MaxPayloadKG: 5000}},
+			"SelectedItemIDs":    map[string]bool{"it-1": true},
+			"SelectedVehicleIDs": map[string]bool{"veh-1": true},
+			"Optimize": &loadplan.OptimizeResult{
+				Algorithm: "deterministic best-fit greedy + bounded backtracking",
+				Vehicles: []loadplan.VehicleSuggestion{{VehicleID: "veh-1", BayCode: "MH12-AB-1234",
+					Items: []loadplan.SuggestedItem{{Reference: "it-1", HandlingUnitCode: "HU-1",
+						LengthMM: 1000, WidthMM: 800, HeightMM: 600, WeightKG: 100,
+						PositionXMM: 0, PositionYMM: 0, PositionZMM: 0, RotationDeg: 0, StackLevel: 0}},
+					WeightKG: 100, VolumeM3: 0.48, VolumePct: 10, WeightPct: 2, FillPct: 10,
+					EmptyVolumeM3: 36.96}},
+				Unassigned:    []loadplan.UnassignedCandidate{{Reference: "it-2", Reason: "no free space left"}},
+				TotalVolumeM3: 0.48, TotalWeightKG: 100, VehiclesUsed: 1, VolumeFillPct: 10, WeightFillPct: 2,
+			},
 		}},
 
 		// ---- Dashboard row partials (also served by GET /dashboard/tables) ----
@@ -411,10 +575,136 @@ func TestAllTemplatesRender(t *testing.T) {
 			"Token": "tok-1", "TripNumber": "TRP-001", "TripStatus": "in_transit",
 			"DataEndpoint": "/share/tok-1/data", "MapConfig": mapConfig, "Version": AppVersion,
 		}},
+
+		// ---- Coaching delivery ----
+		{"coaching_assignments", "coaching_assignments.html", map[string]interface{}{
+			"Assignments": []coaching.AssignmentView{{
+				Assignment: coaching.Assignment{
+					ID: "a-1", TenantID: "tenant-A", DriverID: "d-1", ModuleID: "m-1",
+					Source: "MANUAL", ContentHash: "hash", Status: "ASSIGNED",
+					CreatedAt: now, UpdatedAt: now,
+				},
+				DriverName: "Ravi Kumar", DriverPhone: "+919800000011",
+				ModuleTitle: "Safe driving", ModuleCode: "SAFE-1",
+			}},
+			"Drivers": []coaching.Driver{{
+				ID: "d-1", TenantID: "tenant-A", Code: "DRV-1", Name: "Ravi Kumar",
+				Phone: "+919800000011", PreferredLocale: "en", CoachingOptIn: true,
+			}},
+			"Modules": []coaching.Module{{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving",
+				Status: "PUBLISHED", QuizPassPercent: 80,
+			}},
+			"Status": "ASSIGNED", "User": user,
+		}},
+		{"coaching_assignment_detail", "coaching_assignment_detail.html", map[string]interface{}{
+			"Assignment": &coaching.AssignmentView{
+				Assignment: coaching.Assignment{
+					ID: "a-1", TenantID: "tenant-A", DriverID: "d-1", ModuleID: "m-1",
+					ContentJSON: `{"module_id":"m-1","title":"Safe driving","quiz_pass_percent":80,"steps":[{"type":"policy","title":"Policy","body":"Keep distance."}]}`,
+					ContentHash: "hash", Status: "ASSIGNED", CreatedAt: now, UpdatedAt: now,
+				},
+				DriverName: "Ravi Kumar", DriverPhone: "+919800000011",
+				ModuleTitle: "Safe driving", ModuleCode: "SAFE-1",
+			},
+			"Invitations": []coaching.Invitation{{
+				ID: "i-1", TenantID: "tenant-A", AssignmentID: "a-1", DriverID: "d-1",
+				Channel: "WHATSAPP", ExpiresAt: now.Add(24 * time.Hour), DeliveryStatus: "SENT",
+				SentAt: &now, CreatedAt: now,
+			}},
+			"Snapshot": &coaching.Snapshot{
+				ModuleID: "m-1", Title: "Safe driving", Locale: "en", QuizPassPercent: 80,
+				Steps: []coaching.ContentStep{{Type: "policy", Title: "Policy", Body: "Keep distance."}},
+			},
+			"Progress": coaching.Progress{AssignmentID: "a-1", Status: "ASSIGNED", LastActivityAt: now},
+			"User":     user,
+		}},
+		{"coaching_library", "coaching_library.html", map[string]interface{}{
+			"Modules": []coaching.Module{{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving",
+				Description: "desc", Category: "SAFETY", Source: "LIBRARY", DefaultLocale: "en",
+				DurationSeconds: 120, QuizPassPercent: 80, Status: "PUBLISHED",
+			}},
+			"Status": "", "Category": "", "Source": "", "Search": "", "Count": 1,
+			"Statuses": coaching.ModuleStatuses(), "Categories": coaching.ModuleCategories(),
+			"Sources": coaching.ModuleSources(), "User": user,
+		}},
+		{"coaching_module_editor", "coaching_module_editor.html", map[string]interface{}{
+			"Module": &coaching.Module{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving",
+				Description: "desc", Category: "SAFETY", Source: "CUSTOM", DefaultLocale: "en",
+				DurationSeconds: 120, QuizPassPercent: 80, Status: "DRAFT",
+			},
+			"Steps": []coaching.ContentStep{
+				{Type: "policy", Title: "Policy", Body: "Keep distance."},
+				{Type: "quiz", Title: "Check", Question: "Safe gap?", Options: []string{"One", "Three"}, CorrectIndex: 1},
+			},
+			"Localizations": []coaching.Localization{{ModuleID: "m-1", Locale: "hi", Title: "सुरक्षित", ContentJSON: "[]"}},
+			"RiskEvents":    []coaching.ModuleRiskEvent{{ID: "re-1", TenantID: "tenant-A", ModuleID: "m-1", EventSource: "VIDEO", EventType: "DROWSINESS"}},
+			"Assets":        []coaching.ModuleAsset{{ID: "as-1", TenantID: "tenant-A", ModuleID: "m-1", AssetType: "VIDEO", StorageKey: "coaching/m-1/clip.mp4", Locale: "en"}},
+			"Categories":    coaching.ModuleCategories(), "Statuses": coaching.ModuleStatuses(),
+			"AssetTypes": coaching.AssetTypes(), "RiskEventSources": coaching.RiskEventSources(),
+			"RiskEventTypes": coaching.RiskEventTypes(), "FormError": "", "User": user,
+		}},
+		{"coaching_module_localizations", "coaching_module_localizations.html", map[string]interface{}{
+			"Module": &coaching.Module{
+				ID: "m-1", TenantID: "tenant-A", Code: "SAFE-1", Title: "Safe driving", DefaultLocale: "en",
+			},
+			"Localizations": []coaching.Localization{
+				{ModuleID: "m-1", Locale: "en", Title: "Safe driving", ContentJSON: "[]"},
+				{ModuleID: "m-1", Locale: "hi", Title: "सुरक्षित ड्राइविंग", ContentJSON: `[{"type":"policy","title":"नीति","body":"दूरी"}]`},
+			},
+			"Editing":    &coaching.Localization{ModuleID: "m-1", Locale: "hi", Title: "सुरक्षित ड्राइविंग", ContentJSON: "[]"},
+			"EditLocale": "hi", "User": user,
+		}},
+		{"coaching_public", "coaching_public.html", newCoachingPublicPage("tok-1", &coaching.Landing{
+			Token: "tok-1",
+			Invitation: &coaching.Invitation{
+				ID: "i-1", Channel: "WHATSAPP", ExpiresAt: now.Add(24 * time.Hour), DeliveryStatus: "SENT",
+			},
+			Assignment: &coaching.AssignmentView{
+				Assignment: coaching.Assignment{
+					ID: "a-1", TenantID: "tenant-A", DriverID: "d-1", ModuleID: "m-1",
+					Status: "IN_PROGRESS", CreatedAt: now, UpdatedAt: now,
+				},
+				DriverName: "Ravi Kumar", ModuleTitle: "Safe driving", ModuleCode: "SAFE-1",
+			},
+			Driver: &coaching.Driver{ID: "d-1", Name: "Ravi Kumar", PreferredLocale: "en", CoachingOptIn: true},
+			Snapshot: &coaching.Snapshot{
+				ModuleID: "m-1", Title: "Safe driving", Description: "Short safety module",
+				Locale: "en", DurationSeconds: 120, QuizPassPercent: 80,
+				Steps: []coaching.ContentStep{
+					{Type: "video", Title: "Watch", Body: "Hazard clip", MediaURL: "https://cdn.example/v.mp4"},
+					{Type: "policy", Title: "Policy", Body: "Keep distance."},
+					{Type: "quiz", Title: "Check", Question: "Safe gap?", Options: []string{"One second", "Three seconds"}, CorrectIndex: 1},
+				},
+			},
+			Progress: coaching.Progress{AssignmentID: "a-1", Status: "IN_PROGRESS", Viewed: true, Started: true, LastActivityAt: now},
+		})},
 		{"tracking", "tracking.html", map[string]interface{}{
 			"MapAssets":    true,
 			"MapConfig":    mapConfig,
 			"LiveEndpoint": "/api/v1/telemetry/live",
+		}},
+		{"sim_tracking", "sim_tracking.html", map[string]interface{}{
+			"Devices": []simtracking.Device{{
+				ID: "sd-1", Kind: simtracking.KindSIM, MSISDN: sPtr("+919800000001"),
+				Carrier: "Airtel", VehicleID: sPtr("v-1"), Status: simtracking.StatusActive,
+				CreatedAt: now, UpdatedAt: now,
+			}},
+			"Latest": []simtracking.MapPosition{{
+				VehicleID: "v-1", VehicleNumber: "KA01AB1234",
+				Source: simtracking.SourceCellTower, Latitude: 12.97, Longitude: 77.59,
+				AccuracyM: 850, LowAccuracy: true, ObservedAt: now, AgeSeconds: 60,
+			}},
+			"Stale": []simtracking.MapPosition{{
+				VehicleID: "v-1", VehicleNumber: "KA01AB1234",
+				Source: simtracking.SourceCellTower, ObservedAt: now.Add(-time.Hour),
+				AgeSeconds: 3600, Stale: true,
+			}},
+			"Vehicles": []simtracking.BindOption{{ID: "v-1", Label: "KA01AB1234"}},
+			"Drivers":  []simtracking.BindOption{},
+			"User":     user,
 		}},
 		{"trip_playback", "trip_playback.html", map[string]interface{}{
 			"Trip": tripapp.TripResponseDTO{
@@ -840,6 +1130,8 @@ func TestAllTemplatesRender(t *testing.T) {
 				"DriverPayouts": 30000.0, "FuelCosts": 20000.0, "NetProfit": 25000.0, "TripCount": 42,
 			}},
 			"From": "2026-07-20", "To": "2026-08-20", "User": user,
+			"Summary": pnl.DimensionPnL{Revenue: 120000, DirectCost: 95000, Margin: 25000, TripCount: 42},
+			"Tab":     "route", "RouteRollups": []pnl.DimensionPnL{}, "VehicleRollups": []pnl.DimensionPnL{},
 		}},
 		{"ops_alerts_list", "ops_alerts_list.html", map[string]interface{}{
 			"Alerts": []map[string]interface{}{{
@@ -953,6 +1245,45 @@ func TestAllTemplatesRender(t *testing.T) {
 			},
 			RazorpayKeyID: "rzp_test_123",
 		}},
+		{"yard_board", "yard_board.html", map[string]interface{}{
+			"Title":      "Yard Board",
+			"User":       user,
+			"FacilityID": "fac-1",
+			"Error":      "",
+			"Success":    "",
+			"Board": &yard.Board{
+				FacilityID: "fac-1",
+				Facilities: []yard.Lookup{{ID: "fac-1", Code: "FAC-001", Name: "Central Yard"}},
+				Vehicles:   []yard.Lookup{{ID: "veh-1", Code: "MH12AA0001", Name: "V1"}},
+				Drivers:    []yard.Lookup{{ID: "drv-1", Code: "D1", Name: "Ravi Kumar"}},
+				Visits: []yard.VisitRow{{
+					Visit: yard.Visit{
+						ID: "visit-1", TenantID: "tenant-1", FacilityID: "fac-1", VehicleID: "veh-1",
+						Purpose: "LOADING", Status: "OPEN", EnteredAt: now, CreatedAt: now, UpdatedAt: now,
+					},
+					VehicleNumber: "MH12AA0001", FacilityName: "Central Yard", SlotCode: "P-01",
+				}},
+				Slots: []yard.SlotRow{{
+					Slot: yard.Slot{
+						ID: "slot-1", TenantID: "tenant-1", FacilityID: "fac-1", SlotCode: "P-01",
+						SlotType: "PARKING", Status: "AVAILABLE", CreatedAt: now, UpdatedAt: now,
+					},
+				}},
+				Events: []yard.GateEventRow{{
+					GateEvent: yard.GateEvent{
+						ID: "evt-1", TenantID: "tenant-1", FacilityID: "fac-1",
+						EventType: "ENTRY", OccurredAt: now, CreatedAt: now,
+					},
+					VehicleNumber: "MH12AA0001",
+				}},
+				WeighTickets: []yard.WeighTicket{{
+					ID: "wt-1", TenantID: "tenant-1", TicketNumber: "WT-1",
+					GrossWeightKg: 1000, TareWeightKg: 200, NetWeightKg: 800,
+					UOM: "KG", WeighedAt: now, CreatedAt: now,
+				}},
+				Stats: yard.BoardStats{OpenVisits: 1, SlotsAvailable: 1, GateEntriesToday: 1},
+			},
+		}},
 		{"facilities_list", "facilities_list.html", map[string]interface{}{
 			"Title": "Facilities",
 			"User":  user,
@@ -976,6 +1307,49 @@ func TestAllTemplatesRender(t *testing.T) {
 			"Total":      1,
 			"Query":      "",
 			"TypeFilter": "",
+		}},
+		{"transport_documents", "transport_documents.html", map[string]interface{}{
+			"Title":         "Lorry Receipts",
+			"User":          user,
+			"KindStr":       "LR",
+			"KindSlug":      "lr",
+			"TypeLabel":     "Lorry Receipt / Consignment Note",
+			"StatusFilter":  "",
+			"BookingFilter": "",
+			"TripFilter":    "",
+			"Total":         1,
+			"Rows": []docRow{{
+				ID: "lr-1", Number: "LR/2026-27/0001", Status: "ISSUED",
+				Date: "01 Nov 2026", Party: "Acme Receiver", Detail: "Steel coils", Amount: "Rs. 1000.00",
+			}},
+			"IssuedLRs": []lrdoc.LR{{
+				ID: "lr-1", LRNumber: "LR/2026-27/0001", MaterialDescription: "Steel coils", Packages: 2, WeightKg: 100,
+			}},
+		}},
+		{"transport_document_view", "transport_document_view.html", map[string]interface{}{
+			"Title":       "LR/2026-27/0001",
+			"User":        user,
+			"KindStr":     "LR",
+			"KindSlug":    "lr",
+			"TypeLabel":   "Lorry Receipt / Consignment Note",
+			"Doc":         lrdoc.LR{ID: "lr-1", LRNumber: "LR/2026-27/0001", Status: "ISSUED"},
+			"Number":      "LR/2026-27/0001",
+			"Status":      "ISSUED",
+			"Fields":      []transportDocField{{Label: "Consignor", Value: "Acme Shipper"}},
+			"Next":        []string{"IN_TRANSIT"},
+			"CanLinkTrip": true, "CanHandover": false,
+		}},
+		{"transport_document_print", "transport_document_print.html", map[string]interface{}{
+			"Title":     "Print LR/2026-27/0001",
+			"User":      user,
+			"KindStr":   "LR",
+			"KindSlug":  "lr",
+			"TypeLabel": "Lorry Receipt / Consignment Note",
+			"Doc":       lrdoc.LR{ID: "lr-1", LRNumber: "LR/2026-27/0001", Status: "ISSUED"},
+			"Number":    "LR/2026-27/0001",
+			"Status":    "ISSUED",
+			"Date":      "01 Nov 2026",
+			"Fields":    []transportDocField{{Label: "Consignor", Value: "Acme Shipper"}},
 		}},
 		{"sto_list", "sto_list.html", map[string]interface{}{
 			"Title": "Stock Transfer Orders",
@@ -1411,8 +1785,9 @@ func TestAllTemplatesRender(t *testing.T) {
 			},
 		}},
 		{"tyres_dashboard", "tyres_dashboard.html", map[string]interface{}{
-			"Title": "Tyre Management",
-			"User":  user,
+			"TPMSReadings": []tyre.TPMSReading{{}},
+			"Title":        "Tyre Management",
+			"User":         user,
 			"Extra": map[string]interface{}{
 				"Summary": &tyre.FleetTyreSummary{
 					TotalTyres:         10,
@@ -1651,6 +2026,177 @@ func TestAllTemplatesRender(t *testing.T) {
 				},
 			},
 		}},
+		{"integration_sync", "integration_sync.html", map[string]interface{}{
+			"Title":             "SAP Integration Sync",
+			"User":              user,
+			"AdapterConfigured": true,
+			"RequestError":      "",
+			"States": []sap.State{{
+				ID: "st-1", TenantID: "tenant-1", Adapter: sap.AdapterName,
+				Entity: sap.EntityInvoice, Direction: sap.DirectionOut,
+				Status: sap.StatusError, ErrorCount: 2, LastError: "sap_unavailable: boom",
+			}},
+			"Messages": []sap.Message{{
+				ID: "msg-1", TenantID: "tenant-1", IdempotencyKey: "invoice:inv-1",
+				Direction: sap.DirectionOut, EntityType: sap.EntityInvoice, EntityID: "inv-1",
+				Adapter: sap.AdapterName, PayloadJSON: `{"amount":100}`, Status: "failed",
+				Attempts: 2, LastError: "sap_unavailable: boom", ErrorCode: "sap_unavailable",
+				CreatedAt: now,
+			}},
+		}},
+		{"integration_sync_message", "integration_sync_message.html", map[string]interface{}{
+			"Title": "SAP Sync Message",
+			"User":  user,
+			"Message": sap.Message{
+				ID: "msg-1", TenantID: "tenant-1", IdempotencyKey: "invoice:inv-1",
+				Direction: sap.DirectionOut, EntityType: sap.EntityInvoice, EntityID: "inv-1",
+				Adapter: sap.AdapterName, PayloadJSON: `{"amount":100}`, Status: "failed",
+				Attempts: 2, LastError: "sap_unavailable: boom", ErrorCode: "sap_unavailable",
+				CreatedAt: now,
+			},
+		}},
+		{"reconciliation_queue", "reconciliation_queue.html", map[string]interface{}{
+			"Title": "Reconciliation", "User": user, "Total": 1, "Status": "open", "Page": 1,
+			"Items": []reconciliation.Item{{
+				ID: "item-1", TenantID: "tenant-1", Source: "bank_statement", SourceRef: "UTR-1",
+				Direction: "credit", AmountMinor: 118000, Currency: "INR", OccurredAt: now,
+				Status: "open", RawJSON: `{"utr":"UTR-1"}`, CreatedAt: now, UpdatedAt: now,
+			}},
+		}},
+		{"reconciliation_item", "reconciliation_item.html", map[string]interface{}{
+			"Title": "Reconciliation Item", "User": user,
+			"Item": reconciliation.Item{
+				ID: "item-1", TenantID: "tenant-1", Source: "bank_statement", SourceRef: "UTR-1",
+				Direction: "credit", AmountMinor: 118000, Currency: "INR", OccurredAt: now,
+				Status: "proposed", RawJSON: `{"utr":"UTR-1"}`, CreatedAt: now, UpdatedAt: now,
+			},
+			"Proposals": []reconciliation.Proposal{{
+				ID: "prop-1", TenantID: "tenant-1", ItemID: "item-1", Confidence: 0.92,
+				MatchType: "amount_ref", Status: "proposed", TargetTable: "invoices", TargetID: "inv-1",
+				ScoreDetails: `{"reason":"amount matches"}`, CreatedAt: now,
+			}},
+		}},
+		{"vendor_list", "vendor_list.html", map[string]interface{}{
+			"Title": "Vendors", "User": user, "Query": "", "StatusFilter": "",
+			"Vendors":    []vendorportal.Vendor{{ID: "v-1", Name: "Carrier One", VendorCode: "VND-1", VendorType: "CARRIER", Status: "ACTIVE", ContactPerson: "Ravi", ContactEmail: "r@x.test", ContactPhone: "999", CreatedAt: now}},
+			"Pagination": PaginationData{Page: 1, PerPage: 10, Total: 1, TotalPages: 1, BasePath: "/vendors"},
+		}},
+		{"vendor_edit", "vendor_edit.html", map[string]interface{}{
+			"Title": "New Vendor", "User": user,
+			"Vendor": vendorportal.VendorInput{VendorCode: "VND-1", Name: "Carrier One", VendorType: "CARRIER", GSTIN: "29ABCDE1234F1Z5"},
+		}},
+		{"vendor_view", "vendor_view.html", map[string]interface{}{
+			"Title": "Carrier One", "User": user, "InviteEmail": "new@x.test", "InviteLink": "/vendor-invite?token=abc",
+			"Vendor":      vendorportal.Vendor{ID: "v-1", Name: "Carrier One", VendorCode: "VND-1", VendorType: "CARRIER", Status: "ACTIVE", GSTIN: "29ABCDE1234F1Z5", ContactPerson: "Ravi", ContactEmail: "r@x.test", City: "Pune", State: "MH"},
+			"Documents":   []vendorportal.VendorDocument{{ID: "d-1", DocumentType: "INSURANCE", DocumentNumber: "INS-1", ExpiresAt: &now, VerificationStatus: "PENDING"}},
+			"Members":     []vendorportal.VendorUser{{ID: "vu-1", UserID: "u-1", Email: "u@x.test", Name: "User One", PortalRole: "OWNER", Status: "ACTIVE"}},
+			"PortalRoles": []string{"OWNER", "VIEWER"},
+		}},
+		{"vendor_portal_dashboard", "vendor_portal_dashboard.html", map[string]interface{}{
+			"Title": "Vendor Dashboard", "User": user, "BrandName": "Avandab",
+			"Dashboard":  vendorportal.Dashboard{Vendor: &vendorportal.Vendor{ID: "v-1", Name: "Carrier One"}, Membership: &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"}, BidCount: 2, OpenBidCount: 1, WonBidCount: 1, TripCount: 1, PaymentTotal: 2500, ExpiringDocs: 1},
+			"Membership": &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"},
+		}},
+		{"vendor_portal_bids", "vendor_portal_bids.html", map[string]interface{}{
+			"Title": "My Bids", "User": user, "BrandName": "Avandab", "CanBid": true,
+			"Membership":    &vendorportal.Membership{VendorID: "v-1", PortalRole: "DISPATCHER"},
+			"Bids":          []vendorportal.Bid{{ID: "b-1", EntityType: "RFQ", EntityTitle: "RFQ-1 · Pune", BidAmount: 1200, Status: "SUBMITTED", SubmittedAt: now, VendorID: "v-1"}},
+			"Opportunities": []vendorportal.Opportunity{{EntityType: "RFQ", ID: "rfq-1", Title: "RFQ-1 · Pune"}},
+		}},
+		{"vendor_portal_documents", "vendor_portal_documents.html", map[string]interface{}{
+			"Title": "My Documents", "User": user, "BrandName": "Avandab", "CanUpload": true,
+			"Membership":    &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"},
+			"Documents":     []vendorportal.VendorDocument{{ID: "d-1", DocumentType: "PAN_CARD", DocumentNumber: "PAN-1", ExpiresAt: &now, VerificationStatus: "VERIFIED"}},
+			"DocumentTypes": []string{"PAN_CARD", "INSURANCE"},
+		}},
+		{"vendor_portal_profile", "vendor_portal_profile.html", map[string]interface{}{
+			"Title": "Vendor Profile", "User": user, "BrandName": "Avandab", "CanEdit": true,
+			"Vendor":     &vendorportal.Vendor{ID: "v-1", Name: "Carrier One", ContactPerson: "Ravi", ContactEmail: "r@x.test", ContactPhone: "999", Address: "A", City: "Pune", State: "MH", Pincode: "411001", Status: "ACTIVE", GSTIN: "29ABCDE1234F1Z5"},
+			"Membership": &vendorportal.Membership{VendorID: "v-1", PortalRole: "OWNER"},
+			"Members":    []vendorportal.VendorUser{{ID: "vu-1", Name: "User One", PortalRole: "OWNER"}},
+		}},
+		{"vendor_invite", "vendor_invite.html", map[string]interface{}{
+			"Title": "Accept Vendor Invite", "Token": "abc123",
+		}},
+		{"coaching_report_dashboard", "coaching_report_dashboard.html", map[string]interface{}{
+			"Title": "Coaching Reports", "User": user,
+			"Runs": []coaching.ReportRun{{
+				ID: "run-1", TenantID: "tenant-1", WeekStart: now, WeekEnd: now.AddDate(0, 0, 7),
+				Status: coaching.RunCompleted, DriversTotal: 2, DriversProcessed: 2,
+				ReportsGenerated: 2, DeliveriesSent: 1, TriggeredBy: "MANUAL",
+				StartedAt: &now, FinishedAt: &now, CreatedAt: now, UpdatedAt: now,
+			}},
+			"RunTotal": 1,
+			"Reports": []coaching.ReportView{{
+				Report: coaching.Report{
+					ID: "rep-1", TenantID: "tenant-1", RunID: "run-1", DriverID: "drv-1",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), ContentHash: "hash-1",
+					DeliveryChannel: coaching.ChannelEmail, DeliveryStatus: coaching.DeliveryPending,
+					CreatedAt: now, UpdatedAt: now,
+				},
+				Snapshot: coaching.ReportSnapshot{
+					SchemaVersion: 1, DriverID: "drv-1", DriverCode: "DRV-1", DriverName: "John Doe",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), Timezone: "Asia/Kolkata",
+					SafetyScore: 88.5, RiskTier: "LOW_RISK", EventsTotal: 3,
+					VideoEvents: 2, BehaviourEvents: 1,
+					VideoBySeverity: map[string]int{"HIGH": 1, "CRITICAL": 1},
+					ModulesAssigned: 2, ModulesCompleted: 1, CompletionPct: 50,
+					GeneratedAt: now,
+				},
+			}},
+			"WeekStart": now, "WeekDisplay": now.Format("02 Jan 2006"), "WeekInput": now.Format("2006-01-02"),
+			"ReportTotal": 1, "WeekLabel": "", "Loc": time.UTC,
+		}},
+		{"coaching_report_view", "coaching_report_view.html", map[string]interface{}{
+			"Title": "Coaching Report", "User": user,
+			"Report": coaching.ReportView{
+				Report: coaching.Report{
+					ID: "rep-1", TenantID: "tenant-1", RunID: "run-1", DriverID: "drv-1",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), ContentHash: "hash-1",
+					DeliveryChannel: coaching.ChannelEmail, DeliveryStatus: coaching.DeliveryFailed,
+					DeliveryError: "smtp bounce", CreatedAt: now, UpdatedAt: now,
+				},
+				Snapshot: coaching.ReportSnapshot{
+					SchemaVersion: 1, DriverID: "drv-1", DriverCode: "DRV-1", DriverName: "John Doe",
+					WeekStart: now, WeekEnd: now.AddDate(0, 0, 7), Timezone: "Asia/Kolkata",
+					SafetyScore: 88.5, RiskTier: "LOW_RISK", EventsTotal: 3,
+					VideoEvents: 2, BehaviourEvents: 1,
+					VideoBySeverity:     map[string]int{"HIGH": 1},
+					BehaviourBySeverity: map[string]int{"high": 1},
+					ModulesAssigned:     2, ModulesCompleted: 1, CompletionPct: 50,
+					GeneratedAt: now,
+				},
+			},
+		}},
+		{"trip_legs_list", "trip_legs_list.html", map[string]interface{}{
+			"ParentID": "trip-1",
+			"Legs": []tripdomain.LegReadModel{{
+				ID: "leg-1", TripNumber: "TR-LEG-1", Status: "assigned", LegType: "feeder", LegSequence: 1,
+				RouteSource: "Hub", RouteDestination: "Spoke", DepartureTime: now,
+			}},
+		}},
+		{"secondary_job_analytics", "secondary_job_analytics.html", map[string]interface{}{
+			"Title": "Secondary Job Analytics", "User": user, "From": "2026-01-01", "To": "2026-01-31",
+			"Rollups": []rollupRowView{newRollupRowView(tripdomain.DailyRollup{
+				TenantID: "tenant-1", RollupDate: "2026-01-15", LegType: "feeder",
+				JobCount: 2, CompletedCount: 1, DistanceKM: 120.5,
+				ExpenseMinor: 150000, TollMinor: 25000, SettlementMinor: 90000, MarginMinor: 40000,
+			})},
+			"Totals": newRollupTotalsView(tripapp.RollupTotals{
+				JobCount: 2, CompletedCount: 1, DistanceKM: 120.5,
+				ExpenseMinor: 150000, TollMinor: 25000, SettlementMinor: 90000, MarginMinor: 40000,
+			}),
+		}},
+		{"payment_requests_panel", "payment_requests_panel.html", map[string]interface{}{
+			"InvoiceID": "inv-1",
+			"Requests": []payrequest.Request{{
+				ID: "pr-1", InvoiceID: "inv-1", Channel: "email", Trigger: "manual",
+				Recipient: "billing@acme.test", Status: "sent", ProviderState: "sent",
+				AmountMinor: 100000, CreatedAt: now,
+			}},
+			"Settings":       payrequest.DefaultSettings(),
+			"ChannelOptions": payRequestChannelOptions(payrequest.DefaultSettings()),
+		}},
 	}
 
 	covered := map[string]bool{}
@@ -1680,12 +2226,16 @@ func TestAllTemplatesRender(t *testing.T) {
 		"report_trips.html", "report_vehicles.html", "route_list.html",
 		"route_list_table.html", "route_view.html", "route_optimize.html", "route_optimize_jobs.html", "scorecard_driver.html",
 		"scorecard_leaderboard.html", "scorecard_table.html", "settlement_list.html",
-		"settlement_view.html", "trip_list.html", "trip_list_table.html", "trip_view.html",
+		"settlement_view.html", "settlement_batches.html", "settlement_batch_view.html", "trip_list.html", "trip_list_table.html", "trip_view.html",
 		"user_list.html", "user_list_table.html", "vehicle_list.html", "vehicle_list_table.html",
 		"tenants_list_table.html",
 		"console.html", "alert_inbox.html", "money_strip.html",
 		"fleet_strip.html", "context_panel.html", "bookings_board.html",
 		"multistop_timeline.html",
+		"import_index.html", "import_job.html",
+		"accounting_coa.html", "accounting_account_ledger.html", "accounting_trial_balance.html", "accounting_balance_sheet.html",
+		"acc_money", "acc_node", "acc_bs_section", "gear_dashboard.html", "address_book.html", "address_book_form.html", "address_book_analytics.html", "call_jobs.html", "call_job_detail.html", "voice_escalation.html", "low_fuel_alerts.html", "coaching_monitoring.html", "doc_verify_queue.html", "doc_verify_detail.html", "payroll.html", "payroll_run_view.html", "hos_board.html", "client_list.html", "client_detail.html", "cargo_locks.html", "cargo_lock_detail.html", "vehicle_lockdowns.html", "fota.html", "voice_alerts.html", "ptt.html",
+		"inspection_list.html", "inspection_review.html", "inspection_start.html", "inspection_template_edit.html", "inspection_templates.html", "inspection_view.html", "workflow_definition_editor.html", "workflow_definitions.html", "workflow_inbox.html", "workflow_instance.html", "workflow_step_row",
 	} {
 		covered[n] = true
 	}

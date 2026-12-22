@@ -129,7 +129,8 @@ func setupFinancialReconciliationDB(t *testing.T) *sql.DB {
 		driver_id TEXT,
 		status TEXT NOT NULL DEFAULT 'started',
 		departure_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		leg_type TEXT NOT NULL DEFAULT 'primary'
 	);
 
 	CREATE TABLE IF NOT EXISTS invoices (
@@ -232,6 +233,7 @@ func setupFinancialReconciliationDB(t *testing.T) *sql.DB {
 		confirmed_at DATETIME,
 		disputed_at DATETIME,
 		dispute_reason TEXT,
+		tenant_id TEXT NOT NULL DEFAULT 'tenant-1',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);

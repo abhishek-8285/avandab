@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -117,9 +116,9 @@ func (h *DriverHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	licenseExpiry, err := time.Parse("2006-01-02", r.PostFormValue("license_expiry"))
+	licenseExpiry, err := parseLicenseExpiry(w, r)
 	if err != nil {
-		licenseExpiry = time.Now().AddDate(5, 0, 0)
+		return
 	}
 	exp, _ := strconv.ParseInt(r.PostFormValue("experience"), 10, 64)
 
@@ -165,19 +164,19 @@ func (h *DriverHandlers) Create(w http.ResponseWriter, r *http.Request) {
 func (h *DriverHandlers) View(w http.ResponseWriter, r *http.Request) {
 	h.init()
 	session, _ := h.getUserFromContext(r)
-	id := chi.URLParam(r, "id")
+	driverID := chi.URLParam(r, "id")
 	driver, err := h.getUC.Execute(r.Context(), driverapp.GetDriverQuery{
-		ID:       driveragg.DriverID(id),
+		ID:       driveragg.DriverID(driverID),
 		TenantID: shared.TenantIDFromContext(r.Context()),
 	})
 	if err != nil {
-		h.renderError(w, http.StatusNotFound, "Driver Not Found", fmt.Sprintf("No driver found with ID %q.", id), session)
+		h.renderError(w, http.StatusNotFound, "Driver Not Found", fmt.Sprintf("No driver found with ID %q.", driverID), session)
 		return
 	}
-	files, _ := h.Services.Files.GetFilesByEntity(r.Context(), "driver_license", id)
+	files, _ := h.Services.Files.GetFilesByEntity(r.Context(), "driver_license", driverID)
 
 	profile := h.profileQ.Load(r.Context(), driverapp.DriverProfileQuery{
-		DriverID: id,
+		DriverID: driverID,
 		TenantID: shared.TenantIDFromContext(r.Context()),
 	})
 	h.renderPage(w, r, "driver_view.html", PageData{Title: "View Driver", User: session,
@@ -192,13 +191,13 @@ func (h *DriverHandlers) View(w http.ResponseWriter, r *http.Request) {
 func (h *DriverHandlers) Edit(w http.ResponseWriter, r *http.Request) {
 	h.init()
 	session, _ := h.getUserFromContext(r)
-	id := chi.URLParam(r, "id")
+	driverID := chi.URLParam(r, "id")
 	driver, err := h.getUC.Execute(r.Context(), driverapp.GetDriverQuery{
-		ID:       driveragg.DriverID(id),
+		ID:       driveragg.DriverID(driverID),
 		TenantID: shared.TenantIDFromContext(r.Context()),
 	})
 	if err != nil {
-		h.renderError(w, http.StatusNotFound, "Driver Not Found", fmt.Sprintf("No driver found with ID %q.", id), session)
+		h.renderError(w, http.StatusNotFound, "Driver Not Found", fmt.Sprintf("No driver found with ID %q.", driverID), session)
 		return
 	}
 	h.renderForm(w, r, "driver_edit.html", PageData{Title: "Edit Driver", User: session, Extra: map[string]interface{}{"Driver": driver}})
@@ -211,10 +210,10 @@ func (h *DriverHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id := chi.URLParam(r, "id")
-	licenseExpiry, err := time.Parse("2006-01-02", r.PostFormValue("license_expiry"))
+	driverID := chi.URLParam(r, "id")
+	licenseExpiry, err := parseLicenseExpiry(w, r)
 	if err != nil {
-		licenseExpiry = time.Now().AddDate(5, 0, 0)
+		return
 	}
 	exp, _ := strconv.ParseInt(r.PostFormValue("experience"), 10, 64)
 	status := driveragg.DriverStatus(r.PostFormValue("status"))
@@ -243,7 +242,7 @@ func (h *DriverHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = h.updateUC.Execute(r.Context(), driverapp.UpdateDriverCommand{
-		ID:                    driveragg.DriverID(id),
+		ID:                    driveragg.DriverID(driverID),
 		TenantID:              shared.TenantIDFromContext(r.Context()),
 		FirstName:             r.PostFormValue("first_name"),
 		LastName:              r.PostFormValue("last_name"),
@@ -262,12 +261,12 @@ func (h *DriverHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/drivers/"+id, http.StatusSeeOther)
+	redirectLocal(w, r, "/drivers/"+driverID)
 }
 
 func (h *DriverHandlers) Delete(w http.ResponseWriter, r *http.Request) {
-	id := domain.DriverID(chi.URLParam(r, "id"))
-	if err := h.Services.Drivers.DeleteDriver(r.Context(), id); err != nil {
+	driverID := domain.DriverID(chi.URLParam(r, "id"))
+	if err := h.Services.Drivers.DeleteDriver(r.Context(), driverID); err != nil {
 		http.Error(w, "Failed to delete driver", http.StatusInternalServerError)
 		return
 	}
@@ -280,11 +279,11 @@ func (h *DriverHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 
 func (h *DriverHandlers) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	h.init()
-	id := chi.URLParam(r, "id")
+	driverID := chi.URLParam(r, "id")
 	status := r.PostFormValue("status")
 
 	driver, err := h.getUC.Execute(r.Context(), driverapp.GetDriverQuery{
-		ID:       driveragg.DriverID(id),
+		ID:       driveragg.DriverID(driverID),
 		TenantID: shared.TenantIDFromContext(r.Context()),
 	})
 	if err != nil {
@@ -293,7 +292,7 @@ func (h *DriverHandlers) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = h.updateUC.Execute(r.Context(), driverapp.UpdateDriverCommand{
-		ID:                    driveragg.DriverID(id),
+		ID:                    driveragg.DriverID(driverID),
 		TenantID:              shared.TenantIDFromContext(r.Context()),
 		FirstName:             driver.FirstName,
 		LastName:              driver.LastName,
@@ -317,7 +316,7 @@ func (h *DriverHandlers) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		h.renderFragment(w, r, "driver_view.html", nil)
 		return
 	}
-	http.Redirect(w, r, "/drivers/"+id, http.StatusSeeOther)
+	redirectLocal(w, r, "/drivers/"+driverID)
 }
 
 func strPtr(s string) *string {
@@ -327,10 +326,7 @@ func strPtr(s string) *string {
 	return &s
 }
 
-// UpdateMyStatus lets the authenticated driver flip their own duty status
-// from the mobile app (FleetBase-style online/offline toggle).
-// 'on_trip' is deliberately rejected here: it is system-controlled by the
-// trip lifecycle (start/complete), never hand-set.
+// UpdateMyStatus flips the driver's duty status; 'on_trip' is system-controlled.
 func (h *DriverHandlers) UpdateMyStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	session, ok := h.getUserFromContext(r)
@@ -355,6 +351,10 @@ func (h *DriverHandlers) UpdateMyStatus(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.init()
+
+	if !tenantDriverGate(h, w, r, session.UserID) {
+		return
+	}
 
 	driverID, err := h.self.UpdateMyStatus(r.Context(), session.UserID, req.Status)
 	if err != nil {
@@ -381,7 +381,8 @@ func (h *DriverHandlers) ReportIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(10 << 20); err != nil && err != http.ErrNotMultipart {
+	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBodyBytes)
+	if err := r.ParseMultipartForm(10 << 20); err != nil && err != http.ErrNotMultipart { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		writeJSONError(w, http.StatusBadRequest, "invalid form")
 		return
 	}

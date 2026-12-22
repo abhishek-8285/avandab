@@ -1,0 +1,108 @@
+{{template "page_header.html" (dict "Title" .Title "Subtitle" "Saved pickup, drop or contact location" "BackHref" "/address-book" "BackLabel" "Address Book")}}
+
+{{if .FlashError}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.FlashError}}</div>
+{{end}}
+
+<form method="POST" action="{{if .IsEdit}}/address-book/{{.EntryID}}{{else}}/address-book{{end}}" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+            <label for="ab-party-type" class="block text-xs font-semibold text-secondary mb-1">Party type</label>
+            {{$pt := printf "%s" .Input.PartyType}}
+            <select id="ab-party-type" name="party_type" class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+                <option value="customer" {{if eq $pt "customer"}}selected{{end}}>Customer</option>
+                <option value="facility" {{if eq $pt "facility"}}selected{{end}}>Facility / depot</option>
+                <option value="driver" {{if eq $pt "driver"}}selected{{end}}>Driver</option>
+                <option value="vendor" {{if eq $pt "vendor"}}selected{{end}}>Vendor</option>
+                <option value="other" {{if eq $pt "other"}}selected{{end}}>Other</option>
+            </select>
+        </div>
+        <div>
+            <label for="ab-label" class="block text-xs font-semibold text-secondary mb-1">Label</label>
+            <input id="ab-label" name="label" value="{{.Input.Label}}" placeholder="Head office, Gate 2, Billing contact"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-customer" class="block text-xs font-semibold text-secondary mb-1">Customer</label>
+            <select id="ab-customer" name="customer_id" class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+                <option value="">— none —</option>
+                {{range .Parties.Customers}}<option value="{{.ID}}" {{if eq .ID $.Input.CustomerID}}selected{{end}}>{{.Name}}</option>{{end}}
+            </select>
+        </div>
+        <div>
+            <label for="ab-facility" class="block text-xs font-semibold text-secondary mb-1">Facility / depot</label>
+            <select id="ab-facility" name="facility_id" class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+                <option value="">— none —</option>
+                {{range .Parties.Facilities}}<option value="{{.ID}}" {{if eq .ID $.Input.FacilityID}}selected{{end}}>{{.Name}}</option>{{end}}
+            </select>
+        </div>
+        <div>
+            <label for="ab-contact-name" class="block text-xs font-semibold text-secondary mb-1">Contact name</label>
+            <input id="ab-contact-name" name="contact_name" value="{{.Input.ContactName}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-contact-phone" class="block text-xs font-semibold text-secondary mb-1">Contact phone</label>
+            <input id="ab-contact-phone" name="contact_phone" value="{{.Input.ContactPhone}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div class="sm:col-span-2">
+            <label for="ab-contact-email" class="block text-xs font-semibold text-secondary mb-1">Contact email</label>
+            <input id="ab-contact-email" type="email" name="contact_email" value="{{.Input.ContactEmail}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div class="sm:col-span-2">
+            <label for="ab-addr1" class="block text-xs font-semibold text-secondary mb-1">Address line 1</label>
+            <input id="ab-addr1" name="address_line1" value="{{.Input.AddressLine1}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div class="sm:col-span-2">
+            <label for="ab-addr2" class="block text-xs font-semibold text-secondary mb-1">Address line 2</label>
+            <input id="ab-addr2" name="address_line2" value="{{.Input.AddressLine2}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-city" class="block text-xs font-semibold text-secondary mb-1">City</label>
+            <input id="ab-city" name="city" value="{{.Input.City}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-state" class="block text-xs font-semibold text-secondary mb-1">State</label>
+            <input id="ab-state" name="state" value="{{.Input.State}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-pincode" class="block text-xs font-semibold text-secondary mb-1">Pincode</label>
+            <input id="ab-pincode" name="pincode" value="{{.Input.Pincode}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-country" class="block text-xs font-semibold text-secondary mb-1">Country</label>
+            <input id="ab-country" name="country" value="{{if .Input.Country}}{{.Input.Country}}{{else}}IN{{end}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-lat" class="block text-xs font-semibold text-secondary mb-1">Latitude</label>
+            <input id="ab-lat" name="latitude" value="{{derefNum .Input.Latitude}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div>
+            <label for="ab-lng" class="block text-xs font-semibold text-secondary mb-1">Longitude</label>
+            <input id="ab-lng" name="longitude" value="{{derefNum .Input.Longitude}}"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <div class="sm:col-span-2">
+            <label for="ab-tags" class="block text-xs font-semibold text-secondary mb-1">Tags <span class="font-normal text-text-muted">(comma separated)</span></label>
+            <input id="ab-tags" name="tags" value="{{join .Input.Tags ", "}}" placeholder="pickup, billing, north-zone"
+                   class="w-full px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm text-on-surface">
+        </div>
+        <label class="sm:col-span-2 inline-flex items-center gap-2 text-sm text-secondary">
+            <input type="checkbox" name="is_default" value="1" {{if .Input.IsDefault}}checked{{end}} class="rounded border-border-subtle">
+            Default address for this party (replaces the current default)
+        </label>
+    </div>
+    <div class="flex justify-end gap-3 pt-5 mt-2 border-t border-border-subtle">
+        <a href="/address-book" class="px-4 py-2 border border-border-subtle text-sm font-semibold rounded-lg hover:bg-surface-container-low transition">Cancel</a>
+        <button type="submit" class="px-4 py-2 bg-primary text-on-primary text-sm font-semibold rounded-lg hover:bg-primary/90 transition">{{if .IsEdit}}Save changes{{else}}Add address{{end}}</button>
+    </div>
+</form>

@@ -1,0 +1,74 @@
+<div id="payment-requests" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 flex-wrap">
+        <div>
+            <h2 class="text-sm font-bold text-on-surface">Payment requests</h2>
+            <p class="text-xs text-text-muted">Automated or manual pay-link messages, deduplicated per day.</p>
+        </div>
+        <form method="post" action="/invoices/{{.InvoiceID}}/payment-requests" class="flex items-center gap-2">
+            <select name="channel" class="rounded-md border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs font-semibold">
+                <option value="email">Email</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="sms">SMS</option>
+            </select>
+            <button type="submit" class="inline-flex items-center gap-1.5 rounded-full bg-primary text-on-primary px-3 py-1.5 text-xs font-semibold hover:bg-primary/90 transition">
+                Send payment request
+            </button>
+        </form>
+    </div>
+    {{if .Requests}}
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-border-subtle">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">Channel</th>
+                    <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">Trigger</th>
+                    <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">Status</th>
+                    <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">Recipient</th>
+                    <th class="px-4 py-2.5 text-right text-eyebrow text-text-muted">Amount</th>
+                    <th class="px-4 py-2.5 text-left text-eyebrow text-text-muted">Queued</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Requests}}
+                <tr class="hover:bg-surface-container-low/50 transition-colors">
+                    <td class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-secondary">{{.Channel}}</td>
+                    <td class="px-3 py-2 text-xs text-text-muted">{{.Trigger}}</td>
+                    <td class="px-3 py-2">
+                        <span class="inline-flex px-2 py-0.5 rounded-full bg-surface-container border border-border-subtle text-[11px] font-semibold uppercase tracking-wide">{{if .ProviderState}}{{.ProviderState}}{{else}}{{.Status}}{{end}}</span>
+                        {{if .Outcome}}<span class="ml-1 text-[11px] text-text-muted">{{.Outcome}}</span>{{end}}
+                    </td>
+                    <td class="px-3 py-2 text-xs font-data-mono text-text-muted">{{.Recipient}}</td>
+                    <td class="px-3 py-2 text-sm text-right tabular-nums" data-numeric>₹{{printf "%.2f" (div .AmountMinor 100.0)}}</td>
+                    <td class="px-3 py-2 text-xs tabular-nums text-text-muted">{{datetime .CreatedAt}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <p class="px-5 py-6 text-center text-sm text-text-muted">No payment requests yet.</p>
+    {{end}}
+    {{if .Settings}}
+    <form method="post" action="/invoices/payment-request-settings" class="px-5 py-4 border-t border-border-subtle grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+        <label class="flex items-center gap-2 text-xs font-semibold text-on-surface">
+            <input type="checkbox" name="enabled" value="true" {{if .Settings.Enabled}}checked{{end}} class="rounded border-border-subtle">
+            Automatic reminders
+        </label>
+        <label class="text-xs font-semibold text-text-muted">Before due (days)
+            <input type="number" min="0" max="30" name="before_due_days" value="{{.Settings.BeforeDueDays}}" class="mt-1 w-full rounded-md border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-text-muted">Overdue cadence (days)
+            <input type="number" min="1" max="30" name="overdue_cadence_days" value="{{.Settings.OverdueCadenceDays}}" class="mt-1 w-full rounded-md border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-sm">
+        </label>
+        <div class="flex items-center gap-3 flex-wrap">
+            {{range .ChannelOptions}}
+            <label class="flex items-center gap-1 text-xs font-semibold text-on-surface">
+                <input type="checkbox" name="channels" value="{{.Name}}" {{if .Checked}}checked{{end}} class="rounded border-border-subtle">
+                {{.Name}}
+            </label>
+            {{end}}
+            <button type="submit" class="ml-auto inline-flex items-center rounded-full border border-border-subtle px-3 py-1.5 text-xs font-semibold hover:bg-surface-container-low transition">Save cadence</button>
+        </div>
+    </form>
+    {{end}}
+</div>

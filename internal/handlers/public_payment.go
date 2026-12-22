@@ -1,19 +1,19 @@
 package handlers
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	paymentapp "transport-app/internal/payment/application"
+	"transport-app/internal/payrequest"
 	"transport-app/internal/shared"
 )
 
@@ -31,6 +31,10 @@ type (
 // PublicPay renders the customer-facing invoice payment page (GET /pay/{invoiceId}).
 func (h *PaymentHandlers) PublicPay(w http.ResponseWriter, r *http.Request) {
 	h.init()
+	// Public, link-shared page: never leak the invoice URL through Referer or
+	// intermediaries, and never let a shared cache retain billing identity.
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
 	invoiceID := chi.URLParam(r, "invoiceId")
 	if invoiceID == "" {
 		invoiceID = chi.URLParam(r, "id")
@@ -54,6 +58,10 @@ func (h *PaymentHandlers) PublicPay(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("paid") == "true" {
 		data.Success = true
 	}
+
+	// Outcome tracking: a customer opening the public page marks the latest
+	// delivered request as opened (best effort, never blocks the page).
+	h.markPayRequestOpened(r, invoiceID)
 
 	if wantsJSON(r) || r.URL.Query().Get("format") == "json" {
 		w.Header().Set("Content-Type", "application/json")
@@ -119,9 +127,10 @@ func (h *PaymentHandlers) PublicRazorpayOrder(w http.ResponseWriter, r *http.Req
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "invoice has no outstanding balance"})
 		default:
+			slog.Error("razorpay order creation failed", "invoice_id", canonicalID, "error", err)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to create razorpay order", "details": err.Error()})
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to create razorpay order"})
 		}
 		return
 	}
@@ -226,7 +235,7 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 	})
 	if err != nil {
 		switch {
-		case errors.Is(err, paymentapp.ErrRazorpayNotConfigured):
+		case errors.Is(err, paymentapp.ErrRazorpayNotConfigured), errors.Is(err, paymentapp.ErrRazorpayGatewayNotConfigured):
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "razorpay not configured"})
@@ -245,11 +254,14 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 		default:
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to verify razorpay payment", "details": err.Error()})
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to verify razorpay payment"})
 		}
 		return
 	}
 
+	if h.DB != nil {
+		_ = payrequest.NewService(h.DB).ResolvePaid(ctx, canonicalID)
+	}
 	if wantsJSON(r) || strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -261,44 +273,5 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/pay/%s?paid=true", canonicalID), http.StatusSeeOther)
-}
-
-func (h *PaymentHandlers) loadPublicPayData(ctx context.Context, invoiceID string) (*PublicPayData, error) {
-	data, err := h.publicPayQueries().LoadPublicPay(ctx, invoiceID)
-	if err != nil {
-		return nil, err
-	}
-	if h.Config != nil {
-		data.RazorpayKeyID = h.Config.RazorpayKeyID
-	}
-	return data, nil
-}
-
-// publicPayQueries wires the public payment read model lazily: handlers built
-// outside App construction (characterization tests) call loadPublicPayData
-// directly, so the nil guard lives here as well as in init.
-func (h *PaymentHandlers) publicPayQueries() *paymentapp.PublicPaymentQueries {
-	if h.publicPay == nil {
-		h.publicPay = paymentapp.NewPublicPaymentQueries(h.DB)
-	}
-	return h.publicPay
-}
-
-func (h *PaymentHandlers) renderPublicPaymentTemplate(w http.ResponseWriter, r *http.Request, name string, data interface{}) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-
-	if h.App == nil || h.App.Templates == nil {
-		http.Error(w, "templates not initialized", http.StatusInternalServerError)
-		return
-	}
-	tmpl := h.App.templatesFor(r).Lookup(name)
-	if tmpl == nil {
-		http.Error(w, fmt.Sprintf("template %q not found", name), http.StatusInternalServerError)
-		return
-	}
-	if err := tmpl.Execute(w, data); err != nil {
-		http.Error(w, fmt.Sprintf("template error: %v", err), http.StatusInternalServerError)
-	}
+	http.Redirect(w, r, "/pay/"+url.PathEscape(canonicalID)+"?paid=true", http.StatusSeeOther)
 }

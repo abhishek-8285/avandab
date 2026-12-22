@@ -27,7 +27,18 @@ CREATE TABLE vehicles (
     vehicle_number TEXT NOT NULL,
     model TEXT,
     capacity INTEGER,
+    vehicle_type TEXT NOT NULL DEFAULT 'truck',
     status TEXT NOT NULL DEFAULT 'available'
+);
+CREATE TABLE vehicle_truck_profiles (
+    vehicle_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    vehicle_class TEXT NOT NULL DEFAULT 'truck_2axle',
+    axle_count INTEGER NOT NULL DEFAULT 2,
+    height_m REAL NOT NULL DEFAULT 0,
+    weight_kg REAL NOT NULL DEFAULT 0,
+    length_m REAL NOT NULL DEFAULT 0,
+    hazmat_allowed INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE route_optimization_jobs (
     id TEXT PRIMARY KEY,
@@ -87,6 +98,58 @@ func TestRouteOptimizationService_VehiclesForOptimization(t *testing.T) {
 
 	assert.Empty(t, svc.VehiclesForOptimization(ctx, "tenant-unknown"))
 	assert.Empty(t, NewRouteOptimizationService(nil).VehiclesForOptimization(ctx, "tenant-1"))
+}
+
+// The vehicle master lookup is tenant-scoped and joins the truck profile
+// satellite; foreign-tenant, blocked and unknown ids are fail-closed.
+func TestRouteOptimizationService_VehicleTruckProfileTenantScoped(t *testing.T) {
+	db := newRouteOptimizationTestDB(t)
+	ctx := context.Background()
+	mustExecRouteOpt(t, db, `INSERT INTO vehicles (id, tenant_id, registration_number, vehicle_number, capacity, vehicle_type, status) VALUES
+		('v-1', 'tenant-1', 'REG-1', 'MH-01', 25, 'truck', 'available'),
+		('v-blocked', 'tenant-1', 'REG-0', 'MH-00', 20, 'truck', 'blocked'),
+		('v-2', 'tenant-2', 'REG-2', 'KA-02', 20, 'tempo', 'available')`)
+	mustExecRouteOpt(t, db, `INSERT INTO vehicle_truck_profiles (vehicle_id, tenant_id, vehicle_class, axle_count, height_m, weight_kg, length_m, hazmat_allowed) VALUES
+		('v-1', 'tenant-1', 'truck_4axle', 4, 4.2, 35000, 15.5, 1),
+		('v-2', 'tenant-2', 'lcv', 2, 2.8, 7000, 6.0, 0)`)
+
+	svc := NewRouteOptimizationService(db)
+	veh, err := svc.VehicleForOptimization(ctx, "tenant-1", "v-1")
+	require.NoError(t, err)
+	assert.Equal(t, "v-1", veh.ID)
+	assert.Equal(t, "truck_4axle", veh.TruckClass)
+	assert.Equal(t, 4, veh.Axles)
+	assert.Equal(t, 4.2, veh.HeightM)
+	assert.Equal(t, 35000.0, veh.WeightKG)
+	assert.Equal(t, 15.5, veh.LengthM)
+	assert.True(t, veh.Hazmat)
+	assert.Equal(t, "truck_4axle", string(veh.TruckProfile().Class))
+
+	// A vehicle with no satellite row still resolves through vehicle_type.
+	_, err = db.ExecContext(ctx, `INSERT INTO vehicles (id, tenant_id, registration_number, vehicle_number, capacity, vehicle_type, status)
+		VALUES ('v-noprof', 'tenant-1', 'REG-9', 'MH-09', 10, 'tempo', 'available')`)
+	require.NoError(t, err)
+	noprof, err := svc.VehicleForOptimization(ctx, "tenant-1", "v-noprof")
+	require.NoError(t, err)
+	assert.Equal(t, 0, noprof.Axles)
+	assert.Equal(t, "lcv", string(noprof.TruckProfile().Class), "vehicle_type tempo maps to lcv")
+
+	// Foreign tenant, blocked and unknown ids never leak.
+	for _, tc := range []struct{ tenant, id string }{
+		{"tenant-1", "v-2"},
+		{"tenant-1", "v-blocked"},
+		{"tenant-1", "v-missing"},
+		{"tenant-unknown", "v-1"},
+	} {
+		_, err := svc.VehicleForOptimization(ctx, tc.tenant, tc.id)
+		assert.ErrorIs(t, err, sql.ErrNoRows, "tenant %s id %s", tc.tenant, tc.id)
+	}
+
+	// The dropdown list joins the satellite profile too.
+	list := svc.VehiclesForOptimization(ctx, "tenant-1")
+	require.Len(t, list, 2)
+	assert.Equal(t, "truck_4axle", list[0].TruckClass, "ordered by registration number")
+	assert.Equal(t, 4, list[0].Axles)
 }
 
 func TestRouteOptimizationService_CreateJobAndLifecycle(t *testing.T) {

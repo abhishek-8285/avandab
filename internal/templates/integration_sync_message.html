@@ -1,0 +1,33 @@
+<div class="space-y-5 max-w-[1100px] mx-auto">
+    <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">SAP Sync Message</h1>
+            <p class="text-sm text-secondary mt-1 font-data-mono">{{.Message.ID}}</p>
+        </div>
+        <a href="/accounting/sap" class="text-xs font-semibold text-primary hover:underline">← Back to sync</a>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 space-y-3">
+            <h2 class="text-sm font-semibold text-on-surface">Message</h2>
+            <dl class="grid grid-cols-3 gap-y-2 text-xs">
+                <dt class="text-text-muted col-span-1">Direction</dt><dd class="col-span-2 font-data-mono uppercase">{{.Message.Direction}}</dd>
+                <dt class="text-text-muted col-span-1">Entity</dt><dd class="col-span-2">{{.Message.EntityType}} / <span class="font-data-mono">{{.Message.EntityID}}</span></dd>
+                <dt class="text-text-muted col-span-1">Idempotency</dt><dd class="col-span-2 font-data-mono break-all">{{.Message.IdempotencyKey}}</dd>
+                <dt class="text-text-muted col-span-1">Status</dt><dd class="col-span-2 font-semibold">{{.Message.Status}}</dd>
+                <dt class="text-text-muted col-span-1">Attempts</dt><dd class="col-span-2 tabular-nums">{{.Message.Attempts}}</dd>
+                <dt class="text-text-muted col-span-1">External ID</dt><dd class="col-span-2 font-data-mono">{{if .Message.ExternalID}}{{.Message.ExternalID}}{{else}}—{{end}}</dd>
+                <dt class="text-text-muted col-span-1">Error code</dt><dd class="col-span-2 font-data-mono">{{if .Message.ErrorCode}}{{.Message.ErrorCode}}{{else}}—{{end}}</dd>
+                <dt class="text-text-muted col-span-1">Last error</dt><dd class="col-span-2 text-rose-strong break-words">{{if .Message.LastError}}{{.Message.LastError}}{{else}}—{{end}}</dd>
+                <dt class="text-text-muted col-span-1">Created</dt><dd class="col-span-2 tabular-nums">{{.Message.CreatedDisplay}}</dd>
+                <dt class="text-text-muted col-span-1">Last attempt</dt><dd class="col-span-2 tabular-nums">{{.Message.LastAttemptDisplay}}</dd>
+                <dt class="text-text-muted col-span-1">Next attempt</dt><dd class="col-span-2 tabular-nums">{{.Message.NextAttemptDisplay}}</dd>
+            </dl>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface mb-3">Payload</h2>
+            <pre class="text-xs font-data-mono bg-surface-container-low border border-border-subtle rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all">{{.Message.PayloadJSON}}</pre>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,106 @@
+{{define "vendor_view.html"}}
+{{template "page_header.html" (dict "Title" .Vendor.Name "Subtitle" .Vendor.VendorCode "BackHref" "/vendors" "BackLabel" "Vendors")}}
+{{if .FlashError}}<div class="mb-4 rounded-lg border border-red-line bg-red-soft px-4 py-2 text-sm text-red-mid">{{.FlashError}}</div>{{end}}
+{{if .FlashSuccess}}<div class="mb-4 rounded-lg border border-status-success/30 bg-status-success/10 px-4 py-2 text-sm text-status-success">{{.FlashSuccess}}</div>{{end}}
+{{if .InviteLink}}
+<div class="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+    <div class="font-medium">Invite text-primary hover:underline for {{.InviteEmail}} (single use, 72h)</div>
+    <code class="break-all text-xs">{{.InviteLink}}</code>
+</div>
+{{end}}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+    <div class="lg:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <div class="flex items-center justify-between gap-3 mb-3">
+            <h2 class="text-sm font-semibold uppercase text-text-muted">Vendor</h2>
+            <span class="badge {{statusBadge .Vendor.Status}}">{{.Vendor.Status}}</span>
+        </div>
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <div><dt class="text-xs text-text-muted">Type</dt><dd>{{.Vendor.VendorType}}</dd></div>
+            <div><dt class="text-xs text-text-muted">GSTIN</dt><dd>{{.Vendor.GSTIN}}</dd></div>
+            <div><dt class="text-xs text-text-muted">Contact</dt><dd>{{.Vendor.ContactPerson}}</dd></div>
+            <div><dt class="text-xs text-text-muted">Email / phone</dt><dd>{{.Vendor.ContactEmail}} {{.Vendor.ContactPhone}}</dd></div>
+            <div class="sm:col-span-2"><dt class="text-xs text-text-muted">Address</dt><dd>{{.Vendor.Address}} {{.Vendor.City}} {{.Vendor.State}} {{.Vendor.Pincode}}</dd></div>
+            {{if .Vendor.BlacklistReason}}<div class="sm:col-span-2"><dt class="text-xs text-text-muted">Blacklist reason</dt><dd>{{.Vendor.BlacklistReason}}</dd></div>{{end}}
+        </dl>
+
+        <form method="POST" action="/vendors/{{.Vendor.ID}}/edit" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-border-subtle pt-4">
+            <input name="name" value="{{.Vendor.Name}}" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm" placeholder="Name">
+            <input name="contact_email" value="{{.Vendor.ContactEmail}}" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm" placeholder="Contact email">
+            <input name="contact_phone" value="{{.Vendor.ContactPhone}}" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm" placeholder="Phone">
+            <input name="city" value="{{.Vendor.City}}" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm" placeholder="City">
+            <div class="sm:col-span-2 flex justify-end">{{template "btn.html" (dict "Label" "Save" "Type" "submit" "Size" "sm")}}</div>
+        </form>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-3">Status</h2>
+        <form method="POST" action="/vendors/{{.Vendor.ID}}/status" class="flex flex-col gap-2">
+            <select name="status" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+                {{range $st := list "ACTIVE" "INACTIVE" "SUSPENDED" "BLACKLISTED" "DELETED"}}
+                <option value="{{$st}}" {{if eq $.Vendor.Status $st}}selected{{end}}>{{$st}}</option>
+                {{end}}
+            </select>
+            <input name="reason" placeholder="Reason (blacklist/delete)" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+            {{template "btn.html" (dict "Label" "Apply" "Type" "submit" "Size" "sm")}}
+        </form>
+        <p class="text-xs text-text-muted mt-2">DELETED is a soft delete; the row is kept for audit.</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-3">Documents</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="text-left text-xs text-text-muted"><tr><th class="py-1">Type</th><th>Expiry</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    {{range .Documents}}
+                    <tr class="border-t border-border-subtle">
+                        <td class="py-2">{{.DocumentType}}<div class="text-xs text-text-muted">{{.DocumentNumber}}</div></td>
+                        <td>{{if .ExpiresAt}}{{date_only_opt .ExpiresAt}}{{else}}—{{end}}</td>
+                        <td><span class="badge {{statusBadge .VerificationStatus}}">{{.VerificationStatus}}</span></td>
+                        <td class="text-right">
+                            {{if or (eq .VerificationStatus "PENDING") (eq .VerificationStatus "REJECTED")}}
+                            <form method="POST" action="/vendors/{{$.Vendor.ID}}/documents/{{.ID}}/review" class="inline-flex gap-1">
+                                <button name="status" value="VERIFIED" class="text-xs px-2 py-1 rounded-full bg-status-success/10 text-status-success border border-status-success/30">Verify</button>
+                                <button name="status" value="REJECTED" class="text-xs px-2 py-1 rounded-full bg-red-soft text-red-mid border border-red-line">Reject</button>
+                            </form>
+                            {{end}}
+                        </td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="4" class="py-6 text-center text-text-muted">No documents.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold uppercase text-text-muted mb-3">Portal users</h2>
+        <table class="w-full text-sm mb-3">
+            <tbody>
+                {{range .Members}}
+                <tr class="border-t border-border-subtle">
+                    <td class="py-2">{{.Name}}<div class="text-xs text-text-muted">{{.Email}}</div></td>
+                    <td><span class="badge badge-neutral">{{.PortalRole}}</span></td>
+                    <td class="text-xs text-text-muted">{{.Status}}</td>
+                </tr>
+                {{else}}
+                <tr><td class="py-4 text-text-muted">No portal users yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+        <form method="POST" action="/vendors/{{.Vendor.ID}}/users" class="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-border-subtle pt-3">
+            <input name="email" type="email" required placeholder="user@carrier.com" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+            <input name="name" placeholder="Name" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+            <input name="phone" placeholder="Phone" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+            <select name="portal_role" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2 text-sm">
+                {{range .PortalRoles}}<option value="{{.}}">{{.}}</option>{{end}}
+            </select>
+            <div class="sm:col-span-2 flex justify-end">{{template "btn.html" (dict "Label" "Invite user" "Type" "submit" "Size" "sm")}}</div>
+        </form>
+    </div>
+</div>
+{{end}}

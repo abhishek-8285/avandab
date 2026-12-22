@@ -1,0 +1,62 @@
+{{template "page_header.html" (dict "Title" "Vehicle Inspections" "Subtitle" "Paperless pre-trip and post-trip checks with photo evidence and e-signature")}}
+
+<div class="flex flex-wrap items-center gap-2 mb-5">
+    {{if can .User "maintenance" "create"}}
+    <a href="/inspections/new" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition">
+        <span>Start inspection</span>
+    </a>
+    {{end}}
+    {{if can .User "maintenance" "read"}}
+    <a href="/inspections/templates" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-low transition">
+        <span>Templates</span>
+    </a>
+    {{end}}
+    {{if can .User "maintenance" "update"}}
+    <a href="/inspections/review" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-low transition">
+        <span>Review queue</span>
+    </a>
+    {{end}}
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+    <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Inspection runs</h2>
+        <span class="text-xs text-text-muted">{{.Total}} total</span>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="rtable w-full text-left text-sm">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="th-cell">Vehicle</th>
+                    <th class="th-cell">Template</th>
+                    <th class="th-cell">Status</th>
+                    <th class="th-cell">Result</th>
+                    <th class="th-cell">Started</th>
+                    <th class="th-cell-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Inspections}}
+                <tr class="hover:bg-surface-container-low transition-colors">
+                    <td data-label="Vehicle" class="px-3 py-2 text-sm font-semibold">{{index $.VehicleLabels .VehicleID}}</td>
+                    <td data-label="Template" class="px-3 py-2 text-sm text-secondary">{{.TemplateName}}</td>
+                    <td data-label="Status" class="px-3 py-2">
+                        <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
+                            {{if eq .Status "draft"}}bg-surface-container-low border-border-subtle text-secondary
+                            {{else if eq .Status "submitted"}}bg-amber-soft border-amber-line text-amber-mid
+                            {{else if eq .Status "approved"}}bg-status-success/10 border-status-success/30 text-status-success
+                            {{else}}bg-red-soft border-red-line text-red-mid{{end}}">{{.Status}}</span>
+                    </td>
+                    <td data-label="Result" class="px-3 py-2 text-sm font-semibold capitalize">{{if .Result}}{{.Result}}{{else}}—{{end}}</td>
+                    <td data-label="Started" class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.StartedAt.Format "02-01-2006 15:04"}}</td>
+                    <td class="px-3 py-2 text-right">
+                        <a href="/inspections/{{.ID}}" class="text-primary text-xs font-semibold hover:underline">Open</a>
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="6" class="px-4 py-8 text-center text-sm text-text-muted">No inspections yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

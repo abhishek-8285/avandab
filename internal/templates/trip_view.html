@@ -8,18 +8,19 @@
             <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-violet-500 to-cyan-400 opacity-80"></div>
             <div class="p-5 flex justify-between items-start gap-4 flex-wrap">
                 <div class="min-w-0">
-                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-on-surface font-display inline-flex items-center gap-2 flex-wrap">
+                    <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-on-surface font-display inline-flex items-center gap-2 flex-wrap">
                         {{.Trip.RouteSource}}
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-secondary shrink-0"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                         {{.Trip.RouteDestination}}
                     </h1>
                     <div class="flex items-center gap-3 mt-1 flex-wrap">
-                        <span class="font-data-mono text-sm font-bold text-primary tabular-nums">{{.Trip.TripNumber}}</span>
-                        <span class="status-badge inline-flex items-center gap-1.5 px-2 py-1 text-xs font-bold rounded-full {{statusBadge .Trip.Status}}"><span class="w-1.5 h-1.5 rounded-full bg-current opacity-60"></span>{{.Trip.Status}}</span>
+                        <span class="font-data-mono text-sm font-semibold text-primary tabular-nums">{{.Trip.TripNumber}}</span>
+                        <span class="status-badge inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold rounded-full {{statusBadge .Trip.Status}}"><span class="w-1.5 h-1.5 rounded-full bg-current opacity-60"></span>{{.Trip.Status}}</span>
                         <span class="text-xs text-text-muted">· Created <span class="tabular-nums">{{datetime .Trip.CreatedAt}}</span></span>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap shrink-0">
+                    <a href="/documents/challans?trip_id={{.Trip.ID}}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-low hover:border-primary/20 hover:shadow-sm transition text-decoration-none">Documents</a>
                     <a href="/trips/{{.Trip.ID}}/playback" hx-boost="false" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-low hover:border-primary/20 hover:shadow-sm transition text-decoration-none" title="{{t "tr.playback_tip"}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><polygon points="5 3 19 12 5 21 5 3"/><circle cx="12" cy="12" r="10" opacity="0.15"/></svg> {{t "tr.playback"}}</a>
                     {{template "btn.html" (dict "Label" (t "tr.edit") "Href" (printf "/trips/%s/edit" .Trip.ID) "Variant" "secondary" "Size" "sm" "Icon" "edit")}}
                 </div>
@@ -54,6 +55,84 @@
         {{if .Stops}}
         {{template "multistop_timeline.html" (dict "Mode" "dispatcher" "Stops" .Stops "CurrentStop" .CurrentStop "Progression" .Progression)}}
         {{end}}
+
+        {{if .Trip.TAT}}
+        <section class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="tat-forecast">
+            <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-semibold text-on-surface">TAT forecast</h3>
+                    <p class="text-xs text-text-muted">Predicted turnaround from facility, stop type, hour and vehicle type history{{if .Trip.TAT.FacilityID}} · facility {{.Trip.TAT.FacilityID}}{{end}}</p>
+                </div>
+                <span class="text-xs font-mono bg-surface-container px-2.5 py-1 rounded-full text-secondary font-semibold" data-numeric>~{{.Trip.TAT.TotalMinutes}} MIN</span>
+            </div>
+            {{if .Trip.TAT.Stops}}
+            <div class="overflow-x-auto">
+                <table class="rtable min-w-full divide-y divide-border-subtle">
+                    <thead class="bg-surface-container-low">
+                        <tr>
+                            <th class="px-4 py-2 text-left text-eyebrow text-text-muted">Stop</th>
+                            <th class="px-4 py-2 text-right text-eyebrow text-text-muted">Expected</th>
+                            <th class="px-4 py-2 text-right text-eyebrow text-text-muted">Range</th>
+                            <th class="px-4 py-2 text-left text-eyebrow text-text-muted">Basis</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle text-xs text-on-surface">
+                        {{range .Trip.TAT.Stops}}
+                        <tr>
+                            <td class="px-4 py-2 font-semibold">#{{.StopSequence}} {{.StopType}} <span class="text-text-muted font-normal">{{.Status}}</span></td>
+                            <td class="px-4 py-2 text-right font-mono font-semibold" data-numeric>{{.Prediction.ExpectedMinutes}} min</td>
+                            <td class="px-4 py-2 text-right font-mono text-secondary" data-numeric>{{.Prediction.LowMinutes}}–{{.Prediction.HighMinutes}}</td>
+                            <td class="px-4 py-2 text-secondary">{{.Prediction.Basis}} · n={{.Prediction.SampleCount}} · conf {{printf "%.2f" .Prediction.Confidence}}</td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+            {{end}}
+        </section>
+        {{end}}
+
+        <!-- Secondary jobs: sub-legs under this primary trip -->
+        <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="legs" data-m-open="0" open>
+            <summary class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                    <h3 class="text-sm font-semibold text-on-surface">Secondary Legs</h3>
+                    <p class="text-xs text-text-muted">Feeder, onward, shuttle, transshipment and return sub-jobs</p>
+                </div>
+                <div class="flex items-center gap-3">
+                <span class="inline-flex px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{if .Legs}}{{len .Legs}}{{else}}0{{end}}</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="vsec-chev w-4 h-4 shrink-0 text-text-muted"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+            </summary>
+            <div class="p-5 space-y-4">
+                {{if .Trip.ParentTripID}}
+                <p class="text-sm text-text-muted">This trip is a <span class="font-bold uppercase">{{.Trip.LegType}}</span> leg #{{.Trip.LegSequence}} of <a class="text-primary hover:underline text-decoration-none font-data-mono" href="/trips/{{nullString .Trip.ParentTripID}}">{{nullString .Trip.ParentTripID}}</a>.</p>
+                {{end}}
+                {{template "trip_legs_list.html" (dict "Legs" .Legs)}}
+                {{if not .Trip.ParentTripID}}
+                <form method="post" action="/trips/{{.Trip.ID}}/legs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end border-t border-border-subtle pt-4">
+                    <label class="block text-xs font-semibold text-text-muted">Leg type
+                        <select name="leg_type" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" required>
+                            {{range .LegTypes}}{{if .IsSecondary}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}
+                        </select>
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Route ID
+                        <input name="route_id" value="{{.Trip.RouteID}}" required class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Departure
+                        <input type="datetime-local" name="departure_time" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Sequence
+                        <input type="number" min="1" name="leg_sequence" placeholder="auto" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <label class="block text-xs font-semibold text-text-muted">Remarks
+                        <input name="remarks" class="mt-1 w-full rounded-xl border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                    </label>
+                    <button type="submit" class="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-sm font-bold hover:opacity-90 transition">Add leg</button>
+                </form>
+                {{end}}
+            </div>
+        </details>
 
         {{with .FuelRollup}}
         <details class="vsec bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden" data-section="fuel" data-m-open="0" open>
@@ -270,7 +349,7 @@
                 </div>
                 <div class="flex items-center gap-3">
                     {{if .Kharcha}}<span class="text-sm font-bold text-on-surface tabular-nums" data-numeric>₹{{printf "%.2f" .KharchaTotal}} <span class="text-xs font-normal text-text-muted">{{t "tr.recorded"}}</span></span>{{end}}
-                    <a href="/kharcha/ledger" onclick="event.stopPropagation()" class="text-xs font-semibold text-primary hover:underline text-decoration-none">{{t "tr.full_ledger"}}</a>
+                    {{if can .User "kharcha" "read"}}<a href="/kharcha/ledger" onclick="event.stopPropagation()" class="text-xs font-semibold text-primary hover:underline text-decoration-none">{{t "tr.full_ledger"}}</a>{{end}}
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="vsec-chev w-4 h-4 shrink-0 text-text-muted"><path d="m6 9 6 6 6-6"/></svg>
                 </div>
             </summary>

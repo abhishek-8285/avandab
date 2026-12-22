@@ -421,3 +421,12 @@ func TestEngine_LevelUnitLitres(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, fuelEventsOf(t, db)["refill_detected"])
 }
+
+// TestClampFuel_UnitAware pins M57: percentages clamp to 100, not to the tank
+// capacity, so a small tank does not distort percentage readings.
+func TestClampFuel_UnitAware(t *testing.T) {
+	assert.Equal(t, 100.0, clampFuel(120, 45, "percent"), "percent reading clamps to 100")
+	assert.Equal(t, 80.0, clampFuel(80, 45, "percent"), "percent reading below 100 is untouched")
+	assert.Equal(t, 45.0, clampFuel(120, 45, "litres"), "litre reading clamps to tank capacity")
+	assert.Equal(t, 0.0, clampFuel(-3, 45, "percent"))
+}

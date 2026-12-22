@@ -147,6 +147,11 @@ func DecodeAIS140Packet(raw string) (*RawFrame, error) {
 		return nil, errors.New("ais140: empty imei")
 	}
 
+	// A frame is a valid fix only when it carries a plausible position.
+	// Previously every frame was marked valid, so a no-fix packet (zero or
+	// out-of-range coordinates) advanced the trail with a bogus point.
+	validFix = !(lat == 0 && lng == 0) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180
+
 	motion := speed > 2.0
 	frame := &RawFrame{
 		IMEI:       imei,

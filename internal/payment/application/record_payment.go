@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	invoiceDomain "transport-app/internal/invoice/domain"
@@ -16,6 +17,12 @@ import (
 
 var ErrInvoiceNotFound = errors.New("invoice not found")
 var ErrPaymentExceedsBalance = errors.New("payment exceeds invoice outstanding balance")
+
+// ErrAmbiguousDuplicatePayment rejects a reference-less payment that matches
+// an existing invoice+amount+date. Without a unique reference a retry and a
+// second legitimate installment are indistinguishable, and silently returning
+// success would drop the money.
+var ErrAmbiguousDuplicatePayment = errors.New("a payment for this invoice with the same amount and date already exists; add a unique reference to record another installment")
 
 // RecordPaymentCommand contains parameters to register a payment.
 type RecordPaymentCommand struct {
@@ -99,6 +106,12 @@ func (uc *RecordPaymentUseCase) Execute(ctx context.Context, cmd RecordPaymentCo
 			return err
 		}
 		if !created {
+			// A referenced payment is a genuine replay: return the winner.
+			// Without a reference the match is ambiguous (double-submit vs a
+			// second installment), so refuse instead of silently dropping it.
+			if cmd.Reference == nil || strings.TrimSpace(*cmd.Reference) == "" {
+				return ErrAmbiguousDuplicatePayment
+			}
 			id = payment.ID
 			return nil
 		}

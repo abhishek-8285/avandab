@@ -78,6 +78,7 @@ type RateCard struct {
 	Name                 string       `json:"name"`
 	VendorID             *string      `json:"vendor_id,omitempty"`
 	CustomerID           *string      `json:"customer_id,omitempty"`
+	ClientID             *string      `json:"client_id,omitempty"`
 	RouteID              *string      `json:"route_id,omitempty"`
 	VehicleType          string       `json:"vehicle_type"`
 	BillingBasis         BillingBasis `json:"billing_basis"`
@@ -185,6 +186,7 @@ type CreateRateCardInput struct {
 	Name                 string       `json:"name"`
 	VendorID             *string      `json:"vendor_id,omitempty"`
 	CustomerID           *string      `json:"customer_id,omitempty"`
+	ClientID             *string      `json:"client_id,omitempty"`
 	RouteID              *string      `json:"route_id,omitempty"`
 	VehicleType          string       `json:"vehicle_type"`
 	BillingBasis         BillingBasis `json:"billing_basis"`
@@ -223,6 +225,7 @@ type UpdateRateCardInput struct {
 	DetentionRatePerHour *float64   `json:"detention_rate_per_hour,omitempty"`
 	EffectiveTo          *time.Time `json:"effective_to,omitempty"`
 	IsActive             *bool      `json:"is_active,omitempty"`
+	ClientID             *string    `json:"client_id,omitempty"`
 }
 
 type CreateAuditInput struct {
@@ -275,6 +278,7 @@ type SettleAuditInput struct {
 type RateCardFilter struct {
 	RouteID     string
 	VehicleType string
+	ClientID    string
 	ActiveOnly  bool
 	Search      string
 	Limit       int

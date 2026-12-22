@@ -99,3 +99,14 @@ mobile/ios/
 
 # CI/local audit artifact (breaks porcelain-based gates if committed)
 audit-results.txt
+
+# Local agent/investigation scratch (per-machine, never shipped)
+/investigation.cany/
+/tmp/
+/capture/
+/inbox/
+/craft.json
+/feed.json
+/usage.json
+/gps-sim
+/sqlite2pg

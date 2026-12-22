@@ -1,7 +1,7 @@
 <div class="space-y-5 max-w-[1600px] mx-auto">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
-            <h1 class="text-[22px] sm:text-2xl font-bold tracking-tight text-on-surface font-display">{{t "fl.preventive_maintenance"}}</h1>
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">{{t "fl.preventive_maintenance"}}</h1>
             <p class="text-sm text-secondary mt-1">{{t "fl.schedule_tracking_dtc_diagnostics_and_vehicl"}}</p>
         </div>
         <div class="flex gap-2 flex-wrap shrink-0">
@@ -27,9 +27,9 @@
         <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between flex-wrap gap-2 bg-gradient-to-r from-amber-500/[0.07] to-transparent">
             <div class="flex items-center gap-3">
                 <span class="w-7 h-7 rounded-lg bg-amber-soft border border-amber-line grid place-items-center text-amber-mid"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
-                <h2 class="text-sm font-bold text-on-surface">{{t "fl.vehicles_requiring_maintenance"}}</h2>
+                <h2 class="text-sm font-semibold text-on-surface">{{t "fl.vehicles_requiring_maintenance"}}</h2>
             </div>
-            <span class="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-full bg-amber-500 text-white text-xs font-bold tabular-nums" data-numeric>{{len .DueVehicles}}</span>
+            <span class="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-full bg-amber-500 text-white text-xs font-semibold tabular-nums" data-numeric>{{if .DueVehicles}}{{len .DueVehicles}}{{else}}0{{end}}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="rtable w-full text-left text-sm">
@@ -46,15 +46,15 @@
                 <tbody class="divide-y divide-border-subtle">
                     {{range .DueVehicles}}
                     <tr class="hover:bg-amber-500/[0.04] transition-colors">
-                        <td data-label="{{t "fl.vehicle"}}" class="px-3 py-2 text-sm font-bold tabular-nums">
+                        <td data-label="{{t "fl.vehicle"}}" class="px-3 py-2 text-sm font-semibold tabular-nums">
                             <a href="/vehicles/{{.ID}}" class="text-primary hover:underline">{{.VehicleNumber}}</a>
                         </td>
                         <td data-label="{{t "fl.registration"}}" class="px-3 py-2 text-xs font-semibold text-on-surface uppercase tabular-nums">{{.Registration}}</td>
                         <td data-label="{{t "fl.type"}}" class="px-3 py-2 text-sm capitalize text-secondary">{{.VehicleType}}</td>
-                        <td data-label="{{t "fl.due_since"}}" class="px-3 py-2 text-sm font-bold text-status-warning tabular-nums" data-numeric>{{.DueDate}}</td>
+                        <td data-label="{{t "fl.due_since"}}" class="px-3 py-2 text-sm font-semibold text-status-warning tabular-nums" data-numeric>{{.DueDate}}</td>
                         <td data-label="{{t "fl.dispatch_status"}}" class="px-3 py-2">
                             {{if .IsOverridden}}
-                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-bold" title="{{t "fl.reason"}}: {{.OverrideReason}}">{{t "fl.overridden_by"}} {{.OverrideBy}}</span>
+                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-semibold" title="{{t "fl.reason"}}: {{.OverrideReason}}">{{t "fl.overridden_by"}} {{.OverrideBy}}</span>
                             {{else}}
                             <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-status-alert/10 border border-status-alert/20 text-status-alert font-bold">{{t "fl.blocked"}}</span>
                             {{end}}
@@ -82,11 +82,87 @@
         </div>
     </div>
 
+    <!-- Predictive Maintenance Risk (heuristic, explainable) -->
+    <div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3 bg-gradient-to-r from-violet-500/[0.06] to-transparent">
+            <div class="flex items-center gap-3">
+                <span class="w-7 h-7 rounded-lg bg-surface-container border border-border-subtle grid place-items-center text-on-surface"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg></span>
+                <div>
+                    <h2 class="text-sm font-bold text-on-surface">Predictive Maintenance Risk</h2>
+                    <p class="text-[11px] text-text-muted">Heuristic weighted model (not ML) — every factor is stored and shown.</p>
+                </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{with .RiskScores}}{{len .}}{{else}}0{{end}}</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="rtable w-full text-left text-sm">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="th-cell">Vehicle</th>
+                        <th class="th-cell-right">Score</th>
+                        <th class="th-cell">Band</th>
+                        <th class="th-cell">Recommended action</th>
+                        <th class="th-cell">Factor breakdown</th>
+                        <th class="th-cell-right">Computed</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .RiskScores}}
+                    <tr class="hover:bg-surface-container-low/50 transition-colors">
+                        <td data-label="Vehicle" class="px-3 py-2 text-xs font-data-mono font-bold text-primary tabular-nums">
+                            <a href="/vehicles/{{.VehicleID}}" class="hover:underline">{{if index $.VehicleLabels .VehicleID}}{{index $.VehicleLabels .VehicleID}}{{else}}{{.VehicleID}}{{end}}</a>
+                        </td>
+                        <td data-label="Score" class="px-3 py-2 text-sm font-bold text-right tabular-nums" data-numeric>{{.Score}}/100</td>
+                        <td data-label="Band" class="px-3 py-2">
+                            {{if eq .Band "critical"}}
+                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-600 font-bold uppercase">critical</span>
+                            {{else if eq .Band "high"}}
+                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-amber-soft border border-amber-line text-amber-strong font-bold uppercase">high</span>
+                            {{else if eq .Band "medium"}}
+                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-blue-soft border border-blue-line text-blue-strong font-bold uppercase">medium</span>
+                            {{else}}
+                            <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-emerald-soft border border-emerald-line text-emerald-strong font-bold uppercase">low</span>
+                            {{end}}
+                        </td>
+                        <td data-label="Recommended action" class="px-3 py-2 text-xs text-secondary max-w-[260px]">{{.RecommendedAction}}</td>
+                        <td data-label="Factor breakdown" class="px-3 py-2">
+                            <details class="group">
+                                <summary class="cursor-pointer text-xs font-semibold text-primary hover:underline">Why this score</summary>
+                                <div class="mt-2 space-y-1">
+                                    {{range .Factors}}
+                                    <div class="text-[11px] leading-snug">
+                                        <span class="font-bold text-on-surface">{{.Label}}</span>
+                                        <span class="text-text-muted tabular-nums">w={{printf "%.2f" .Weight}} × n={{printf "%.2f" .Normalized}} = {{printf "%.1f" .Contribution}} pts</span>
+                                        <span class="block text-text-muted">{{.Detail}}</span>
+                                    </div>
+                                    {{end}}
+                                </div>
+                            </details>
+                        </td>
+                        <td data-label="Computed" class="px-3 py-2 text-right">
+                            <div class="text-xs text-text-muted tabular-nums" data-numeric>{{datetime .ComputedAt}}</div>
+                            {{if can $.User "maintenance" "update"}}
+                            <form method="POST" action="/maintenance/risk/{{.VehicleID}}/refresh" class="mt-1">
+                                <button type="submit" class="inline-flex items-center px-2.5 py-1 rounded-full bg-surface-container-lowest border border-border-subtle text-[11px] font-semibold text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors">Refresh</button>
+                            </form>
+                            {{end}}
+                        </td>
+                    </tr>
+                    {{else}}
+                    <tr>
+                        <td colspan="6" class="px-4 py-10 text-center text-sm text-text-muted">No risk scores yet. The leader-elected sweep scores every vehicle; an admin can refresh one from the API.</td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Active Schedules Table -->
     <div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
         <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
             <h2 class="text-sm font-bold text-on-surface">{{t "fl.active_schedules"}}</h2>
-            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{len .Schedules}}</span>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-bold tabular-nums border border-border-subtle">{{if .Schedules}}{{len .Schedules}}{{else}}0{{end}}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="rtable w-full text-left text-sm">
@@ -194,7 +270,7 @@
                 <span class="w-7 h-7 rounded-lg bg-rose-soft border border-rose-line grid place-items-center text-rose-mid"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg></span>
                 <h2 class="text-sm font-bold text-on-surface">{{t "fl.recent_diagnostic_trouble_codes_dtcs"}}</h2>
             </div>
-            <span class="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-full bg-rose-500 text-white text-xs font-bold tabular-nums">{{len .DTCs}}</span>
+            <span class="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-full bg-rose-500 text-white text-xs font-bold tabular-nums">{{if .DTCs}}{{len .DTCs}}{{else}}0{{end}}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="rtable w-full text-left text-sm">

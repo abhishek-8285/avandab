@@ -57,6 +57,11 @@ func (uc *ListTripsUseCase) Execute(ctx context.Context, q ListTripsQuery) (List
 	if q.Limit <= 0 {
 		q.Limit = 10
 	}
+	// Hard cap: the limit reaches SQL LIMIT, so an unbounded caller (agent
+	// tool, API) must not be able to pull the whole trips table.
+	if q.Limit > 100 {
+		q.Limit = 100
+	}
 	if q.Page <= 0 {
 		q.Page = 1
 	}
@@ -143,6 +148,10 @@ func (uc *ListTripsUseCase) Execute(ctx context.Context, q ListTripsQuery) (List
 				CloseOdometer:             t.CloseOdometer,
 				StartOdometer:             t.StartOdometer,
 				GateFacilityID:            t.GateFacilityID,
+				// The list is primary-only (legs are sub-jobs), so every row
+				// is a primary job by construction.
+				LegType:     "primary",
+				LegSequence: 1,
 			}
 		}
 

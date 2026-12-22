@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,34 @@ type CalculateSettlementRequest struct {
 	AdvanceDeductions float64 `json:"advance_deductions"`
 	CommissionRate    float64 `json:"commission_rate,omitempty"`
 	TDSRate           float64 `json:"tds_rate,omitempty"`
+}
+
+// CreateFromTrip derives every money input server-side: the driver comes from
+// the trip and the gross fare from the trip's booking. This is the only entry
+// point the HTTP API uses, so a caller cannot mint wallet credit by posting a
+// fabricated gross_fare.
+func (s *SettlementAppService) CreateFromTrip(ctx context.Context, tenantID, tripID string) (*domain.Settlement, error) {
+	if tenantID == "" || tripID == "" {
+		return nil, errors.New("tenant_id and trip_id are required")
+	}
+	driverID, grossFare, err := s.repo.GetTripSettlementInputs(ctx, tenantID, tripID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errors.New("trip not found")
+		}
+		return nil, fmt.Errorf("load trip settlement inputs: %w", err)
+	}
+	if driverID == "" {
+		return nil, errors.New("trip has no assigned driver")
+	}
+	if grossFare <= 0 {
+		return nil, errors.New("trip booking has no billable fare")
+	}
+	return s.CalculateAndCreateSettlement(ctx, tenantID, CalculateSettlementRequest{
+		TripID:    tripID,
+		DriverID:  driverID,
+		GrossFare: grossFare,
+	})
 }
 
 func (s *SettlementAppService) CalculateAndCreateSettlement(ctx context.Context, tenantID string, req CalculateSettlementRequest) (*domain.Settlement, error) {
@@ -135,9 +164,35 @@ type ledgerAmounts struct {
 	tds, tdsRate                                     float64
 }
 
+// clamped caps ledger debits at the available credits when the domain has
+// floored net payout at zero (e.g. advance > gross). Without it the ledger
+// would drive the wallet negative even though the header net is 0.
+// Advance is reduced first (it is the already-disbursed cash), then tax, then fee.
+func (a ledgerAmounts) clamped() ledgerAmounts {
+	if a.gross-a.commission+a.toll-a.advance-a.tds >= 0 {
+		return a
+	}
+	available := a.gross + a.toll
+	take := func(amt float64) float64 {
+		if amt > available {
+			amt = available
+		}
+		if amt < 0 {
+			amt = 0
+		}
+		available -= amt
+		return amt
+	}
+	a.advance = take(a.advance)
+	a.tds = take(a.tds)
+	a.commission = take(a.commission)
+	return a
+}
+
 // expectedEntryTypes mirrors the append predicates below so backfill and
 // create paths can never drift apart.
 func (a ledgerAmounts) expectedEntryTypes() []domain.EntryType {
+	a = a.clamped()
 	var out []domain.EntryType
 	if a.gross > 0 {
 		out = append(out, domain.EntryTripEarning)
@@ -161,6 +216,7 @@ func (a ledgerAmounts) expectedEntryTypes() []domain.EntryType {
 // (empty on create; stored types on backfill). Predicates live in exactly
 // one place — expectedEntryTypes above.
 func (s *SettlementAppService) appendSettlementLedger(ctx context.Context, tenantID string, a ledgerAmounts, have map[domain.EntryType]bool) error {
+	a = a.clamped()
 	appendOne := func(typ domain.EntryType, amount float64, desc string) error {
 		if have[typ] {
 			return nil
@@ -316,12 +372,17 @@ func (s *SettlementAppService) GetDriverWallet(ctx context.Context, tenantID, dr
 type InitiatePayoutRequest struct {
 	IdempotencyKey string  `json:"idempotency_key"`
 	Amount         float64 `json:"amount"`
+	// Mode selects the rail: IMPS (default), NEFT, RTGS or UPI. UPI pays to
+	// VPA; the other modes use the driver's verified bank account.
+	Mode string `json:"mode,omitempty"`
+	VPA  string `json:"vpa,omitempty"`
 }
 
 type PayoutResponse struct {
 	PayoutID       string              `json:"payout_id"`
 	DriverID       string              `json:"driver_id"`
 	Amount         float64             `json:"amount"`
+	Mode           string              `json:"mode,omitempty"`
 	Status         domain.PayoutStatus `json:"status"`
 	IdempotencyKey string              `json:"idempotency_key"`
 	IsDuplicate    bool                `json:"is_duplicate,omitempty"`
@@ -339,12 +400,20 @@ func (s *SettlementAppService) InitiatePayout(ctx context.Context, tenantID, dri
 	if req.IdempotencyKey == "" {
 		return nil, errors.New("idempotency_key is required")
 	}
+	mode := payout.NormalizeMode(payout.Mode(req.Mode))
+	if !mode.Valid() {
+		return nil, fmt.Errorf("%w: %q", payout.ErrInvalidMode, req.Mode)
+	}
+	if mode.IsUPI() && req.VPA == "" {
+		return nil, errors.New("vpa is required for UPI payouts")
+	}
 
 	duplicateOf := func(existing *domain.PayoutInstruction) *PayoutResponse {
 		return &PayoutResponse{
 			PayoutID:       existing.ID,
 			DriverID:       existing.DriverID,
 			Amount:         existing.Amount,
+			Mode:           string(mode),
 			Status:         existing.Status,
 			IdempotencyKey: existing.IdempotencyKey,
 			IsDuplicate:    true,
@@ -438,6 +507,7 @@ func (s *SettlementAppService) InitiatePayout(ctx context.Context, tenantID, dri
 			PayoutID:       payout.ID,
 			DriverID:       driverID,
 			Amount:         payout.Amount,
+			Mode:           string(mode),
 			Status:         payout.Status,
 			IdempotencyKey: payout.IdempotencyKey,
 			IsDuplicate:    false,
@@ -457,7 +527,7 @@ func (s *SettlementAppService) InitiatePayout(ctx context.Context, tenantID, dri
 	// already debited; a provider failure is compensated below (failed status +
 	// reversal credit), never silently retried.
 	if resp != nil && !resp.IsDuplicate {
-		if derr := s.dispatchPayout(ctx, tenantID, resp.PayoutID, driverID, payoutAccountID, req.Amount); derr != nil {
+		if derr := s.dispatchPayout(ctx, tenantID, resp.PayoutID, driverID, payoutAccountID, req.Amount, mode, req.VPA); derr != nil {
 			return resp, derr
 		}
 		// Reflect the rail outcome (processing/failed) in the API response.
@@ -562,17 +632,17 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 	}
 
 	// 3. Authoritative Tenant & Payout Lookup: Never trust caller/webhook tenant blindly
-	payout, err := s.repo.GetPayoutByIDGlobal(ctx, payoutID)
-	if err != nil || payout == nil {
+	payoutRec, err := s.repo.GetPayoutByIDGlobal(ctx, payoutID)
+	if err != nil || payoutRec == nil {
 		return fmt.Errorf("payout lookup error: %w", err)
 	}
 	// Authoritative tenant: comes from the stored payout, never from the caller.
-	tenantID := payout.TenantID
+	tenantID := payoutRec.TenantID
 
 	// 4. Financial Integrity: Validate amount and currency against local instruction
 	if entity.Amount > 0 {
-		amtDiffDirect := entity.Amount - payout.Amount
-		amtDiffPaise := (entity.Amount / 100.0) - payout.Amount
+		amtDiffDirect := entity.Amount - payoutRec.Amount
+		amtDiffPaise := (entity.Amount / 100.0) - payoutRec.Amount
 		if amtDiffDirect < 0 {
 			amtDiffDirect = -amtDiffDirect
 		}
@@ -580,16 +650,16 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 			amtDiffPaise = -amtDiffPaise
 		}
 		if amtDiffDirect > 0.01 && amtDiffPaise > 0.01 {
-			return fmt.Errorf("financial mismatch: webhook amount %.2f does not match expected payout amount %.2f", entity.Amount, payout.Amount)
+			return fmt.Errorf("financial mismatch: webhook amount %.2f does not match expected payout amount %.2f", entity.Amount, payoutRec.Amount)
 		}
 	}
-	if entity.Currency != "" && payout.Currency != "" && !strings.EqualFold(entity.Currency, payout.Currency) {
-		return fmt.Errorf("currency mismatch: webhook currency %s does not match expected %s", entity.Currency, payout.Currency)
+	if entity.Currency != "" && payoutRec.Currency != "" && !strings.EqualFold(entity.Currency, payoutRec.Currency) {
+		return fmt.Errorf("currency mismatch: webhook currency %s does not match expected %s", entity.Currency, payoutRec.Currency)
 	}
 
 	// 5. Provider Payout ID Integrity check
-	if payout.ProviderPayoutID != nil && *payout.ProviderPayoutID != "" && entity.ID != "" && *payout.ProviderPayoutID != entity.ID {
-		return fmt.Errorf("provider payout ID mismatch: expected %s, got %s", *payout.ProviderPayoutID, entity.ID)
+	if payoutRec.ProviderPayoutID != nil && *payoutRec.ProviderPayoutID != "" && entity.ID != "" && *payoutRec.ProviderPayoutID != entity.ID {
+		return fmt.Errorf("provider payout ID mismatch: expected %s, got %s", *payoutRec.ProviderPayoutID, entity.ID)
 	}
 
 	// 6. Reconcile based on external rail outcome
@@ -616,7 +686,7 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 	}
 
 	// Validate status transition state machine
-	if err := payout.CanTransitionTo(newStatus); err != nil {
+	if err := payoutRec.CanTransitionTo(newStatus); err != nil {
 		return err
 	}
 
@@ -624,13 +694,13 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 	// unit: a failed credit must not leave the payout marked reversed.
 	provPayoutID := entity.ID
 	if err := s.repo.WithTransaction(ctx, func(ctx context.Context) error {
-		if err := s.repo.UpdatePayoutStatus(ctx, tenantID, payout.ID, newStatus, &provPayoutID, utr, failReason); err != nil {
+		if err := s.repo.UpdatePayoutStatus(ctx, tenantID, payoutRec.ID, newStatus, &provPayoutID, utr, failReason); err != nil {
 			return fmt.Errorf("failed updating payout status: %w", err)
 		}
 
 		// 7. Compensating Ledger Entry on Failure or Reversal (strictly exactly ONE compensating credit)
 		if newStatus == domain.PayoutFailed || newStatus == domain.PayoutReversed {
-			hasComp, err := s.repo.HasCompensatingLedgerEntry(ctx, tenantID, "payout_reversal", payout.ID)
+			hasComp, err := s.repo.HasCompensatingLedgerEntry(ctx, tenantID, "payout_reversal", payoutRec.ID)
 			if err != nil {
 				return fmt.Errorf("check compensating ledger entry: %w", err)
 			}
@@ -638,13 +708,13 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 				if err := s.repo.AppendLedgerEntry(ctx, tenantID, &domain.LedgerEntry{
 					ID:            "led_" + uuid.NewString(),
 					TenantID:      tenantID,
-					DriverID:      payout.DriverID,
+					DriverID:      payoutRec.DriverID,
 					EntryType:     domain.EntryPayoutReversal,
-					Amount:        payout.Amount, // Credit back original amount
-					Currency:      payout.Currency,
+					Amount:        payoutRec.Amount, // Credit back original amount
+					Currency:      payoutRec.Currency,
 					ReferenceType: "payout_reversal",
-					ReferenceID:   payout.ID,
-					Description:   fmt.Sprintf("Compensating credit for %s payout %s", newStatus, payout.ID),
+					ReferenceID:   payoutRec.ID,
+					Description:   fmt.Sprintf("Compensating credit for %s payout %s", newStatus, payoutRec.ID),
 				}); err != nil {
 					return fmt.Errorf("append compensating ledger entry: %w", err)
 				}

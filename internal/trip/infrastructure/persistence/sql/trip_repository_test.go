@@ -13,6 +13,7 @@ import (
 
 	"transport-app/internal/repository"
 	"transport-app/internal/shared"
+	"transport-app/internal/trip/domain"
 	"transport-app/internal/trip/domain/aggregate"
 )
 
@@ -66,7 +67,10 @@ CREATE TABLE trips (
     idempotency_key TEXT,
     close_odometer REAL,
     start_odometer REAL,
-    gate_facility_id TEXT
+    gate_facility_id TEXT,
+    parent_trip_id TEXT,
+    leg_type TEXT NOT NULL DEFAULT 'primary',
+    leg_sequence INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE outbox_events (
     id TEXT PRIMARY KEY,
@@ -1468,4 +1472,82 @@ func TestTripRepository_SearchReadModels_AllNulls(t *testing.T) {
 	require.Nil(t, models[0].InTransitAt)
 	require.Nil(t, models[0].DeliveredAt)
 	require.Nil(t, models[0].CompletedAt)
+}
+
+// Persisted event_type must be the canonical string subscribers listen on, not
+// the Go struct name. TripDelivered was missing from the catalog entirely.
+func TestTripRepository_PersistsCanonicalDeliveredEvent(t *testing.T) {
+	dbConn := setupTripTestDB(t)
+	seedRoute(t, dbConn, "route-canon", "A", "B")
+	repo := NewTripRepository(dbConn)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	agg := newTestTripAgg("tr-canon", "1", "TR-CANON", nil, "route-canon", now.Add(time.Hour), "", now)
+	require.NoError(t, agg.Schedule(now))
+	require.NoError(t, agg.Start(now))
+	require.NoError(t, agg.ReachPickup(now))
+	require.NoError(t, agg.StartTransit(now))
+	require.NoError(t, agg.Deliver(now))
+	require.NoError(t, repo.Save(ctx, agg))
+
+	var eventType string
+	require.NoError(t, dbConn.QueryRow(`SELECT event_type FROM outbox_events
+		WHERE aggregate_id = 'tr-canon' AND event_type LIKE '%elivered%' LIMIT 1`).Scan(&eventType))
+	require.Equal(t, "trip.delivered", eventType)
+}
+
+// ---------------------------------------------------------------------------
+// Secondary jobs: linkage round-trip, leg listing, primary-only search
+// ---------------------------------------------------------------------------
+
+func TestTripRepository_SecondaryLegRoundTripAndSearch(t *testing.T) {
+	dbConn := setupTripTestDB(t)
+	seedRoute(t, dbConn, "route-1", "Mumbai", "Delhi")
+	repo := NewTripRepository(dbConn)
+	ctx := context.Background()
+	now := time.Date(2026, 8, 6, 12, 0, 0, 0, time.UTC)
+
+	primary := newTestTripAgg("tr-p", "1", "TR-P", nil, "route-1", now.Add(time.Hour), "", now)
+	require.NoError(t, repo.Save(ctx, primary))
+
+	leg := newTestTripAgg("tr-l1", "1", "TR-L1", nil, "route-1", now.Add(2*time.Hour), "", now)
+	require.NoError(t, leg.AttachToParent(primary, aggregate.LegTypeFeeder, 1))
+	require.NoError(t, repo.Save(ctx, leg))
+
+	leg2 := newTestTripAgg("tr-l2", "1", "TR-L2", nil, "route-1", now.Add(3*time.Hour), "", now)
+	require.NoError(t, leg2.AttachToParent(primary, aggregate.LegTypeReturn, 2))
+	require.NoError(t, repo.Save(ctx, leg2))
+
+	// Linkage survives Find (the sqlc queries predate 00226).
+	found, err := repo.Find(ctx, "tr-l1", "1")
+	require.NoError(t, err)
+	require.NotNil(t, found.ParentTripID)
+	require.Equal(t, "tr-p", *found.ParentTripID)
+	require.Equal(t, aggregate.LegTypeFeeder, found.LegType)
+	require.Equal(t, 1, found.LegSequence)
+
+	// Read model carries the linkage too.
+	rm, err := repo.GetReadModel(ctx, "tr-l1", "1")
+	require.NoError(t, err)
+	require.NotNil(t, rm.ParentTripID)
+	require.Equal(t, "feeder", rm.LegType)
+
+	// Primary-only search: legs never appear as top-level trips.
+	models, total, err := repo.SearchReadModels(ctx, "1", "", "", 10, 0)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), total)
+	require.Len(t, models, 1)
+	require.Equal(t, "TR-P", models[0].TripNumber)
+
+	// Leg list is parent-scoped, ordered, and tenant-isolated.
+	legRepo := repo.(domain.SecondaryJobRepository)
+	legs, err := legRepo.ListLegsByParent(ctx, "tr-p", "1")
+	require.NoError(t, err)
+	require.Len(t, legs, 2)
+	require.Equal(t, "tr-l1", legs[0].ID)
+	require.Equal(t, "tr-l2", legs[1].ID)
+
+	other, err := legRepo.ListLegsByParent(ctx, "tr-p", "2")
+	require.NoError(t, err)
+	require.Empty(t, other)
 }

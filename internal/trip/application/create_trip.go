@@ -27,6 +27,12 @@ type CreateTripCommand struct {
 	Remarks        string
 	IdempotencyKey string
 	Stops          []aggregate.TripStop
+	// ParentTripID creates this trip as a secondary leg under a primary trip.
+	ParentTripID *string
+	// LegType is feeder/onward/shuttle/transshipment/return for a leg.
+	LegType string
+	// LegSequence orders legs under one parent; 0 = next free sequence.
+	LegSequence int
 }
 
 type CreateTripUseCase struct {
@@ -80,6 +86,54 @@ func (uc *CreateTripUseCase) Execute(ctx context.Context, cmd CreateTripCommand)
 			}
 		}
 
+		// Secondary leg: the parent must be a same-tenant primary trip, the
+		// chain must not loop, and the sequence must be free under it.
+		if cmd.ParentTripID != nil && strings.TrimSpace(*cmd.ParentTripID) != "" {
+			parentID := strings.TrimSpace(*cmd.ParentTripID)
+			legType, err := aggregate.ParseSecondaryLegType(cmd.LegType)
+			if err != nil {
+				return err
+			}
+			parent, err := repo.Find(txCtx, aggregate.TripID(parentID), cmd.TenantID)
+			if err != nil {
+				return fmt.Errorf("parent trip %s not found: %w", parentID, err)
+			}
+			if err := validateNoLegCycle(txCtx, repo, parentID, string(tripID), cmd.TenantID); err != nil {
+				return err
+			}
+			legRepo, ok := repo.(domain.SecondaryJobRepository)
+			if !ok {
+				return errors.New("trip repository does not support secondary jobs")
+			}
+			sequence := cmd.LegSequence
+			if sequence <= 0 {
+				maxSeq, err := legRepo.MaxLegSequence(txCtx, parentID, cmd.TenantID)
+				if err != nil {
+					return err
+				}
+				sequence = maxSeq + 1
+			} else {
+				taken, err := legRepo.LegSequenceTaken(txCtx, parentID, sequence, cmd.TenantID)
+				if err != nil {
+					return err
+				}
+				if taken {
+					return fmt.Errorf("leg sequence %d already exists under parent %s", sequence, parentID)
+				}
+			}
+			if err := trip.AttachToParent(parent, legType, sequence); err != nil {
+				return err
+			}
+			// A leg belongs to the parent's job: share its booking so the
+			// booking only completes when primary + legs are all terminal.
+			// trip was built before this branch, so both it and cmd must be
+			// updated or Save persists a NULL booking for the leg.
+			if parent.BookingID != nil {
+				cmd.BookingID = parent.BookingID
+				trip.BookingID = parent.BookingID
+			}
+		}
+
 		var bookingCustID string
 		var consigneeName, consigneePhone, consigneeEmail string
 
@@ -102,14 +156,22 @@ func (uc *CreateTripUseCase) Execute(ctx context.Context, cmd CreateTripCommand)
 			case bookingAggregate.BookingPending, bookingAggregate.BookingConfirmed:
 				// allowed
 			default:
-				return fmt.Errorf("booking %s is %s, cannot create trip", *cmd.BookingID, booking.Status)
+				// A leg can be added after the primary closed its booking
+				// (e.g. a return leg); a cancelled booking never gets one.
+				if cmd.ParentTripID == nil || booking.Status == bookingAggregate.BookingCancelled {
+					return fmt.Errorf("booking %s is %s, cannot create trip", *cmd.BookingID, booking.Status)
+				}
 			}
-			if existing, err := repo.FindByBookingID(txCtx, *cmd.BookingID, cmd.TenantID); err == nil && existing != nil {
-				switch existing.Status {
-				case aggregate.TripCompleted, aggregate.TripCancelled:
-					// terminal — a replacement trip is allowed
-				default:
-					return fmt.Errorf("booking %s already has active trip %s", *cmd.BookingID, existing.TripNumber)
+			// A leg intentionally shares its parent's booking, so the
+			// one-active-trip-per-booking rule applies to primary jobs only.
+			if cmd.ParentTripID == nil {
+				if existing, err := repo.FindByBookingID(txCtx, *cmd.BookingID, cmd.TenantID); err == nil && existing != nil {
+					switch existing.Status {
+					case aggregate.TripCompleted, aggregate.TripCancelled:
+						// terminal — a replacement trip is allowed
+					default:
+						return fmt.Errorf("booking %s already has active trip %s", *cmd.BookingID, existing.TripNumber)
+					}
 				}
 			}
 			bookingCustID = booking.CustomerID
@@ -213,7 +275,10 @@ func (uc *CreateTripUseCase) Execute(ctx context.Context, cmd CreateTripCommand)
 				dropEta = cmd.DepartureTime.Add(4 * time.Hour)
 			}
 
-			otpN, _ := rand.Int(rand.Reader, big.NewInt(900000))
+			otpN, err := rand.Int(rand.Reader, big.NewInt(900000))
+			if err != nil {
+				return fmt.Errorf("generate drop OTP: %w", err)
+			}
 			otpCode := fmt.Sprintf("%06d", otpN.Int64()+100000)
 			otpExpires := dropEta.Add(48 * time.Hour)
 

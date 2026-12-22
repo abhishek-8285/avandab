@@ -5,6 +5,7 @@
 {{if .CanonicalPath}}<link rel="canonical" href="https://avandab.com{{.CanonicalPath}}">{{end}}
 {{if .NoIndex}}<meta name="robots" content="noindex, follow">{{end}}
 <meta name="theme-color" content="#2563eb">
+<meta property="og:locale" content="{{if .Lang}}{{if eq .Lang "hi"}}hi_IN{{else}}en_IN{{end}}{{else}}en_IN{{end}}">
 <meta property="og:site_name" content="Avandab">
 <meta property="og:type" content="{{if .OGType}}{{.OGType}}{{else}}website{{end}}">
 <meta property="og:title" content="{{if .Title}}{{.Title}} - Avandab{{else}}Avandab - Modern Fleet &amp; Logistics Operations{{end}}">
@@ -32,7 +33,7 @@
     }
 </script>
 {{end}}
-{{if .CanonicalPath}}<link rel="alternate" hreflang="en" href="https://avandab.com{{.CanonicalPath}}"><link rel="alternate" hreflang="x-default" href="https://avandab.com{{.CanonicalPath}}">{{end}}
+{{if .CanonicalPath}}<link rel="alternate" hreflang="en" href="https://avandab.com{{.CanonicalPath}}"><link rel="alternate" hreflang="hi" href="https://avandab.com{{.CanonicalPath}}"><link rel="alternate" hreflang="x-default" href="https://avandab.com{{.CanonicalPath}}">{{end}}
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Avandab","url":"https://avandab.com/","logo":"https://avandab.com/static/icons/icon-512.png","contactPoint":[{"@type":"ContactPoint","telephone":"+91-8285336507","contactType":"customer service","areaServed":"IN"}]}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Avandab","url":"https://avandab.com/","potentialAction":{"@type":"SearchAction","target":"https://avandab.com/search?q={query}","query-input":"required name=query"}}</script>
 {{if .SEOJSONLD}}{{.SEOJSONLD}}{{end}}

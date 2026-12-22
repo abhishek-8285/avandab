@@ -12,7 +12,9 @@ import (
 	"transport-app/internal/middleware"
 	paymentapp "transport-app/internal/payment/application"
 	paymentagg "transport-app/internal/payment/domain/aggregate"
+	paymentSQL "transport-app/internal/payment/infrastructure/persistence/sql"
 	"transport-app/internal/payment/razorpay"
+	"transport-app/internal/payrequest"
 	"transport-app/internal/shared"
 	clock "transport-app/internal/shared/clock"
 	id "transport-app/internal/shared/id"
@@ -53,7 +55,8 @@ func (h *PaymentHandlers) init() {
 			keySecret = h.Config.RazorpayKeySecret
 		}
 		client := razorpay.NewRazorpayClient(keyID, keySecret)
-		h.orderUC = paymentapp.NewCreateRazorpayOrderUseCase(uowImpl, client, keyID)
+		h.orderUC = paymentapp.NewCreateRazorpayOrderUseCase(uowImpl, client, keyID).
+			WithOrderBinding(paymentSQL.NewRazorpayOrderSQLStore(h.DB))
 	}
 	if h.verifyUC == nil {
 		uowImpl := uow.NewSQLUnitOfWork(h.DB)
@@ -64,7 +67,9 @@ func (h *PaymentHandlers) init() {
 			keySecret = h.Config.RazorpayKeySecret
 		}
 		client := razorpay.NewRazorpayClient(keyID, keySecret)
-		h.verifyUC = paymentapp.NewVerifyRazorpayPaymentUseCase(uowImpl, h.recordUC, client, keySecret, clockImpl)
+		h.verifyUC = paymentapp.NewVerifyRazorpayPaymentUseCase(uowImpl, h.recordUC, client, keySecret, clockImpl).
+			WithPaymentGateway(client).
+			WithOrderBinding(paymentSQL.NewRazorpayOrderSQLStore(h.DB))
 	}
 	if h.publicPay == nil {
 		h.publicPay = paymentapp.NewPublicPaymentQueries(h.DB)
@@ -217,6 +222,11 @@ func (h *PaymentHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.DB != nil {
+		if err := payrequest.NewService(h.DB).ResolvePaid(r.Context(), invoiceID); err != nil {
+			slog.Warn("payment request resolution failed after payment", "invoice_id", invoiceID, "error", err)
+		}
+	}
 	if isDatastarRequest(r) {
 		w.Header().Set("Location", "/invoices/"+invoiceID)
 		w.WriteHeader(http.StatusSeeOther)
@@ -227,9 +237,9 @@ func (h *PaymentHandlers) Create(w http.ResponseWriter, r *http.Request) {
 
 func (h *PaymentHandlers) View(w http.ResponseWriter, r *http.Request) {
 	h.init()
-	id := chi.URLParam(r, "id")
+	paymentID := chi.URLParam(r, "id")
 	payment, err := h.getUC.Execute(r.Context(), paymentapp.GetPaymentQuery{
-		ID:       paymentagg.PaymentID(id),
+		ID:       paymentagg.PaymentID(paymentID),
 		TenantID: shared.TenantIDFromContext(r.Context()),
 	})
 	if err != nil {
@@ -241,8 +251,8 @@ func (h *PaymentHandlers) View(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PaymentHandlers) Delete(w http.ResponseWriter, r *http.Request) {
-	id := domain.PaymentID(chi.URLParam(r, "id"))
-	if err := h.Services.Payments.DeletePayment(r.Context(), id); err != nil {
+	paymentID := domain.PaymentID(chi.URLParam(r, "id"))
+	if err := h.Services.Payments.DeletePayment(r.Context(), paymentID); err != nil {
 		http.Error(w, "Failed to delete payment", http.StatusInternalServerError)
 		return
 	}

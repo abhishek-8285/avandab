@@ -25,12 +25,18 @@ type realClock struct{}
 
 func (realClock) Now() time.Time { return time.Now().UTC() }
 
+// EscalationHook runs after a new canonical alert is created. It is the
+// automatic-IVR seam: the hook may open calls, but its failure never undoes
+// the alert. Deduplicated occurrences do not invoke it.
+type EscalationHook func(ctx context.Context, alert *domain.Alert) error
+
 // Engine is the core alert ingestion, deduplication, and storm-batching engine (Spec 05 §1, §4).
 type Engine struct {
 	repo     repository.AlertRepository
 	channels map[string]channels.Provider
 	logger   *slog.Logger
 	clock    Clock
+	hook     EscalationHook
 }
 
 // NewEngine creates a new alert pipeline Engine.
@@ -54,6 +60,11 @@ func (e *Engine) SetClock(c Clock) {
 // SetChannels updates the active channel providers.
 func (e *Engine) SetChannels(channelMap map[string]channels.Provider) {
 	e.channels = channelMap
+}
+
+// SetEscalationHook installs the post-create automatic escalation hook.
+func (e *Engine) SetEscalationHook(h EscalationHook) {
+	e.hook = h
 }
 
 // IngestEvent represents a normalized event passed to the pipeline.
@@ -252,6 +263,14 @@ func (e *Engine) Ingest(ctx context.Context, ev IngestEvent) error {
 	// 6. Dispatch to active channels
 	e.dispatchToChannels(ctx, alert, rule, override)
 
+	// 7. Automatic escalation (alert IVR). Runs only for a newly created
+	// alert; a hook failure is logged and never fails the alert itself.
+	if e.hook != nil {
+		if err := e.hook(ctx, alert); err != nil {
+			e.logger.Warn("escalation hook failed", "alert_id", alert.ID, "error", err)
+		}
+	}
+
 	return nil
 }
 
@@ -436,6 +455,81 @@ func (e *Engine) normalizeEvent(ev events.Event) (IngestEvent, error) {
 		}
 		if msg, ok := m["message"].(string); ok {
 			ingest.Message = msg
+		}
+		ingest.Metadata = m
+		return ingest, nil
+
+	case events.GeofenceZoneBreach:
+		b, err := json.Marshal(ev.Payload)
+		if err != nil {
+			return ingest, err
+		}
+		var m map[string]interface{}
+		if err := json.Unmarshal(b, &m); err != nil {
+			return ingest, err
+		}
+		ingest.Source = "geofence"
+		ingest.AlertType = "zone_breach"
+		ingest.Severity = domain.SeverityWarning
+		if sev, ok := m["Severity"].(string); ok && sev != "" {
+			ingest.Severity = sev
+		}
+		if t, ok := m["TenantID"].(string); ok {
+			ingest.TenantID = t
+		}
+		if v, ok := m["VehicleID"].(string); ok && v != "" {
+			ingest.EntityType = "vehicle"
+			ingest.EntityID = v
+		}
+		if k, ok := m["ZoneKind"].(string); ok && k != "" {
+			ingest.Title = "Geofence breach: " + k
+		} else {
+			ingest.Title = "Geofence zone breach"
+		}
+		if d, ok := m["Details"].(string); ok {
+			ingest.Message = d
+		}
+		ingest.Metadata = m
+		return ingest, nil
+
+	case events.FuelTheftAlert, events.TempBreachAlert:
+		// Fuel and cold-chain producers publish their canonical event types,
+		// not AlertEvent. Without these cases the alert pipeline returned
+		// "unsupported event type" and the alert was lost.
+		b, err := json.Marshal(ev.Payload)
+		if err != nil {
+			return ingest, err
+		}
+		var m map[string]interface{}
+		if err := json.Unmarshal(b, &m); err != nil {
+			return ingest, err
+		}
+		if ev.Type == events.FuelTheftAlert {
+			ingest.Source = domain.SourceFuel
+			ingest.AlertType = domain.AlertTypeTheftSuspicion
+		} else {
+			ingest.Source = domain.SourceTelemetry
+			ingest.AlertType = "temp_breach"
+		}
+		if at, ok := m["alert_type"].(string); ok && at != "" {
+			ingest.AlertType = at
+		}
+		ingest.Severity = domain.SeverityWarning
+		if sev, ok := m["severity"].(string); ok && sev != "" {
+			ingest.Severity = sev
+		}
+		if t, ok := m["tenant_id"].(string); ok {
+			ingest.TenantID = t
+		}
+		if v, ok := m["vehicle_id"].(string); ok && v != "" {
+			ingest.EntityType = "vehicle"
+			ingest.EntityID = v
+		}
+		if title, ok := m["title"].(string); ok && title != "" {
+			ingest.Title = title
+		}
+		if ingest.Title == "" {
+			ingest.Title = "Fuel anomaly detected"
 		}
 		ingest.Metadata = m
 		return ingest, nil

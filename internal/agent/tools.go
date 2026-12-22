@@ -14,6 +14,7 @@ import (
 	dashboardapp "transport-app/internal/dashboard/application"
 	dispatchapp "transport-app/internal/dispatch/application"
 	driverapp "transport-app/internal/driver/application"
+	"transport-app/internal/epod"
 	"transport-app/internal/ewaybill"
 	invoiceapp "transport-app/internal/invoice/application"
 	kharchaapp "transport-app/internal/kharcha/application"
@@ -33,6 +34,9 @@ type ToolEnv struct {
 	DB       *sql.DB
 	Dispatch *dispatchapp.Service
 	EWayBill *ewaybill.EWayBillService
+	// EPOD is the ePOD exception agent's application layer; nil keeps the
+	// resolve_epod_exception tool failing closed.
+	EPOD     *epod.Service
 	UserID   string
 	UserName string
 }
@@ -575,7 +579,7 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 		{
 			Name:        "list_pending_kharcha",
 			Description: "List driver expenses (kharcha) waiting for approval.",
-			Resource:    "trips",
+			Resource:    "kharcha",
 			Action:      "read",
 			Parameters: map[string]any{
 				"type":       "object",
@@ -599,8 +603,8 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 		{
 			Name:        "approve_kharcha",
 			Description: "Approve a pending driver expense (kharcha). Requires expense id.",
-			Resource:    "trips",
-			Action:      "update",
+			Resource:    "kharcha",
+			Action:      "approve",
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -632,8 +636,8 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 		{
 			Name:        "reject_kharcha",
 			Description: "Reject a pending driver expense (kharcha). Requires expense id and reason.",
-			Resource:    "trips",
-			Action:      "update",
+			Resource:    "kharcha",
+			Action:      "approve",
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -705,12 +709,11 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 				if db == nil {
 					return "database not available", nil
 				}
-				// Tenant isolation + wire shape live in the owning alerts read
-				// model (audit 2026-09-17 regression is pinned there and in
-				// TestGetOpenAlerts_TenantIsolation below).
+				// Tenant isolation + wire shape live in the alerts read model (audit 2026-09-17 regression pinned there and in TestGetOpenAlerts_TenantIsolation).
 				alerts, err := alertsapp.NewOpenAlertQueries(db).List(ctx, string(shared.TenantIDFromContext(ctx)), in.Severity, 20)
 				if err != nil {
-					return "No alerts found: " + err.Error(), nil
+					// Propagate: DB internals must never be a user-facing answer.
+					return "", err
 				}
 				if len(alerts) == 0 {
 					return "No open alerts found.", nil
@@ -718,49 +721,7 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 				return jsonString(alerts)
 			},
 		},
-		{
-			Name:        "extend_ewaybill",
-			Description: "Request e-way bill extension for a trip. Requires trip id. Subject to geofence evidence gate.",
-			Resource:    "trips",
-			Action:      "update",
-			Parameters: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"trip_id": optStr("required trip id to extend eway bill for"),
-				},
-				"required": []string{"trip_id"},
-			},
-			Handler: func(ctx context.Context, args json.RawMessage) (string, error) {
-				var in struct {
-					TripID string `json:"trip_id"`
-				}
-				if err := json.Unmarshal(args, &in); err != nil {
-					return "", err
-				}
-				if in.TripID == "" {
-					return "", fmt.Errorf("trip_id is required")
-				}
-				svc := env.EWayBill
-				if svc == nil {
-					return "eway bill service not available", nil
-				}
-				rec, err := svc.GetByTripForTenant(ctx, in.TripID, string(shared.TenantIDFromContext(ctx)))
-				if err != nil {
-					return fmt.Sprintf("no eway bill found for trip %s", in.TripID), nil
-				}
-				if rec.Status != "active" {
-					return fmt.Sprintf("eway bill %s is not active (status: %s)", rec.EwbNumber, rec.Status), nil
-				}
-				updated, err := svc.Extend(ctx, rec.EwbNumber, ewaybill.ExtendRequest{
-					EwbNumber: rec.EwbNumber,
-					Reason:    "extended via ops assistant",
-				})
-				if err != nil {
-					return fmt.Sprintf("extend failed for ewb %s: %v", rec.EwbNumber, err), nil
-				}
-				return fmt.Sprintf("extended ewb %s until %s", updated.EwbNumber, updated.ValidUntil.Format(time.RFC3339)), nil
-			},
-		},
+		extendEWayBillTool(env),
 		{
 			Name:        "list_work_orders",
 			Description: "List maintenance job cards (work orders) for the org, optionally filtered by status (open, assigned, in_progress, on_hold, done, cancelled).",
@@ -962,6 +923,43 @@ func RegisterTools(env *ToolEnv) []*RegisteredTool {
 					return fmt.Sprintf("Job card %s closed as done; service record written.", result.ID), nil
 				}
 				return fmt.Sprintf("Job card %s moved to %s.", in.ID, in.Status), nil
+			},
+		},
+		{
+			Name:        "resolve_epod_exception",
+			Description: "Record a resolution decision for an ePOD exception (request_repod, accept, dispute, write_off, dismiss). Requires admin approval.",
+			Resource:    "trips",
+			Action:      "update",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"exception_id": optStr("ePOD exception id"),
+					"action":       optStr("request_repod, accept, dispute, write_off or dismiss"),
+					"reason":       optStr("why; required for write_off"),
+				},
+				"required": []string{"exception_id", "action"},
+			},
+			Handler: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var in struct {
+					ExceptionID string `json:"exception_id"`
+					Action      string `json:"action"`
+					Reason      string `json:"reason"`
+				}
+				if err := json.Unmarshal(args, &in); err != nil {
+					return "", err
+				}
+				if env.EPOD == nil {
+					return "", fmt.Errorf("ePOD exception service not configured")
+				}
+				actor := userIDFrom(ctx)
+				if actor == "" {
+					actor = env.UserID
+				}
+				ex, err := env.EPOD.Resolve(ctx, in.ExceptionID, in.Action, in.Reason, actor)
+				if err != nil {
+					return "", err
+				}
+				return jsonString(ex)
 			},
 		},
 	}

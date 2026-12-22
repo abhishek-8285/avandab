@@ -164,7 +164,24 @@ func (r *SQLRepository) Update(ctx context.Context, tenantID, id string, in Upda
 		return nil, err
 	}
 
+	// Merge with the stored row: an omitted pointer field means "leave as
+	// is", not "clear it" (a PUT without coordinates used to wipe the
+	// geofence position and reactivate a deactivated facility).
+	existing, err := r.GetByID(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, nil
+	}
+
 	var lat, lon sql.NullFloat64
+	if existing.Latitude != nil {
+		lat = sql.NullFloat64{Float64: *existing.Latitude, Valid: true}
+	}
+	if existing.Longitude != nil {
+		lon = sql.NullFloat64{Float64: *existing.Longitude, Valid: true}
+	}
 	if in.Latitude != nil {
 		lat = sql.NullFloat64{Float64: *in.Latitude, Valid: true}
 	}
@@ -172,15 +189,28 @@ func (r *SQLRepository) Update(ctx context.Context, tenantID, id string, in Upda
 		lon = sql.NullFloat64{Float64: *in.Longitude, Valid: true}
 	}
 	var vf, vt sql.NullTime
+	if existing.ValidFrom != nil {
+		vf = sql.NullTime{Time: *existing.ValidFrom, Valid: true}
+	}
+	if existing.ValidTo != nil {
+		vt = sql.NullTime{Time: *existing.ValidTo, Valid: true}
+	}
 	if in.ValidFrom != nil {
 		vf = sql.NullTime{Time: *in.ValidFrom, Valid: true}
 	}
 	if in.ValidTo != nil {
 		vt = sql.NullTime{Time: *in.ValidTo, Valid: true}
 	}
-	isActive := int64(1)
-	if in.IsActive != nil && !*in.IsActive {
-		isActive = 0
+	isActive := int64(0)
+	if existing.IsActive {
+		isActive = 1
+	}
+	if in.IsActive != nil {
+		if *in.IsActive {
+			isActive = 1
+		} else {
+			isActive = 0
+		}
 	}
 
 	row, err := r.queries.UpdateFacility(ctx, db.UpdateFacilityParams{

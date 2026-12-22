@@ -1,0 +1,74 @@
+{{define "vendor_edit.html"}}
+{{template "page_header.html" (dict "Title" "New Vendor" "Subtitle" "Create a carrier, broker or supplier record" "BackHref" "/vendors" "BackLabel" "Vendors")}}
+{{if .FlashError}}<div class="mb-4 rounded-lg border border-red-line bg-red-soft px-4 py-2 text-sm text-red-mid">{{.FlashError}}</div>{{end}}
+
+<form method="POST" action="/vendors/new" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Vendor code</span>
+        <input name="vendor_code" value="{{if .Vendor}}{{.Vendor.VendorCode}}{{end}}" placeholder="Auto-generated when blank"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Name *</span>
+        <input name="name" required value="{{if .Vendor}}{{.Vendor.Name}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Type</span>
+        <select name="vendor_type" class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+            {{range $vt := list "CARRIER" "BROKER" "SUPPLIER" "WORKSHOP" "OTHER"}}
+            <option value="{{$vt}}" {{if and $.Vendor (eq $.Vendor.VendorType $vt)}}selected{{end}}>{{$vt}}</option>
+            {{end}}
+        </select>
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">GSTIN</span>
+        <input name="gstin" value="{{if .Vendor}}{{.Vendor.GSTIN}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Contact person</span>
+        <input name="contact_person" value="{{if .Vendor}}{{.Vendor.ContactPerson}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Contact email</span>
+        <input name="contact_email" type="email" value="{{if .Vendor}}{{.Vendor.ContactEmail}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Contact phone</span>
+        <input name="contact_phone" value="{{if .Vendor}}{{.Vendor.ContactPhone}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">PAN</span>
+        <input name="pan" value="{{if .Vendor}}{{.Vendor.PAN}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm md:col-span-2">
+        <span class="font-medium">Address</span>
+        <input name="address" value="{{if .Vendor}}{{.Vendor.Address}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">City</span>
+        <input name="city" value="{{if .Vendor}}{{.Vendor.City}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">State</span>
+        <input name="state" value="{{if .Vendor}}{{.Vendor.State}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Pincode</span>
+        <input name="pincode" value="{{if .Vendor}}{{.Vendor.Pincode}}{{end}}"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <div class="md:col-span-2 flex justify-end gap-2">
+        <a href="/vendors" class="text-sm px-4 py-2 rounded-full border border-border-subtle text-decoration-none">Cancel</a>
+        {{template "btn.html" (dict "Label" "Create vendor" "Type" "submit" "Size" "sm")}}
+    </div>
+</form>
+{{end}}

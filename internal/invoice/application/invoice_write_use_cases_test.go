@@ -33,6 +33,7 @@ func newInvoiceWriteTestDB(t *testing.T) *sql.DB {
 			irn_ack_date TEXT, signed_qr TEXT, created_at DATETIME, due_date DATETIME,
 			ewb_number TEXT, subtotal REAL DEFAULT 0, tax REAL DEFAULT 0, cgst REAL DEFAULT 0,
 			sgst REAL DEFAULT 0, igst REAL DEFAULT 0, discount REAL DEFAULT 0, total REAL DEFAULT 0,
+			paid_amount REAL NOT NULL DEFAULT 0,
 			updated_at DATETIME);
 		CREATE TABLE invoice_line_items (
 			id TEXT PRIMARY KEY, tenant_id TEXT, invoice_id TEXT, line_type TEXT,

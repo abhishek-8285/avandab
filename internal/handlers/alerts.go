@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"html"
 	"html/template"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"transport-app/internal/alerts/domain"
 	"transport-app/internal/alerts/repository"
 	"transport-app/internal/middleware"
+	"transport-app/internal/shared"
 )
 
 // AlertHandlers manages alert viewing, acknowledgment, and resolution.
@@ -83,7 +85,7 @@ func (h *AlertHandlers) Ack(w http.ResponseWriter, r *http.Request) {
 
 	if isDatastarRequest(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">acknowledged</span>`, alertID)))
+		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">acknowledged</span>`, html.EscapeString(alertID))))
 		return
 	}
 
@@ -106,7 +108,7 @@ func (h *AlertHandlers) Resolve(w http.ResponseWriter, r *http.Request) {
 
 	if isDatastarRequest(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">resolved</span>`, alertID)))
+		_, _ = w.Write([]byte(fmt.Sprintf(`<span id="alert-status-%s" class="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">resolved</span>`, html.EscapeString(alertID))))
 		return
 	}
 
@@ -121,7 +123,7 @@ func (h *AlertHandlers) MarkAllRead(w http.ResponseWriter, r *http.Request) {
 		userID = user.UserID
 	}
 
-	_ = h.repo.MarkAllRead(r.Context(), userID)
+	_ = h.repo.MarkAllRead(r.Context(), userID, string(shared.TenantIDFromContext(r.Context())))
 	http.Redirect(w, r, "/alerts", http.StatusSeeOther)
 }
 

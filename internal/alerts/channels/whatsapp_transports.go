@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 )
@@ -63,6 +64,51 @@ func (m metaSender) send(ctx context.Context, phone, text string) error {
 	req.Header.Set("Authorization", "Bearer "+m.token)
 	req.Header.Set("Content-Type", "application/json")
 	return doWhatsAppHTTP(m.http, req)
+}
+
+// sendTemplate posts an approved Cloud API template with ordered body params.
+func (m metaSender) sendTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (bool, error) {
+	if m.token == "" || m.phoneNumberID == "" {
+		// The provider was selected but cannot authenticate: fail closed
+		// instead of silently downgrading to free text.
+		return true, fmt.Errorf("meta: missing token or phone_number_id")
+	}
+	if template == "" {
+		return false, nil
+	}
+	if len(order) == 0 {
+		for k := range params {
+			order = append(order, k)
+		}
+		sort.Strings(order)
+	}
+	var ps []map[string]any
+	for _, k := range order {
+		if v := params[k]; v != "" {
+			ps = append(ps, map[string]any{"type": "text", "text": v})
+		}
+	}
+	tpl := map[string]any{"name": template, "language": map[string]string{"code": "en"}}
+	if len(ps) > 0 {
+		tpl["components"] = []map[string]any{{"type": "body", "parameters": ps}}
+	}
+	payload, err := json.Marshal(map[string]any{
+		"messaging_product": "whatsapp",
+		"to":                phone,
+		"type":              "template",
+		"template":          tpl,
+	})
+	if err != nil {
+		return true, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		"https://graph.facebook.com/v20.0/"+m.phoneNumberID+"/messages", bytes.NewReader(payload))
+	if err != nil {
+		return true, err
+	}
+	req.Header.Set("Authorization", "Bearer "+m.token)
+	req.Header.Set("Content-Type", "application/json")
+	return true, doWhatsAppHTTP(m.http, req)
 }
 
 // evolutionSender posts to Evolution API v1/v2 endpoint.
@@ -141,6 +187,36 @@ func (w webhookSender) send(ctx context.Context, phone, text string) error {
 		req.Header.Set("Authorization", "Bearer "+w.token)
 	}
 	return doWhatsAppHTTP(w.http, req)
+}
+
+// sendTemplate posts the provider template name plus params to the adapter.
+func (w webhookSender) sendTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (bool, error) {
+	if w.url == "" {
+		return true, fmt.Errorf("generic webhook: missing url")
+	}
+	payload, err := json.Marshal(map[string]any{
+		"recipient":   phone,
+		"to":          phone,
+		"type":        "template",
+		"template":    template,
+		"params":      params,
+		"param_order": order,
+	})
+	if err != nil {
+		return true, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(payload))
+	if err != nil {
+		return true, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if w.apiKey != "" {
+		req.Header.Set("apikey", w.apiKey)
+	}
+	if w.token != "" {
+		req.Header.Set("Authorization", "Bearer "+w.token)
+	}
+	return true, doWhatsAppHTTP(w.http, req)
 }
 
 func doWhatsAppHTTP(c *http.Client, req *http.Request) error {

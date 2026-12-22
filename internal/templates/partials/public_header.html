@@ -1,5 +1,5 @@
 <header class="header relative">
-    <nav class="navigation" aria-label="Primary">
+    <nav class="navigation" aria-label="{{t "nav.primary"}}">
         <div class="navigation-button-container">
             <button id="mobile-menu-toggle" type="button" class="navigation-button" aria-label="{{t "nav.toggle"}}" aria-expanded="false" aria-controls="mobile-nav-panel">
                 <svg aria-hidden="true" id="hamburger-icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
@@ -51,6 +51,9 @@
                         <a class="navigation-top-menu-link" href="/#benefits"><span class="navigation-top-menu-label">{{t "nav.benefits"}}</span></a>
                     </li>
                     <li class="navigation-top-menu-item">
+                        <a class="navigation-top-menu-link" href="/pricing"><span class="navigation-top-menu-label">{{t "nav.pricing"}}</span></a>
+                    </li>
+                    <li class="navigation-top-menu-item">
                         <a class="navigation-top-menu-link" href="/contact-us"><span class="navigation-top-menu-label">{{t "nav.contact"}}</span></a>
                     </li>
                 </ul>
@@ -60,7 +63,7 @@
         <!-- MOST RIGHT: Language toggle + Login + 3-Way Theme Switcher -->
         <ul class="navigation-top-menu navigation-top-menu-user-actions">
             <li class="navigation-top-menu-item">
-                <button id="lang-toggle" type="button"
+                <button id="lang-toggle" type="button" data-label="{{t "nav.lang_label"}}"
                     class="login-link-button border-0 bg-transparent cursor-pointer flex items-center gap-1 text-on-surface hover:text-primary transition-colors"
                     aria-label="{{t "nav.lang_label"}}" title="{{t "nav.lang_label"}}">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
@@ -112,7 +115,7 @@
     </nav>
 
     <!-- Mobile Navigation Drawer -->
-    <div id="mobile-nav-panel" class="hidden lg:hidden border-b border-border-subtle bg-surface-container-lowest/98 backdrop-blur-xl shadow-2xl px-4 py-5 space-y-4 max-h-[calc(100vh-80px)] overflow-y-auto" role="region" aria-label="{{t "nav.mobile_nav"}}">
+    <div id="mobile-nav-panel" class="hidden border-b border-border-subtle bg-surface-container-lowest/98 backdrop-blur-xl shadow-2xl px-4 py-5 space-y-4 max-h-[calc(100vh-80px)] overflow-y-auto" role="region" aria-label="{{t "nav.mobile_nav"}}">
         <div class="space-y-4">
             <div>
                 <div class="text-[11px] font-semibold uppercase tracking-wider text-primary mb-2">{{t "nav.ops"}}</div>
@@ -141,6 +144,7 @@
                     <a href="/features/payments" class="flex items-center gap-1.5 py-1.5 px-2 rounded-lg hover:bg-surface-container-low text-on-surface hover:text-primary transition-colors font-medium">{{t "nav.payments_short"}}</a>
                     <a href="/features/reports" class="flex items-center gap-1.5 py-1.5 px-2 rounded-lg hover:bg-surface-container-low text-on-surface hover:text-primary transition-colors font-medium">{{t "nav.reports_short"}}</a>
                     <a href="/#benefits" class="flex items-center gap-1.5 py-1.5 px-2 rounded-lg hover:bg-surface-container-low text-on-surface hover:text-primary transition-colors font-medium">{{t "nav.benefits"}}</a>
+                    <a href="/pricing" class="flex items-center gap-1.5 py-1.5 px-2 rounded-lg hover:bg-surface-container-low text-on-surface hover:text-primary transition-colors font-medium">{{t "nav.pricing"}}</a>
                 </div>
             </div>
         </div>
@@ -219,7 +223,12 @@
                 return m ? decodeURIComponent(m[2]) : 'en';
             }
             function paint() {
-                if (label) label.textContent = current() === 'hi' ? 'EN' : 'हिंदी';
+                if (!label) return;
+                var hi = current() === 'hi';
+                label.textContent = hi ? 'EN' : 'हिंदी';
+                label.lang = hi ? 'en' : 'hi';
+                // Keep the accessible name in sync with the visible label (WCAG 2.5.3).
+                btn.setAttribute('aria-label', (btn.dataset.label || 'Language') + ': ' + label.textContent);
             }
             btn.addEventListener('click', function () {
                 var next = current() === 'hi' ? 'en' : 'hi';
@@ -229,6 +238,19 @@
                 location.reload();
             });
             paint();
+        })();
+        (function () {
+            // The desktop dropdowns open on hover/focus via CSS; keep
+            // aria-expanded in sync with what is actually shown.
+            document.querySelectorAll('.navigation-top-menu-item').forEach(function (item) {
+                var btn = item.querySelector(':scope > button.navigation-top-menu-label');
+                if (!btn || !item.querySelector(':scope > .navigation-top-menu-sublist')) return;
+                var set = function (open) { btn.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+                item.addEventListener('mouseenter', function () { set(true); });
+                item.addEventListener('mouseleave', function () { set(false); });
+                item.addEventListener('focusin', function () { set(true); });
+                item.addEventListener('focusout', function () { set(false); });
+            });
         })();
     </script>
 </header>

@@ -1,0 +1,55 @@
+{{template "page_header.html" (dict "Title" "Start Inspection" "Subtitle" "Pick a template and the vehicle, then complete the checklist")}}
+
+<div class="max-w-3xl mx-auto">
+    <form method="POST" action="/inspections" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-border-subtle">
+            <h2 class="text-sm font-semibold text-on-surface">Inspection details</h2>
+            <p class="text-xs text-text-muted mt-0.5">A draft is created with a snapshot of the template items.</p>
+        </div>
+        <div class="p-6 space-y-4">
+            <div>
+                <label for="template_id" class="block text-eyebrow text-text-muted mb-1.5">Template <span class="text-status-alert">*</span></label>
+                <select id="template_id" name="template_id" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm">
+                    <option value="">Select a template…</option>
+                    {{range .Templates}}
+                    <option value="{{.ID}}">{{.Name}} v{{.Version}} · {{.AssetClass}} · {{.InspectionType}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="vehicle_id" class="block text-eyebrow text-text-muted mb-1.5">Vehicle <span class="text-status-alert">*</span></label>
+                    <select id="vehicle_id" name="vehicle_id" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm">
+                        <option value="">Select a vehicle…</option>
+                        {{range .Vehicles}}
+                        <option value="{{.ID}}" {{if eq .ID $.VehicleID}}selected{{end}}>{{.Label}}</option>
+                        {{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="driver_id" class="block text-eyebrow text-text-muted mb-1.5">Driver</label>
+                    <select id="driver_id" name="driver_id" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm">
+                        <option value="">No driver (yard check)</option>
+                        {{range .Drivers}}
+                        <option value="{{.ID}}">{{.Label}}</option>
+                        {{end}}
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="odometer_km" class="block text-eyebrow text-text-muted mb-1.5">Odometer (km)</label>
+                    <input id="odometer_km" name="odometer_km" type="number" step="0.1" min="0" value="{{.OdometerValue}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm tabular-nums">
+                </div>
+                <div>
+                    <label for="engine_hours" class="block text-eyebrow text-text-muted mb-1.5">Engine hours</label>
+                    <input id="engine_hours" name="engine_hours" type="number" step="0.1" min="0" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm tabular-nums">
+                </div>
+            </div>
+            <div class="pt-2 flex items-center gap-2">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Start inspection</button>
+                <a href="/inspections" class="text-sm text-secondary hover:text-on-surface px-3 py-2">Cancel</a>
+            </div>
+        </div>
+    </form>
+</div>

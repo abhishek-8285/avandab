@@ -20,6 +20,7 @@ const sweepSearchSchema = `
 CREATE TABLE vehicles (id TEXT PRIMARY KEY, tenant_id TEXT, registration_number TEXT, vehicle_number TEXT);
 CREATE TABLE bookings (id TEXT PRIMARY KEY, tenant_id TEXT, booking_number TEXT, customer_id TEXT, status TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, gst TEXT, phone TEXT);
+CREATE TABLE trips (id TEXT PRIMARY KEY, tenant_id TEXT, trip_number TEXT, status TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, leg_type TEXT NOT NULL DEFAULT 'primary');
 `
 
 func sweepSearchDB(t *testing.T) *sql.DB {
@@ -56,6 +57,22 @@ func TestSweepSearch_TenantScopedAndPermissionGated(t *testing.T) {
 	assert.Empty(t, svc.Search(ctx, "tenant-a", "  ", func(string) bool { return true }))
 	// nil DB -> no sections.
 	assert.Empty(t, NewService(nil).Search(ctx, "tenant-a", "x", func(string) bool { return true }))
+}
+
+func TestSweepSearch_TripsExcludeSecondaryLegs(t *testing.T) {
+	db := sweepSearchDB(t)
+	ctx := context.Background()
+	_, err := db.Exec(`INSERT INTO trips (id, tenant_id, trip_number, status, leg_type) VALUES
+		('tr-primary', 'tenant-a', 'TR-100', 'assigned', 'primary'),
+		('tr-leg', 'tenant-a', 'TR-100-LEG', 'assigned', 'feeder'),
+		('tr-other', 'tenant-b', 'TR-100-OTHER', 'assigned', 'primary')`)
+	require.NoError(t, err)
+
+	svc := NewService(db)
+	sections := svc.Search(ctx, "tenant-a", "TR-100", func(resource string) bool { return resource == "trips" })
+	require.Len(t, sections, 1)
+	require.Len(t, sections[0].Rows, 1, "only the primary trip is a search hit")
+	assert.Equal(t, "tr-primary", sections[0].Rows[0].ID)
 }
 
 func TestSweepSearch_LikeEscape(t *testing.T) {

@@ -30,7 +30,8 @@ CREATE TABLE eway_bills (
     to_state_code TEXT, goods_value REAL NOT NULL DEFAULT 0, distance REAL NOT NULL DEFAULT 0,
     doc_type TEXT, doc_no TEXT, doc_date TEXT, transporter_doc_no TEXT,
     extension_count INTEGER NOT NULL DEFAULT 0, cancel_reason TEXT, cancelled_at DATETIME, part_b_json TEXT,
-    gen_mode TEXT, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    gen_mode TEXT, provider_mode TEXT NOT NULL DEFAULT 'LIVE',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE eway_bill_events (id TEXT PRIMARY KEY, ewb_number TEXT, trip_id TEXT,
     event_type TEXT, payload TEXT, created_by TEXT, created_at DATETIME);

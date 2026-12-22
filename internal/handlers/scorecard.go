@@ -156,22 +156,10 @@ func NewVideoTelematicsHandlers(app *App) *VideoTelematicsHandlers {
 	return &VideoTelematicsHandlers{App: app}
 }
 
-func (h *VideoTelematicsHandlers) service() *videotelematics.Service {
-	mediaServerURL := ""
-	if h.Config != nil {
-		mediaServerURL = h.Config.Video.MediaServerURL
-	}
-	return videotelematics.NewService(videotelematics.NewSQLRepository(h.DB), mediaServerURL)
-}
-
 func writeVideoJSON(w http.ResponseWriter, code int, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeVideoError(w http.ResponseWriter, code int, msg string) {
-	writeVideoJSON(w, code, map[string]string{"error": msg})
 }
 
 // RegisterAPIRoutes mounts the RESTful Video Telematics endpoints at /api/v1/video.
@@ -184,6 +172,7 @@ func (h *VideoTelematicsHandlers) RegisterAPIRoutes(r chi.Router) {
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/events", h.APIListEvents)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/events/{id}", h.APIGetEvent)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/events/{id}/review", h.APIReviewEvent)
+		h.registerEvidenceAPIRoutes(r)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/start", h.APIStartLivestream)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/livestream/{id}/confirm", h.APIConfirmLivestream)
 		r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/{id}/stop", h.APIEndLivestream)
@@ -198,6 +187,7 @@ func (h *VideoTelematicsHandlers) Routes(r chi.Router) {
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Get("/", h.WebVideoDashboard)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/cameras", h.WebConfigureProfile)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "write")).Post("/events/{id}/review", h.WebReviewEvent)
+	h.registerEvidenceWebRoutes(r)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/start", h.WebStartLivestream)
 	r.With(middleware.RequirePermission(h.AuthSrv, "video", "read")).Post("/livestream/{id}/stop", h.WebEndLivestream)
 }
@@ -249,6 +239,10 @@ func (h *VideoTelematicsHandlers) APIConfigureProfile(w http.ResponseWriter, r *
 
 	profile, err := h.service().ConfigureProfile(r.Context(), tenantID, vehicleID, in)
 	if err != nil {
+		if errors.Is(err, videotelematics.ErrVehicleNotFound) {
+			writeVideoError(w, http.StatusNotFound, "vehicle not found")
+			return
+		}
 		writeVideoError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -486,6 +480,8 @@ func (h *VideoTelematicsHandlers) WebVideoDashboard(w http.ResponseWriter, r *ht
 		return
 	}
 
+	evidence := h.dashboardEvidence(r.Context(), tenantID)
+
 	scorecards, _, err := h.service().ListDriverScorecards(r.Context(), tenantID, 10, 0)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError, "Failed to load safety scorecards", err.Error(), user)
@@ -509,6 +505,7 @@ func (h *VideoTelematicsHandlers) WebVideoDashboard(w http.ResponseWriter, r *ht
 			"Metrics":     metrics,
 			"Vehicles":    vehicles,
 			"Events":      events,
+			"Evidence":    evidence,
 			"Scorecards":  scorecards,
 			"AllVehicles": allVehicles,
 		},

@@ -52,6 +52,69 @@ func TestCreatePayout_SendsRazorpayXContract(t *testing.T) {
 	assert.Equal(t, payout.StatusProcessing, res.Status)
 }
 
+// Every rail mode maps onto the RazorpayX mode string and the right
+// fund_account shape: bank modes use bank_account, UPI uses the VPA.
+func TestCreatePayout_ModeMapping(t *testing.T) {
+	cases := []struct {
+		name     string
+		mode     payout.Mode
+		wantMode string
+	}{
+		{"default is IMPS", "", "IMPS"},
+		{"imps", payout.ModeIMPS, "IMPS"},
+		{"neft", payout.ModeNEFT, "NEFT"},
+		{"rtgs", payout.ModeRTGS, "RTGS"},
+		{"upi", payout.ModeUPI, "UPI"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotBody map[string]any
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				require.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
+				_, _ = w.Write([]byte(`{"id":"pout_1","status":"processing"}`))
+			}))
+			defer srv.Close()
+
+			c, err := New(Config{KeyID: "k", KeySecret: "s", AccountNumber: "1", BaseURL: srv.URL})
+			require.NoError(t, err)
+			_, err = c.CreatePayout(context.Background(), payout.CreateRequest{
+				PayoutID: "p1", HolderName: "H", AccountNumber: "1122334455",
+				IFSC: "SBIN0001234", VPA: "driver@okbank", Mode: tc.mode, AmountINR: 10,
+			})
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.wantMode, gotBody["mode"])
+			fund := gotBody["fund_account"].(map[string]any)
+			if tc.mode == payout.ModeUPI {
+				assert.Equal(t, "vpa", fund["account_type"])
+				assert.Equal(t, "driver@okbank", fund["vpa"].(map[string]any)["address"])
+				assert.NotContains(t, fund, "bank_account")
+			} else {
+				assert.Equal(t, "bank_account", fund["account_type"])
+				assert.Equal(t, "1122334455", fund["bank_account"].(map[string]any)["account_number"])
+				assert.NotContains(t, fund, "vpa")
+			}
+		})
+	}
+}
+
+func TestCreatePayout_ModeValidation(t *testing.T) {
+	c, err := New(Config{KeyID: "k", KeySecret: "s", AccountNumber: "1"})
+	require.NoError(t, err)
+	ctx := context.Background()
+
+	_, err = c.CreatePayout(ctx, payout.CreateRequest{
+		HolderName: "H", AccountNumber: "1", IFSC: "SBIN0001", Mode: payout.ModeUPI, AmountINR: 10,
+	})
+	require.Error(t, err, "UPI without a VPA must fail")
+	assert.Contains(t, err.Error(), "VPA")
+
+	_, err = c.CreatePayout(ctx, payout.CreateRequest{
+		HolderName: "H", AccountNumber: "1", IFSC: "SBIN0001", Mode: payout.Mode("CHEQUE"), AmountINR: 10,
+	})
+	require.ErrorIs(t, err, payout.ErrInvalidMode)
+}
+
 func TestCreatePayout_HTTPErrorSurfaces(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)

@@ -1,0 +1,170 @@
+<div class="space-y-5 max-w-[1400px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">Payment text-primary hover:underline {{.Link.LinkCode}}</h1>
+            <p class="text-sm text-secondary mt-1">{{.Link.CustomerName}} · {{.Link.AllocationMode}} allocation · <span class="font-semibold uppercase tracking-wide text-xs">{{.Link.Status}}</span></p>
+        </div>
+        <a href="/collections/links/new" class="shrink-0 text-sm font-semibold text-primary hover:underline">New link</a>
+    </div>
+
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
+    {{if .OK}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+    {{if .Link.DisputeReason}}<div class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">Disputed: {{.Link.DisputeReason}}</div>{{end}}
+    {{if .Link.RejectionReason}}<div class="rounded-xl border border-border-subtle bg-surface-container px-4 py-3 text-sm text-secondary">Dispute rejected: {{.Link.RejectionReason}}</div>{{end}}
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Total billed</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">₹{{.Link.TotalINR}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Cash received</div>
+            <div class="text-2xl font-black tracking-tight text-primary tabular-nums mt-2">₹{{.Link.PaidINR}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">TDS receivable</div>
+            <div class="text-2xl font-black tracking-tight text-status-warning tabular-nums mt-2">₹{{.Link.TDSINR}}</div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="text-eyebrow text-text-muted">Open balance</div>
+            <div class="text-2xl font-black tracking-tight text-on-surface tabular-nums mt-2">₹{{.Link.OpenBalanceINR}}</div>
+        </div>
+    </div>
+
+    <form method="POST" action="/collections/links/{{.Link.ID}}/pay" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-border-subtle">
+            <h2 class="text-sm font-semibold text-on-surface">Bills and payment allocation</h2>
+            <p class="text-xs text-text-muted mt-0.5">FIFO fills bills by due date. Manual mode uses the per-bill amounts below and must sum to the amount tendered.</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Invoice</th>
+                        <th scope="col" class="px-5 py-3">Due</th>
+                        <th scope="col" class="px-5 py-3 text-right">Bill</th>
+                        <th scope="col" class="px-5 py-3 text-right">Allocated</th>
+                        <th scope="col" class="px-5 py-3 text-right">Open</th>
+                        <th scope="col" class="px-5 py-3">Manual amount (₹)</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Link.Bills}}
+                    <tr>
+                        <td class="px-5 py-3 font-semibold text-on-surface">{{.InvoiceNumber}}</td>
+                        <td class="px-5 py-3 text-secondary">{{if .DueDate}}{{date_only_opt .DueDate}}{{else}}—{{end}}</td>
+                        <td class="px-5 py-3 text-right tabular-nums">₹{{.AmountDueINR}}</td>
+                        <td class="px-5 py-3 text-right tabular-nums text-secondary">₹{{.AllocatedINR}}</td>
+                        <td class="px-5 py-3 text-right tabular-nums font-semibold">₹{{.OpenINR}}</td>
+                        <td class="px-5 py-3">
+                            <input name="bill_{{.ID}}" type="number" step="0.01" min="0" placeholder="0.00" class="w-28 px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm" aria-label="Manual allocation for {{.InvoiceNumber}}">
+                        </td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        <div class="px-5 py-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+                <label for="pay-amount" class="block text-eyebrow text-text-muted mb-1.5">Amount tendered (₹)</label>
+                <input id="pay-amount" name="amount" type="number" step="0.01" min="0.01" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+            </div>
+            <div>
+                <label for="pay-tds" class="block text-eyebrow text-text-muted mb-1.5">TDS deducted (₹)</label>
+                <input id="pay-tds" name="tds" type="number" step="0.01" min="0" value="0" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+            </div>
+            <div>
+                <label for="pay-mode" class="block text-eyebrow text-text-muted mb-1.5">Allocation</label>
+                <select id="pay-mode" name="mode" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="fifo">FIFO</option>
+                    <option value="manual">Manual</option>
+                </select>
+            </div>
+            <div>
+                <label for="pay-method" class="block text-eyebrow text-text-muted mb-1.5">Method</label>
+                <select id="pay-method" name="method" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="upi">UPI</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="cash">Cash</option>
+                    <option value="cheque">Cheque</option>
+                </select>
+            </div>
+            <div>
+                <label for="pay-ref" class="block text-eyebrow text-text-muted mb-1.5">Reference</label>
+                <input id="pay-ref" name="reference" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface" placeholder="UTR / cheque no.">
+            </div>
+            <div>
+                <label for="pay-section" class="block text-eyebrow text-text-muted mb-1.5">TDS section</label>
+                <select id="pay-section" name="tds_section" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="194C">194C - contractor</option>
+                    <option value="194J">194J - professional</option>
+                    <option value="194Q">194Q - purchase</option>
+                    <option value="206C">206C - TCS</option>
+                </select>
+            </div>
+            <div class="md:col-span-3">
+                <label for="pay-notes" class="block text-eyebrow text-text-muted mb-1.5">Notes</label>
+                <input id="pay-notes" name="notes" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+            </div>
+        </div>
+        <div class="px-5 pb-5 flex justify-end">
+            <button type="submit" class="px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">Record payment</button>
+        </div>
+    </form>
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+        <section class="xl:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface mb-3">Allocation trail</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead><tr class="text-left text-eyebrow text-text-muted border-b border-border-subtle"><th class="px-2 py-2">Invoice</th><th class="px-2 py-2 text-right">Gross</th><th class="px-2 py-2 text-right">TDS</th><th class="px-2 py-2 text-right">Cash</th><th class="px-2 py-2">Mode</th></tr></thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        {{range .Link.Allocations}}
+                        <tr>
+                            <td class="px-2 py-2 font-medium text-on-surface">{{.InvoiceNumber}}</td>
+                            <td class="px-2 py-2 text-right tabular-nums">₹{{.AmountINR}}</td>
+                            <td class="px-2 py-2 text-right tabular-nums text-status-warning">₹{{.TDSINR}}</td>
+                            <td class="px-2 py-2 text-right tabular-nums text-secondary">₹{{.CashINR}}</td>
+                            <td class="px-2 py-2 uppercase text-xs text-text-muted">{{.Mode}}</td>
+                        </tr>
+                        {{else}}
+                        <tr><td colspan="5" class="px-2 py-6 text-center text-sm text-text-muted">No payment allocated yet.</td></tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <aside class="space-y-4">
+            <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+                <h2 class="text-sm font-semibold text-on-surface mb-3">TDS receivable ledger</h2>
+                {{range .Link.TDSReceivables}}
+                <div class="flex items-center justify-between gap-2 text-sm py-1.5 border-b border-border-subtle/60 last:border-0">
+                    <div>
+                        <div class="font-semibold text-on-surface tabular-nums">₹{{.AmountINR}}</div>
+                        <div class="text-xs text-text-muted">{{.Section}} · {{.Status}}</div>
+                    </div>
+                    <span class="text-xs text-text-muted">{{datetime .CreatedAt}}</span>
+                </div>
+                {{else}}
+                <p class="text-sm text-text-muted">No TDS recorded.</p>
+                {{end}}
+            </section>
+
+            <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+                <h2 class="text-sm font-semibold text-on-surface mb-3">Dispute</h2>
+                {{if eq .Link.Status "disputed"}}
+                <form method="POST" action="/collections/links/{{.Link.ID}}/reject-dispute" class="space-y-2">
+                    <input name="reason" required placeholder="Why the dispute is rejected" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <button type="submit" class="w-full px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Reject dispute</button>
+                </form>
+                {{else}}
+                <form method="POST" action="/collections/links/{{.Link.ID}}/dispute" class="space-y-2">
+                    <input name="reason" required placeholder="Customer dispute reason" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <button type="submit" class="w-full px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Record dispute</button>
+                </form>
+                {{end}}
+            </section>
+        </aside>
+    </div>
+</div>

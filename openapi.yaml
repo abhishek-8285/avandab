@@ -5113,6 +5113,91 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/v1/kharcha/pending:
+    get:
+      tags: [Settlements]
+      summary: List pending driver expense claims
+      description: 'Requires `kharcha:read` permission. Returns the snake_case
+        PendingExpense shape consumed by the mobile manager approvals screen.'
+      responses:
+        '200':
+          description: Pending expense claims.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KharchaPendingExpense'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/kharcha/{id}/approve:
+    post:
+      tags: [Settlements]
+      summary: Approve a driver expense claim
+      description: 'Requires `kharcha:approve` permission. Self-approval by the filing driver is refused (403).'
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      responses:
+        '200':
+          description: Expense approved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: approved
+                  expense_id:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/kharcha/{id}/reject:
+    post:
+      tags: [Settlements]
+      summary: Reject a driver expense claim
+      description: 'Requires `kharcha:approve` permission. Accepts a JSON `{reason}` body or form field.'
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Expense rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: rejected
+                  expense_id:
+                    type: string
+                  reason:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/v1/loadboard/listings:
     get:
       tags:
@@ -10051,6 +10136,59 @@ components:
       description: Status filter.
 
   schemas:
+    KharchaPendingExpense:
+      type: object
+      description: Driver expense claim awaiting manager approval (mobile snake_case wire shape).
+      properties:
+        id:
+          type: string
+        trip_id:
+          type: string
+        trip_number:
+          type: string
+        driver_id:
+          type: string
+        driver_name:
+          type: string
+        category:
+          type: string
+        expense_type:
+          type: string
+          description: Alias of category; the field the mobile app renders.
+        amount:
+          type: number
+        description:
+          type: string
+        receipt_url:
+          type: string
+          nullable: true
+        status:
+          type: string
+        rejected_reason:
+          type: string
+          nullable: true
+        approved_by:
+          type: string
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        audit_status:
+          type: string
+        fuel_litres:
+          type: number
+          nullable: true
+        variance_litres:
+          type: number
+          nullable: true
+        variance_pct:
+          type: number
+          nullable: true
+
     ErrorReport:
       type: object
       properties:

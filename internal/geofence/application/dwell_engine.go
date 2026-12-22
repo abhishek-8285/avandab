@@ -49,6 +49,11 @@ func NewDwellEngine(cfg EngineConfig) *DwellEngine {
 // priority (descending); the first zone containing the fix wins. The exit
 // test runs against the zone recorded in the current state.
 func (e *DwellEngine) Evaluate(current domain.EngineState, fix domain.Fix, zones []domain.Geofence) (domain.EngineState, []ZoneEvent) {
+	// LBS guard: a cell-tower fix can be kilometres off, so it must never
+	// open, confirm or close a zone (no entering/leaving from low accuracy).
+	if fix.Source == domain.FixSourceCellTower {
+		return current, nil
+	}
 	now := fix.Timestamp
 	next := current
 	next.LastFixAt = now
@@ -117,7 +122,21 @@ func (e *DwellEngine) Evaluate(current domain.EngineState, fix domain.Fix, zones
 			cur = entryZone
 		}
 		if cur == nil {
-			// Previous zone is no longer active
+			// Previous zone is no longer active: leave it explicitly so the
+			// state reset does not strand the entry (and its detention)
+			// without a leaving event.
+			if current.GeofenceID != nil {
+				kind := ""
+				if current.ZoneKind != nil {
+					kind = *current.ZoneKind
+				}
+				events = append(events, ZoneEvent{
+					EventType: domain.EventLeaving,
+					Zone:      domain.Geofence{ID: *current.GeofenceID, Kind: kind},
+					Lat:       fix.Latitude, Lng: fix.Longitude, At: now,
+					Details: "zone no longer active",
+				})
+			}
 			if entryZone != nil {
 				next.State = domain.StateEntering
 				t := now

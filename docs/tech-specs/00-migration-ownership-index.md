@@ -1,7 +1,7 @@
 # Migration Ownership Index
 
 Single source of truth for `db/migrations/` version numbers. Repo head is
-`00167_audit_logs_tenant_scope.sql`; next free slot is `00168`.
+`00252_rule_escalation_backfill.sql`; next free slot is `00253`.
 (`00039_experiments.sql` remains TAKEN — never edit.) Every new migration
 appends the next free number. **This table is authoritative; spec §3 numbers
 MUST match it.**
@@ -181,7 +181,50 @@ which always allocate head-ward from the maximum above.
 | 00183 | Retention purge indexes: event_time/created_at/detected_at indexes on video_safety_events, video_livestream_sessions, breach_incidents, user_consents, privacy_dsar_requests so the business-retention worker deletes by range scan instead of table scan | Ops / published DPDP retention schedule |
 | 00184 | Stuck-payout alert rule: `settlement` alert source + `rule_payout_stuck` (critical, 1h cooldown, 3-step escalation) so payouts parked in initiated/processing past PAYOUT_STUCK_AFTER raise a real alert | Money movement safety / Spec 05 §4 |
 | 00185 | Driver KYC post-tenure retention: `drivers.deactivated_at`/`kyc_purged_at` + index; retention worker clears KYC fields/documents `KYC_POST_TENURE_RETENTION` (default 3y) after deactivation, per published DPDP schedule | Privacy / published retention schedule |
-| 00186+ | future specs | reserved |
+| 00186 | kharcha:approve seeded + granted to admin (1) and org_admin (6); dispatcher (2) and driver (5) denied by the RBAC ratchet; approve/reject routes moved off trips:update | Money-authorization fix |
+| 00187 | auth_one_time_tokens — persistent password-reset / email-verify tokens; HMAC hash of the token value only, email stored as the lookup key (PII) | Audit M1 |
+| 00188 | login_throttle — per-account failed-login lockout keyed by sha256(email) | Audit M3 |
+| 00189 | kharcha:read seeded + granted to admin (1), dispatcher (2), accountant (3), viewer (4), org_admin (6); driver (5) denied; kharcha dashboard/queue/ledger/API read routes moved off trips:read | Audit follow-up (H1 read surface) |
+| 00190 | razorpay_order_binding — order→invoice binding table (`razorpay_orders`) for webhook idempotency and tenant-scoped order lookup | Payment integrity |
+| 00191 | accounting_sync_tenant — add `tenant_id` to `accounting_sync_log` | Multi-tenancy |
+| 00192 | invoice_number_per_tenant — make invoice numbers unique per tenant instead of globally | Multi-tenancy |
+| 00193 | backfill_accounting_sync_tenant — data backfill of the pre-00191 accounting sync queue (tenant from referenced invoice/payment/settlement); unresolvable rows stay `''` and are reported by the sync consumer | Audit H3 follow-up |
+| 00194 | work_order_open_dedupe — partial unique index enforcing one open job card per (tenant, vehicle, schedule); the worker treats a conflict as "someone else won" | Audit M95 |
+| 00195 | planned_stops.run_id tenant guard — PG trigger mirroring the SQLite guard from 00160 (referenced planner run must belong to the stop's tenant); SQLite side is a no-op | Multi-tenancy |
+| 00196 | low_fuel_alerts — latched per-vehicle hysteresis state + immutable transition ledger; extends alert_rules/rule_overrides with rearm/debounce/tenant scope; seeds rule_low_fuel | FleetX gap: low-fuel threshold alerts |
+| 00197 | coaching_modules — tenant-owned coaching modules, localized variants, risk-event mapping; drivers.preferred_language | FleetX gap: coaching module library |
+| 00198 | Weekly coaching reports | FleetX parity gap |
+| 00199 | Coaching module assets | FleetX parity gap |
+| 00200 | Coaching delivery | FleetX parity gap |
+| 00201 | Post-coaching monitoring | FleetX parity gap |
+| 00202 | FOTA firmware updates | FleetX parity gap |
+| 00203 | In-cab voice alerts | FleetX parity gap |
+| 00204 | Driver push-to-talk messages | FleetX parity gap |
+| 00205 | Voice escalation ladder | FleetX parity gap |
+| 00206 | Cargo e-locks | FleetX parity gap |
+| 00207 | Collections agent | FleetX parity gap |
+| 00208 | Reconciliation agent | FleetX parity gap |
+| 00209 | Settlement batches | FleetX parity gap |
+| 00210 | SAP integration sync | FleetX parity gap |
+| 00211 | AI master import | FleetX parity gap |
+| 00212 | Load building: one plan per loading operation, one row per placed | FleetX parity gap |
+| 00213 | Branch workflows with maker-checker approvals | FleetX parity gap |
+| 00214 | Yard management: slot master, gate visits, an append-only gate | FleetX parity gap |
+| 00215 | Vendor / carrier portal. Vendors are tenant-owned and soft-deleted | FleetX parity gap |
+| 00216 | SIM-based tracking | FleetX parity gap |
+| 00217 | Trailer asset class | FleetX parity gap |
+| 00218 | Machinery asset class | FleetX parity gap |
+| 00219 | Paperless inspections | FleetX parity gap |
+| 00220 | Gear-usage coaching | FleetX parity gap |
+| 00221 | Gaze / head-pose metadata on video safety events (DMS distraction scoring) | FleetX parity gap |
+| 00222 | RFID tyre tagging - reader registry, active tag bindings, idempotent reads | FleetX parity gap |
+| 00223 | Vehicle lockdown state machine + immutable command transition audit | FleetX parity gap |
+| 00224 | Real-time balance sheet - chart of accounts, periods, vouchers and | FleetX parity gap |
+| 00225 | AI dispatch caller - outbound call jobs (dispatch confirmation or | FleetX parity gap |
+| 00226 | Secondary jobs - a trip can be a leg of a parent job. parent_trip_id | FleetX parity gap |
+| 00227 | Address book - reusable pickup/drop/contact locations per party, | FleetX parity gap |
+| 00228 | Accounting: one live journal voucher per source document (partial unique index) | Accounting hardening |
+| 00229+ | future specs | reserved |
 
 ## Implementation rule
 Pick the number from this table for your feature and update the spec's §3 to

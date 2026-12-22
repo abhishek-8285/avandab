@@ -1,0 +1,108 @@
+{{template "page_header.html" (dict "Title" "Coaching Assignment" "Subtitle" "Frozen module content, invitations and driver progress" "BackHref" "/coaching/" "BackLabel" "All assignments")}}
+
+{{$a := .Assignment}}
+{{$snap := .Snapshot}}
+{{$progress := .Progress}}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="lg:col-span-2 flex flex-col gap-4">
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                    <h2 class="text-lg font-semibold text-on-surface m-0">{{if $a.ModuleTitle}}{{$a.ModuleTitle}}{{else}}{{$a.ModuleID}}{{end}}</h2>
+                    <p class="text-sm text-secondary mt-1 mb-0">{{$a.DriverName}} · {{$a.DriverPhone}}</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-surface-container border border-border-subtle">{{$a.Status}}</span>
+            </div>
+            <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-xs">
+                <div><dt class="text-secondary">Assigned</dt><dd class="font-medium m-0">{{datetime $a.CreatedAt}}</dd></div>
+                <div><dt class="text-secondary">Due</dt><dd class="font-medium m-0">{{derefTime $a.DueAt}}</dd></div>
+                <div><dt class="text-secondary">Completed</dt><dd class="font-medium m-0">{{derefTime $a.CompletedAt}}</dd></div>
+                <div><dt class="text-secondary">Acknowledged</dt><dd class="font-medium m-0">{{derefTime $a.AcknowledgedAt}}</dd></div>
+                <div><dt class="text-secondary">Source</dt><dd class="font-medium m-0">{{$a.Source}}</dd></div>
+                <div><dt class="text-secondary">Trigger event</dt><dd class="font-medium m-0 break-all">{{if $a.TriggerEventID}}{{$a.TriggerEventID}}{{else}}&mdash;{{end}}</dd></div>
+                <div><dt class="text-secondary">Monitor outcome</dt><dd class="font-medium m-0">{{if $a.MonitorOutcome}}{{$a.MonitorOutcome}}{{else}}&mdash;{{end}}</dd></div>
+                <div><dt class="text-secondary">Monitor window</dt><dd class="font-medium m-0">{{.WindowDays}}d pre / {{.WindowDays}}d post</dd></div>
+            </dl>
+            <div class="mt-4 flex flex-wrap gap-2 text-xs text-secondary">
+                <span>Viewed: {{yesNo $progress.Viewed}}</span>
+                <span>· Started: {{yesNo $progress.Started}}</span>
+                <span>· Completed: {{yesNo $progress.Completed}}</span>
+                <span>· Acknowledged: {{yesNo $progress.Acknowledged}}</span>
+                {{if $progress.QuizScore}}<span>· Quiz score: {{$progress.QuizScore}}</span>{{end}}
+            </div>
+        </div>
+
+        {{if $snap}}
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+            <h3 class="text-base font-semibold text-on-surface m-0">{{$snap.Title}}</h3>
+            <p class="text-sm text-secondary mt-1">{{$snap.Description}}</p>
+            <p class="text-xs text-secondary">Locale {{$snap.Locale}} · pass mark {{$snap.QuizPassPercent}}% · acknowledgement {{yesNo $snap.AcknowledgementRequired}}</p>
+            <ol class="mt-3 flex flex-col gap-2">
+                {{range $i, $step := $snap.Steps}}
+                <li class="rounded-lg border border-border-subtle bg-surface-container-low p-3">
+                    <div class="text-xs uppercase tracking-wide text-secondary">{{$step.Type}}</div>
+                    <div class="text-sm font-medium text-on-surface">{{$step.Title}}</div>
+                    {{if $step.Body}}<div class="text-sm text-secondary mt-1">{{$step.Body}}</div>{{end}}
+                    {{if $step.Question}}<div class="text-sm text-on-surface mt-1">{{$step.Question}}</div>{{end}}
+                </li>
+                {{end}}
+            </ol>
+        </div>
+        {{end}}
+    </div>
+
+    <div class="flex flex-col gap-4">
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+            <h3 class="text-sm font-semibold text-on-surface m-0 mb-2">Send invitation</h3>
+            <form method="POST" action="/coaching/assignments/{{$a.ID}}/invitations" class="flex flex-col gap-2">
+                <select name="channel" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    <option value="WHATSAPP">WhatsApp</option>
+                    <option value="SMS">SMS (outbox limitation)</option>
+                </select>
+                <button type="submit" class="rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:opacity-90">Send / resend</button>
+            </form>
+            <p class="text-xs text-secondary mt-2 mb-0">Links are hashed at rest, expire automatically and can be revoked. Resending revokes the previous live link.</p>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+            <h3 class="text-sm font-semibold text-on-surface m-0 mb-2">Driver consent</h3>
+            <p class="text-xs text-secondary mt-0 mb-2">Coaching opt-in gates every send. Opting out cancels open assignments.</p>
+            <form method="POST" action="/coaching/drivers/{{$a.DriverID}}/consent" class="flex gap-2">
+                <input type="hidden" name="opt_in" value="1">
+                <button type="submit" class="rounded-lg border border-border-subtle bg-surface-container-low px-3 py-1.5 text-xs font-medium hover:bg-surface-container">Record opt-in</button>
+            </form>
+            <form method="POST" action="/coaching/drivers/{{$a.DriverID}}/consent" class="flex gap-2 mt-2">
+                <input type="hidden" name="opt_in" value="0">
+                <button type="submit" class="rounded-lg border border-status-alert/40 text-status-alert bg-status-alert/10 px-3 py-1.5 text-xs font-medium hover:bg-status-alert/20">Opt out &amp; cancel</button>
+            </form>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs overflow-hidden">
+            <div class="p-4 border-b border-border-subtle">
+                <h3 class="text-sm font-semibold text-on-surface m-0">Invitations</h3>
+            </div>
+            {{if .Invitations}}
+            <ul class="divide-y divide-border-subtle">
+                {{range .Invitations}}
+                <li class="p-3 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-medium text-on-surface">{{.Channel}}</span>
+                        <span class="px-2 py-0.5 rounded-full bg-surface-container border border-border-subtle">{{.DeliveryStatus}}</span>
+                    </div>
+                    <div class="text-secondary mt-1">Expires {{datetime .ExpiresAt}}{{if .SentAt}} · sent {{datetime .SentAt}}{{end}}</div>
+                    {{if .LastError}}<div class="text-status-alert mt-1">{{.LastError}}</div>{{end}}
+                    {{if or (eq .DeliveryStatus "PENDING") (eq .DeliveryStatus "SENT")}}
+                    <form method="POST" action="/coaching/invitations/{{.ID}}/revoke" class="mt-2">
+                        <button type="submit" class="rounded-md border border-border-subtle px-2 py-1 font-medium hover:bg-surface-container">Revoke</button>
+                    </form>
+                    {{end}}
+                </li>
+                {{end}}
+            </ul>
+            {{else}}
+            <div class="p-4 text-xs text-secondary">No invitations sent yet.</div>
+            {{end}}
+        </div>
+    </div>
+</div>

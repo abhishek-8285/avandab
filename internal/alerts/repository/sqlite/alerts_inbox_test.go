@@ -138,11 +138,15 @@ func TestInboxAck_GuardIsNoOp(t *testing.T) {
 
 	insertAlert(t, db, "al-ack-1", "tenant-a", 1, now)
 
-	first, err := repo.InboxAck(ctx, "al-ack-1", "admin-1")
+	cross, err := repo.InboxAck(ctx, "al-ack-1", "admin-x", "tenant-b")
+	require.NoError(t, err)
+	assert.False(t, cross, "cross-tenant ack must not apply")
+
+	first, err := repo.InboxAck(ctx, "al-ack-1", "admin-1", "tenant-a")
 	require.NoError(t, err)
 	assert.True(t, first)
 
-	second, err := repo.InboxAck(ctx, "al-ack-1", "admin-2")
+	second, err := repo.InboxAck(ctx, "al-ack-1", "admin-2", "tenant-a")
 	require.NoError(t, err)
 	assert.False(t, second, "second ack must be a no-op")
 }
@@ -159,9 +163,14 @@ func TestInboxSnoozeAndSweep(t *testing.T) {
 	insertAlert(t, db, "al-sn-2", "tenant-a", 2, now)
 
 	until := now.Add(2 * time.Hour)
-	ok, err := repo.InboxSnooze(ctx, "al-sn-1", "admin-1", until)
+	ok, err := repo.InboxSnooze(ctx, "al-sn-1", "admin-1", "tenant-a", until)
 	require.NoError(t, err)
 	require.True(t, ok)
+
+	// Cross-tenant snooze must be a no-op; al-sn-2 stays open for snooze-all.
+	crossOk, err := repo.InboxSnooze(ctx, "al-sn-2", "admin-x", "tenant-b", until)
+	require.NoError(t, err)
+	assert.False(t, crossOk, "cross-tenant snooze must not apply")
 
 	visible, err := repo.ListInbox(ctx, "tenant-a", "open", 50)
 	require.NoError(t, err)
@@ -175,7 +184,7 @@ func TestInboxSnoozeAndSweep(t *testing.T) {
 	assert.WithinDuration(t, until, *stored[0].SnoozedUntil, time.Second)
 
 	// Snooze-all only touches open rows.
-	count, err := repo.InboxSnoozeAll(ctx, []string{"al-sn-1", "al-sn-2"}, "admin-1", until)
+	count, err := repo.InboxSnoozeAll(ctx, []string{"al-sn-1", "al-sn-2"}, "admin-1", "tenant-a", until)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), count, "already-snoozed row must be skipped")
 

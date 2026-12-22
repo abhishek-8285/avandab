@@ -329,16 +329,57 @@ func (r *paymentRepository) SetRazorpayFields(ctx context.Context, id aggregate.
 }
 
 const findRazorpayPaymentSQL = `
-SELECT id FROM payments WHERE tenant_id = $1 AND razorpay_payment_id = $2 LIMIT 1
+SELECT id, tenant_id FROM payments
+WHERE razorpay_payment_id = $1
+ORDER BY CASE WHEN tenant_id = $2 THEN 0 ELSE 1 END
+LIMIT 1
 `
 
-// ExistsRazorpayPayment returns the payment ID recorded against a Razorpay
-// payment ID, or sql.ErrNoRows when none exists.
-func (r *paymentRepository) ExistsRazorpayPayment(ctx context.Context, tenantID shared.TenantID, paymentID string) (aggregate.PaymentID, error) {
+// ErrRazorpayPaymentCrossTenant reports a Razorpay payment ID already recorded
+// for a different tenant. Dedup is platform-scoped: a gateway payment can only
+// ever fund one invoice, and replaying it across tenants must fail closed.
+var ErrRazorpayPaymentCrossTenant = errors.New("razorpay payment is already recorded for another tenant")
+
+// FindByRazorpayOrder returns the payment recorded for a gateway order.
+func (r *paymentRepository) FindByRazorpayOrder(ctx context.Context, tenantID shared.TenantID, orderID string) (aggregate.PaymentID, error) {
 	var id string
-	err := r.exec(ctx).QueryRowContext(ctx, findRazorpayPaymentSQL, string(tenantID), paymentID).Scan(&id)
+	err := r.exec(ctx).QueryRowContext(ctx, `
+		SELECT id FROM payments
+		WHERE tenant_id = $1 AND razorpay_order_id = $2
+		LIMIT 1`, string(tenantID), orderID).Scan(&id)
 	if err != nil {
 		return "", err
+	}
+	return aggregate.PaymentID(id), nil
+}
+
+// SumReversalsForPayment returns the total already refunded for a payment.
+func (r *paymentRepository) SumReversalsForPayment(ctx context.Context, tenantID shared.TenantID, paymentID aggregate.PaymentID) (float64, error) {
+	var total sql.NullFloat64
+	err := r.exec(ctx).QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(-amount), 0)
+		FROM payments
+		WHERE tenant_id = $1 AND reference LIKE $2`,
+		string(tenantID), "REVERSAL:"+string(paymentID)+":%").Scan(&total)
+	if err != nil {
+		return 0, err
+	}
+	return total.Float64, nil
+}
+
+// ExistsRazorpayPayment returns the payment ID recorded against a Razorpay
+// payment ID, or sql.ErrNoRows when none exists. The lookup is platform-scoped;
+// a row owned by another tenant returns ErrRazorpayPaymentCrossTenant instead
+// of leaking the foreign payment ID. A same-tenant row wins if legacy data
+// contains the same payment ID under more than one tenant.
+func (r *paymentRepository) ExistsRazorpayPayment(ctx context.Context, tenantID shared.TenantID, paymentID string) (aggregate.PaymentID, error) {
+	var id, rowTenant string
+	err := r.exec(ctx).QueryRowContext(ctx, findRazorpayPaymentSQL, paymentID, string(tenantID)).Scan(&id, &rowTenant)
+	if err != nil {
+		return "", err
+	}
+	if shared.TenantID(rowTenant) != tenantID {
+		return "", ErrRazorpayPaymentCrossTenant
 	}
 	return aggregate.PaymentID(id), nil
 }

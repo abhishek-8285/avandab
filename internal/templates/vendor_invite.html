@@ -1,0 +1,19 @@
+{{define "vendor_invite.html"}}
+<h1 class="text-xl font-bold mb-2">Accept vendor invite</h1>
+<p class="text-sm text-text-muted mb-4">Choose a password to activate your carrier portal login.</p>
+{{if .FlashError}}<div class="mb-4 rounded-lg border border-red-line bg-red-soft px-4 py-2 text-sm text-red-mid">{{.FlashError}}</div>{{end}}
+<form method="POST" action="/vendor-invite" class="flex flex-col gap-3">
+    <input type="hidden" name="token" value="{{.Token}}">
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Password</span>
+        <input name="password" type="password" required minlength="8" autocomplete="new-password"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+        <span class="font-medium">Confirm password</span>
+        <input name="confirm" type="password" required minlength="8" autocomplete="new-password"
+            class="bg-surface-container-low border border-border-subtle rounded-md px-3 py-2">
+    </label>
+    {{template "btn.html" (dict "Label" "Activate login" "Type" "submit")}}
+</form>
+{{end}}

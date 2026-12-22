@@ -91,6 +91,24 @@ func parseTimeFlex(s string) time.Time {
 	return time.Time{}
 }
 
+// portalClientID returns the 3PL client a portal user is pinned to
+// (customer_users.client_id), or "" for the legacy customer-wide scope.
+// A missing column (pre-00244 database) degrades to the legacy scope.
+func (s *Service) portalClientID(ctx context.Context, userID string) string {
+	if s == nil || s.db == nil || userID == "" {
+		return ""
+	}
+	q, err := appdb.Rebind(`SELECT client_id FROM customer_users WHERE user_id = ? AND client_id IS NOT NULL LIMIT 1`)
+	if err != nil {
+		return ""
+	}
+	var id sql.NullString
+	if err := s.db.QueryRowContext(ctx, q, userID).Scan(&id); err != nil {
+		return ""
+	}
+	return id.String
+}
+
 // Bookings returns the customer's bookings page (tenant + customer_users scoped).
 func (s *Service) Bookings(ctx context.Context, tenantID, userID, status, search string, limit, offset int) ([]BookingRow, int64, error) {
 	if s == nil || s.db == nil {
@@ -98,6 +116,10 @@ func (s *Service) Bookings(ctx context.Context, tenantID, userID, status, search
 	}
 	baseWhere := "WHERE b.tenant_id = $1 AND b.customer_id IN (SELECT customer_id FROM customer_users WHERE user_id = $2)"
 	args := []interface{}{tenantID, userID}
+	if clientID := s.portalClientID(ctx, userID); clientID != "" {
+		baseWhere += " AND b.client_id = ?"
+		args = append(args, clientID)
+	}
 	if status != "" {
 		baseWhere += " AND b.status = ?"
 		args = append(args, status)
@@ -166,6 +188,10 @@ func (s *Service) Invoices(ctx context.Context, tenantID, userID, status, search
 	}
 	baseWhere := "WHERE i.tenant_id = $1 AND i.customer_id IN (SELECT customer_id FROM customer_users WHERE user_id = $2)"
 	args := []interface{}{tenantID, userID}
+	if clientID := s.portalClientID(ctx, userID); clientID != "" {
+		baseWhere += " AND i.client_id = ?"
+		args = append(args, clientID)
+	}
 	if status != "" {
 		baseWhere += " AND i.payment_status = ?"
 		args = append(args, status)
@@ -232,40 +258,31 @@ type TrackingTrip struct {
 }
 
 // Tracking loads the customer's trip (scoped via customer_users); nil means
-// not found/not yours. Legacy DBs without customer_users fall back to
-// tenant-only matching, matching the previous handler behavior.
+// not found/not yours. Fails closed: with no customer_users link there is no
+// readable trip, and a trip without a booking is not implicitly public.
 func (s *Service) Tracking(ctx context.Context, tenantID, userID, tripID string) (*TrackingTrip, error) {
 	if s == nil || s.db == nil {
 		return nil, nil
 	}
 	var t TrackingTrip
 	var bookingID sql.NullString
-	err := s.db.QueryRowContext(ctx, `
+	q := `
 		SELECT t.trip_number, t.status, COALESCE(t.vehicle_id,''), COALESCE(CAST(t.arrival_time AS TEXT), ''), COALESCE(CAST(t.departure_time AS TEXT), ''), COALESCE(v.registration_number,''), COALESCE(v.vehicle_number,''), t.booking_id
 		FROM trips t
 		LEFT JOIN bookings b ON b.id = t.booking_id
 		LEFT JOIN vehicles v ON v.id = t.vehicle_id
-		WHERE t.id = $1 AND t.tenant_id = $2 AND (b.customer_id IN (SELECT customer_id FROM customer_users WHERE user_id=$3) OR (t.booking_id IS NULL AND $4 = $5))
-	`, tripID, tenantID, userID, "", "").Scan(&t.TripNumber, &t.Status, &t.VehicleID, &t.ArrivalTime, &t.DepartureTime, &t.VehicleReg, &t.VehicleNum, &bookingID)
+		WHERE t.id = $1 AND t.tenant_id = $2
+		  AND b.customer_id IN (SELECT customer_id FROM customer_users WHERE user_id=$3)`
+	args := []any{tripID, tenantID, userID}
+	if clientID := s.portalClientID(ctx, userID); clientID != "" {
+		q += ` AND b.client_id = $4`
+		args = append(args, clientID)
+	}
+	err := s.db.QueryRowContext(ctx, q, args...).Scan(&t.TripNumber, &t.Status, &t.VehicleID, &t.ArrivalTime, &t.DepartureTime, &t.VehicleReg, &t.VehicleNum, &bookingID)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "no such table") {
-			// Legacy DB without customer_users: tenant-only fallback.
-			var t2 TrackingTrip
-			var b2 sql.NullString
-			if err2 := s.db.QueryRowContext(ctx, `
-				SELECT t.trip_number, t.status, COALESCE(t.vehicle_id,''), COALESCE(CAST(t.arrival_time AS TEXT), ''), COALESCE(CAST(t.departure_time AS TEXT), ''), COALESCE(v.registration_number,''), COALESCE(v.vehicle_number,''), t.booking_id
-				FROM trips t
-				LEFT JOIN vehicles v ON v.id = t.vehicle_id
-				WHERE t.id = $1 AND t.tenant_id = $2
-			`, tripID, tenantID).Scan(&t2.TripNumber, &t2.Status, &t2.VehicleID, &t2.ArrivalTime, &t2.DepartureTime, &t2.VehicleReg, &t2.VehicleNum, &b2); err2 != nil {
-				return nil, nil
-			}
-			t2.BookingID = b2.String
-			return &t2, nil
-		}
 		return nil, err
 	}
 	t.BookingID = bookingID.String

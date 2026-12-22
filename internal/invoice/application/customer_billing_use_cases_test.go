@@ -143,6 +143,24 @@ func TestUnbilledTrips_TenantScopedReadModel(t *testing.T) {
 	assert.Empty(t, afterInvoice, "invoiced trips must not show up as unbilled")
 }
 
+// A secondary leg shares its parent's booking. Pricing every trip row at
+// bookings.price would bill the leg as a second full-freight line.
+func TestUnbilledTrips_ExcludesSecondaryLegs(t *testing.T) {
+	db := newBillingTestDB(t)
+	ctx := context.Background()
+	now := time.Now()
+	seedBillingCustomer(t, db, "cust-leg", "t-1", "27ABCDE1234F1Z5", "27", 30)
+	tripID := seedBillingTrip(t, db, "t-1", "cust-leg", "a", 12000, 0, now.Add(-24*time.Hour))
+	mustExec(t, db, `INSERT INTO trips (id, trip_number, booking_id, route_id, departure_time, delivered_at, status, tenant_id, leg_type, leg_sequence, parent_trip_id)
+		VALUES ('trip-leg-t-1', 'TRP-LEG-t-1', 'book-a-t-1', 'route-a-t-1', ?, ?, 'delivered', 't-1', 'feeder', 1, ?)`,
+		now.Add(-12*time.Hour), now, tripID)
+
+	trips, err := NewCustomerBillingQueries(db).UnbilledTrips(ctx, UnbilledTripsQuery{TenantID: "t-1", CustomerID: "cust-leg"})
+	require.NoError(t, err)
+	require.Len(t, trips, 1, "a leg must not be billed as a second full-freight trip")
+	assert.Equal(t, tripID, trips[0].ID)
+}
+
 func TestConsolidateInvoices_IntraStateGSTAndStatusTransitions(t *testing.T) {
 	db := newBillingTestDB(t)
 	seedBillingCompany(t, db)
@@ -463,14 +481,14 @@ func TestCustomerStatement_AgingLedgerAndTenantIsolation(t *testing.T) {
 	assert.InDelta(t, 10000.0, st.TotalPaid, 0.001)
 	assert.InDelta(t, 60000.0, st.OutstandingInvoices, 0.001)
 	assert.InDelta(t, 19500.0, st.TotalUnbilledAmount, 0.001)
-	assert.InDelta(t, 79500.0, st.NetBalanceDue, 0.001)
+	assert.InDelta(t, 79300.0, st.NetBalanceDue, 0.001) // +unbilled -credit notes +debit notes
 
 	assert.InDelta(t, 25000.0, st.Aging.CurrentOr15, 0.001)
 	assert.InDelta(t, 15000.0, st.Aging.Days16To30, 0.001)
-	assert.InDelta(t, 20000.0, st.Aging.Days31To60, 0.001)
+	assert.InDelta(t, 19800.0, st.Aging.Days31To60, 0.001) // invoice bucket net of CN 500 / DN 300
 	assert.InDelta(t, 0.0, st.Aging.Days60Plus, 0.001)
-	assert.InDelta(t, 35000.0, st.Aging.TotalOverdue, 0.001)
-	assert.InDelta(t, 60000.0, st.Aging.TotalOutstanding, 0.001)
+	assert.InDelta(t, 34800.0, st.Aging.TotalOverdue, 0.001)
+	assert.InDelta(t, 59800.0, st.Aging.TotalOutstanding, 0.001)
 
 	// Ledger: inv1, inv2, payment, credit note, debit note, final invoice.
 	require.Len(t, st.Transactions, 6)

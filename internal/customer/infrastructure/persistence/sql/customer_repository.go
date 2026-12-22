@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"transport-app/internal/customer/domain"
 )
 
@@ -50,6 +52,54 @@ func (r *SQLCustomerRepository) GetQuote(ctx context.Context, tenantID, quoteID 
 		return nil, err
 	}
 	return &q, nil
+}
+
+// ResolveCustomerID maps an authenticated portal user to the customer row
+// they belong to (customer_users), scoped to the caller's tenant.
+func (r *SQLCustomerRepository) ResolveCustomerID(ctx context.Context, tenantID, userID string) (string, error) {
+	var customerID string
+	err := r.db.QueryRowContext(ctx, `
+		SELECT cu.customer_id
+		FROM customer_users cu
+		JOIN customers c ON c.id = cu.customer_id
+		WHERE cu.user_id = $1 AND c.tenant_id = $2
+		LIMIT 1`, userID, tenantID).Scan(&customerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errors.New("no customer account linked to this user")
+	}
+	if err != nil {
+		return "", err
+	}
+	return customerID, nil
+}
+
+// ResolveOrCreateRoute returns a real routes.id for the lane, creating the
+// tenant's route when it does not exist yet. Bookings must reference the FK,
+// never a display string like "Mumbai -> Pune".
+func (r *SQLCustomerRepository) ResolveOrCreateRoute(ctx context.Context, tenantID, source, destination string, distanceKm, fare float64) (string, error) {
+	var routeID string
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id FROM routes
+		WHERE tenant_id = $1 AND source = $2 AND destination = $3
+		LIMIT 1`, tenantID, source, destination).Scan(&routeID)
+	if err == nil {
+		return routeID, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	routeID = "rt_" + uuid.NewString()
+	estHours := distanceKm / 40.0
+	if estHours <= 0 {
+		estHours = 1
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		INSERT INTO routes (id, tenant_id, source, destination, distance, estimated_hours, standard_fare)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		routeID, tenantID, source, destination, distanceKm, estHours, fare); err != nil {
+		return "", err
+	}
+	return routeID, nil
 }
 
 func (r *SQLCustomerRepository) MarkQuoteConverted(ctx context.Context, tenantID, quoteID string) error {

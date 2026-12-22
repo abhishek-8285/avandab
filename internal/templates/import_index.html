@@ -1,0 +1,152 @@
+<div class="space-y-5 max-w-[1600px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">Master Import</h1>
+            <p class="text-sm text-secondary mt-1">Stage a spreadsheet, map its columns, fix row errors, then commit through the normal master services.</p>
+        </div>
+    </div>
+
+    {{if .FlashError}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.FlashError}}</div>{{end}}
+    {{if .FlashSuccess}}<div role="status" class="rounded-xl border border-emerald-line bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.FlashSuccess}}</div>{{end}}
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface">New mapping template</h2>
+            <p class="text-xs text-secondary mt-1">Headers are matched automatically on first upload; you can correct the mapping on the job page.</p>
+            <form method="POST" action="/imports/templates" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                    <label for="tpl-name" class="block text-eyebrow text-text-muted mb-1.5">Name</label>
+                    <input id="tpl-name" name="name" required placeholder="August fleet sheet"
+                           class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10">
+                </div>
+                <div>
+                    <label for="tpl-entity" class="block text-eyebrow text-text-muted mb-1.5">Entity</label>
+                    <select id="tpl-entity" name="entity_type" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        {{range $e := .Entities}}<option value="{{$e}}">{{$e.Label}}</option>{{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="tpl-date" class="block text-eyebrow text-text-muted mb-1.5">Date format</label>
+                    <select id="tpl-date" name="date_format" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        {{range $d := .DateFormats}}<option value="{{$d}}">{{$d}}</option>{{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="tpl-update" class="block text-eyebrow text-text-muted mb-1.5">On duplicate</label>
+                    <select id="tpl-update" name="update_mode" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        <option value="skip">Skip existing</option>
+                        <option value="update">Update existing</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="tpl-dedupe" class="block text-eyebrow text-text-muted mb-1.5">Dedupe key (blank = natural)</label>
+                    <input id="tpl-dedupe" name="dedupe_key" placeholder="e.g. license_number"
+                           class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                </div>
+                <div class="sm:col-span-2">
+                    <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">Create template</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface">Upload a file</h2>
+            <p class="text-xs text-secondary mt-1">CSV only. The file is staged row by row; nothing is written to masters until you commit.</p>
+            <form method="POST" action="/imports/upload" enctype="multipart/form-data" class="mt-4 space-y-3">
+                <div>
+                    <label for="up-template" class="block text-eyebrow text-text-muted mb-1.5">Template</label>
+                    <select id="up-template" name="template_id" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                        {{range $t := .Templates}}<option value="{{$t.ID}}">{{$t.Name}} ({{$t.EntityType.Label}})</option>{{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="up-file" class="block text-eyebrow text-text-muted mb-1.5">CSV file</label>
+                    <input id="up-file" name="file" type="file" accept=".csv,text/csv" required
+                           class="w-full text-sm text-on-surface file:mr-3 file:px-3 file:py-1.5 file:rounded-full file:border-0 file:bg-surface-container file:text-on-surface file:text-sm">
+                </div>
+                <div>
+                    <label for="up-idem" class="block text-eyebrow text-text-muted mb-1.5">Idempotency key (optional)</label>
+                    <input id="up-idem" name="idempotency_key" placeholder="same key = same job"
+                           class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                </div>
+                <button type="submit" {{if not .Templates}}disabled{{end}} class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer disabled:opacity-50">Stage file</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-border-subtle flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-on-surface">Templates</h2>
+            <span class="text-xs text-text-muted">{{len .Templates}} active</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Name</th>
+                        <th scope="col" class="px-5 py-3">Entity</th>
+                        <th scope="col" class="px-5 py-3">Format</th>
+                        <th scope="col" class="px-5 py-3">Mapped columns</th>
+                        <th scope="col" class="px-5 py-3">On duplicate</th>
+                        <th scope="col" class="px-5 py-3">Version</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range $t := .Templates}}
+                    <tr>
+                        <td class="px-5 py-3 font-medium text-on-surface">{{$t.Name}}</td>
+                        <td class="px-5 py-3 text-secondary">{{$t.EntityType.Label}}</td>
+                        <td class="px-5 py-3 text-secondary uppercase">{{$t.FileFormat}}</td>
+                        <td class="px-5 py-3 text-secondary tabular-nums">{{len $t.ColumnMap}}</td>
+                        <td class="px-5 py-3 text-secondary">{{$t.Options.UpdateMode}}</td>
+                        <td class="px-5 py-3 text-secondary tabular-nums">v{{$t.Version}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="6" class="px-5 py-8 text-center text-sm text-text-muted">No templates yet.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-border-subtle flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-on-surface">Recent jobs</h2>
+            <a href="/imports/jobs" class="text-xs font-semibold text-primary hover:underline">Refresh</a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Job</th>
+                        <th scope="col" class="px-5 py-3">Entity</th>
+                        <th scope="col" class="px-5 py-3">File</th>
+                        <th scope="col" class="px-5 py-3">Status</th>
+                        <th scope="col" class="px-5 py-3 text-right">Rows</th>
+                        <th scope="col" class="px-5 py-3 text-right">Valid</th>
+                        <th scope="col" class="px-5 py-3 text-right">Errors</th>
+                        <th scope="col" class="px-5 py-3 text-right">Imported</th>
+                        <th scope="col" class="px-5 py-3">Created</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range $j := .Jobs}}
+                    <tr class="hover:bg-surface-container/60">
+                        <td class="px-5 py-3"><a href="/imports/jobs/{{$j.ID}}" class="font-mono text-xs text-primary hover:underline">{{abbr $j.ID 14}}</a></td>
+                        <td class="px-5 py-3 text-secondary">{{$j.EntityType.Label}}</td>
+                        <td class="px-5 py-3 text-secondary">{{$j.SourceFile}}</td>
+                        <td class="px-5 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{statusBadge $j.Status}}">{{$j.Status}}</span></td>
+                        <td class="px-5 py-3 text-right tabular-nums">{{$j.TotalRows}}</td>
+                        <td class="px-5 py-3 text-right tabular-nums">{{$j.ValidRows}}</td>
+                        <td class="px-5 py-3 text-right tabular-nums">{{$j.ErrorRows}}</td>
+                        <td class="px-5 py-3 text-right tabular-nums">{{$j.ImportedRows}}</td>
+                        <td class="px-5 py-3 text-secondary whitespace-nowrap">{{datetime $j.CreatedAt}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="9" class="px-5 py-8 text-center text-sm text-text-muted">No import jobs yet.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

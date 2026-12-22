@@ -1,0 +1,69 @@
+<div class="space-y-5 max-w-[1200px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">New payment link</h1>
+            <p class="text-sm text-secondary mt-1">One text-primary hover:underline across several unpaid invoices of a customer, with FIFO or manual allocation and TDS deduction.</p>
+        </div>
+        <a href="/collections" class="shrink-0 text-sm font-semibold text-primary hover:underline">Back to collections</a>
+    </div>
+
+    {{if .Error}}<div role="alert" class="rounded-xl border border-status-alert/30 bg-status-alert/10 px-4 py-3 text-sm text-status-alert">{{.Error}}</div>{{end}}
+
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+        <h2 class="text-sm font-semibold text-on-surface mb-3">1 · Customer</h2>
+        <form method="GET" action="/collections/links/new" class="flex flex-wrap items-end gap-3">
+            <div class="min-w-[240px] flex-1">
+                <label for="link-customer" class="block text-eyebrow text-text-muted mb-1.5">Customer with unpaid bills</label>
+                <select id="link-customer" name="customer_id" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface">
+                    <option value="">Select a customer</option>
+                    {{range .Customers}}
+                    <option value="{{.ID}}" {{if eq $.SelectedCustomer .ID}}selected{{end}}>{{.Name}} · ₹{{.OutstandingINR}} ({{.InvoiceCount}})</option>
+                    {{end}}
+                </select>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-full bg-surface-container border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-high transition cursor-pointer">Load bills</button>
+        </form>
+    </section>
+
+    {{if .SelectedCustomer}}
+    <form method="POST" action="/collections/links" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <input type="hidden" name="customer_id" value="{{.SelectedCustomer}}">
+        <div class="px-5 py-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-on-surface">2 · Bills and allocation</h2>
+            <label class="flex items-center gap-2 text-xs text-text-muted">Allocation
+                <select name="allocation_mode" class="bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-xs text-on-surface">
+                    <option value="fifo">FIFO by due date</option>
+                    <option value="manual">Manual</option>
+                </select>
+            </label>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container text-left text-eyebrow text-text-muted">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Include</th>
+                        <th scope="col" class="px-5 py-3">Invoice</th>
+                        <th scope="col" class="px-5 py-3">Due date</th>
+                        <th scope="col" class="px-5 py-3 text-right">Outstanding</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Invoices}}
+                    <tr class="hover:bg-surface-container-low transition">
+                        <td class="px-5 py-3"><input type="checkbox" name="invoice_ids" value="{{.ID}}" checked aria-label="Include {{.InvoiceNumber}}"></td>
+                        <td class="px-5 py-3 font-semibold text-on-surface">{{.InvoiceNumber}}</td>
+                        <td class="px-5 py-3 text-secondary">{{if .DueDate}}{{date_only_opt .DueDate}}{{else}}—{{end}}</td>
+                        <td class="px-5 py-3 text-right tabular-nums font-semibold">₹{{.OutstandingINR}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="4" class="px-5 py-8 text-center text-sm text-text-muted">No unpaid invoices for this customer.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        <div class="px-5 py-4 border-t border-border-subtle flex justify-end">
+            <button type="submit" class="px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">Create payment link</button>
+        </div>
+    </form>
+    {{end}}
+</div>

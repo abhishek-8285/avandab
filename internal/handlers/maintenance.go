@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"database/sql"
-	"html/template"
 	"net/http"
 	"strconv"
 	"time"
@@ -27,6 +26,7 @@ type MaintenanceHandlers struct {
 	repo      *maintsql.MaintenanceRepository
 	worker    *maintenance.Worker
 	scheduler *maintenance.PlanScheduler
+	risk      *maintenance.Recomputer
 }
 
 // NewMaintenanceHandlers creates a new MaintenanceHandlers instance.
@@ -36,12 +36,21 @@ func NewMaintenanceHandlers(app *App, db *sql.DB) *MaintenanceHandlers {
 		App:       app,
 		repo:      repo,
 		scheduler: maintenance.NewPlanScheduler(db, repo),
+		risk:      maintenance.NewRecomputer(db, nil, nil, 0),
 	}
 }
 
 // SetWorker attaches the background PM worker so handler actions can trigger immediate schedule/resolution evaluations.
 func (h *MaintenanceHandlers) SetWorker(w *maintenance.Worker) {
 	h.worker = w
+}
+
+// SetRiskRecomputer attaches the shared recomputer so a manual refresh uses
+// the same alerting path as the leader-elected sweep.
+func (h *MaintenanceHandlers) SetRiskRecomputer(rc *maintenance.Recomputer) {
+	if rc != nil {
+		h.risk = rc
+	}
 }
 
 // Routes registers maintenance web endpoints.
@@ -56,6 +65,8 @@ func (h *MaintenanceHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "read")).Get("/dtc", h.ListDTC)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "update")).Post("/dtc/{id}/resolve", h.ResolveDTC)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "update")).Post("/vehicles/{id}/override", h.OverrideBlock)
+	// Predictive maintenance risk (heuristic model) manual refresh.
+	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "update")).Post("/risk/{vehicle_id}/refresh", h.RefreshRiskScore)
 	// Job cards (work orders) — HTML pages reusing the tenant-scoped repo.
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "create")).Get("/work-orders/new", h.NewWorkOrder)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "create")).Post("/work-orders", h.CreateWorkOrder)
@@ -94,6 +105,9 @@ func (h *MaintenanceHandlers) Index(w http.ResponseWriter, r *http.Request) {
 		workOrders = []domain.WorkOrder{}
 	}
 
+	// Heuristic predictive risk (00244): stored factor breakdown per vehicle.
+	riskScores := h.riskScoresFor(r.Context())
+
 	// Registration numbers for the job-card panel (never raw UUIDs).
 	vehicleLabels := maintenance.VehicleLabels(r.Context(), h.DB, tenantID)
 
@@ -106,6 +120,7 @@ func (h *MaintenanceHandlers) Index(w http.ResponseWriter, r *http.Request) {
 			"DTCs":          dtcs,
 			"Records":       records,
 			"WorkOrders":    workOrders,
+			"RiskScores":    riskScores,
 			"VehicleLabels": vehicleLabels,
 		},
 	}
@@ -321,92 +336,6 @@ func (h *MaintenanceHandlers) CreateRecord(w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, "/maintenance", http.StatusSeeOther)
 }
 
-// ListDTC lists DTC events (own org only).
-func (h *MaintenanceHandlers) ListDTC(w http.ResponseWriter, r *http.Request) {
-	user, _ := h.getUserFromContext(r)
-	vehicleID := r.URL.Query().Get("vehicle_id")
-	tenantID := string(shared.TenantIDFromContext(r.Context()))
-	events, err := h.repo.ListDtcEventsForTenant(r.Context(), vehicleID, tenantID, 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	h.renderPage(w, r, "maintenance_index.html", PageData{
-		Title: "DTC Events",
-		User:  user,
-		Extra: map[string]interface{}{
-			"DTCs":          events,
-			"DueVehicles":   []map[string]interface{}{},
-			"Schedules":     []domain.Schedule{},
-			"WorkOrders":    []domain.WorkOrder{},
-			"VehicleLabels": map[string]string{},
-		},
-	})
-}
-
-// ResolveDTC marks a DTC as resolved and evaluates resolution status.
-func (h *MaintenanceHandlers) ResolveDTC(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	vehicleID := r.FormValue("vehicle_id")
-
-	if err := h.repo.ResolveDtcEvent(r.Context(), id); err != nil {
-		if isDatastarRequest(r) {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = w.Write([]byte(`<span class="text-status-alert text-xs">` + template.HTMLEscapeString(err.Error()) + `</span>`))
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	if vehicleID != "" && h.worker != nil {
-		h.worker.EvaluateResolution(r.Context(), vehicleID)
-	}
-
-	if isDatastarRequest(r) {
-		w.Header().Set("HX-Trigger", `{"showToast": {"tone":"success","msg":"DTC resolved"}}`)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// Chip tokens, not raw palette: `bg-emerald-500/10` and friends are
-		// frozen values that cannot respond to `.dark`. Safelisted in input.css.
-		_, _ = w.Write([]byte(`<span class="inline-flex px-2 py-0.5 text-[11px] rounded-full bg-emerald-soft border border-emerald-line text-emerald-strong font-bold">Resolved</span>`))
-		return
-	}
-
-	http.Redirect(w, r, "/maintenance", http.StatusSeeOther)
-}
-
-// OverrideBlock allows users with maintenance:update to lift a dispatch blocker with reason logging (Spec 04 §6, §12).
-func (h *MaintenanceHandlers) OverrideBlock(w http.ResponseWriter, r *http.Request) {
-	vehicleID := chi.URLParam(r, "id")
-	reason := r.FormValue("reason")
-	if reason == "" {
-		http.Error(w, "override reason is required", http.StatusBadRequest)
-		return
-	}
-
-	user, _ := h.getUserFromContext(r)
-	actorID := "admin"
-	if user != nil {
-		actorID = user.UserID
-	}
-
-	if err := h.repo.OverrideMaintenance(r.Context(), vehicleID, actorID, reason); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	// Audit log (best-effort: the legacy code ignored the write error).
-	_ = maintenance.WriteOverrideAudit(r.Context(), h.DB, actorID, vehicleID, reason)
-
-	// safeRedirect provably returns only same-origin paths (covered by
-	// redirect_test.go), so an attacker-supplied Referer cannot bounce the
-	// user off-site. gosec's taint analysis cannot see through the helper.
-	target := safeRedirect(r, r.Header.Get("Referer"), "/vehicles/"+vehicleID)
-	http.Redirect(w, r, target, http.StatusSeeOther) //nolint:gosec // G710: safeRedirect returns only same-origin paths (see redirect_test.go)
-}
-
 // ---------------------------------------------------------------------------
 // Merged from tyres.go
 // ---------------------------------------------------------------------------
@@ -420,6 +349,7 @@ func (h *TyreHandlers) RegisterAPIRoutes(r chi.Router) {
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/", h.APIListTyres)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/", h.APICreateTyre)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/summary", h.APIGetFleetSummary)
+		h.registerTPMSRoutes(r)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/rotate", h.APIRotateTyres)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/{id}", h.APIGetTyre)
 		r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Put("/{id}", h.APIUpdateTyre)
@@ -433,6 +363,7 @@ func (h *TyreHandlers) RegisterAPIRoutes(r chi.Router) {
 	})
 
 	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "read")).Get("/api/v1/vehicles/{id}/tyres", h.APIGetVehicleTyres)
+	h.registerRFIDAPIRoutes(r)
 }
 
 // Routes mounts the Tyre Management web UI handlers at /tyres.
@@ -444,54 +375,6 @@ func (h *TyreHandlers) Routes(r chi.Router) {
 	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/{id}/inspect", h.WebRecordInspection)
 	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/{id}/retread", h.WebRetreadTyre)
 	r.With(middleware.RequirePermission(h.AuthSrv, "tyres", "write")).Post("/{id}/scrap", h.WebScrapTyre)
-}
-
-// WebTyresDashboard renders the tyre lifecycle and CPKM management cockpit.
-func (h *TyreHandlers) WebTyresDashboard(w http.ResponseWriter, r *http.Request) {
-	tenantID := string(shared.TenantIDFromContext(r.Context()))
-	user, _ := h.getUserFromContext(r)
-
-	summary, err := h.service().GetFleetSummary(r.Context(), tenantID)
-	if err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to load tyre metrics", err.Error(), user)
-		return
-	}
-
-	statusFilter := r.URL.Query().Get("status")
-	tyres, _, err := h.service().ListTyres(r.Context(), tyre.TyreFilter{
-		TenantID: tenantID,
-		Status:   statusFilter,
-		Search:   r.URL.Query().Get("search"),
-		Limit:    50,
-	})
-	if err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to load tyres", err.Error(), user)
-		return
-	}
-
-	// Fetch vehicles for mounting dropdown
-	vehicleOptions := maintenance.VehicleOptions(r.Context(), h.DB, tenantID)
-	var allVehicles []map[string]string
-	for _, v := range vehicleOptions {
-		allVehicles = append(allVehicles, map[string]string{
-			"ID":                 v.ID,
-			"VehicleNumber":      v.VehicleNumber,
-			"RegistrationNumber": v.RegistrationNumber,
-		})
-	}
-
-	data := PageData{
-		Title: "Tyre Management",
-		User:  user,
-		Extra: map[string]interface{}{
-			"Summary":     summary,
-			"Tyres":       tyres,
-			"AllVehicles": allVehicles,
-			"Status":      statusFilter,
-		},
-	}
-
-	h.renderPage(w, r, "tyres_dashboard.html", data)
 }
 
 // WebCreateTyre handles form submission to add a new tyre to stock.

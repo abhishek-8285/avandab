@@ -7,6 +7,7 @@ import (
 
 	"transport-app/internal/booking/domain"
 	"transport-app/internal/booking/domain/aggregate"
+	"transport-app/internal/repository"
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/ports"
 )
@@ -74,6 +75,23 @@ func (uc *UpdateBookingUseCase) Execute(ctx context.Context, cmd UpdateBookingCo
 		b, err := repo.Find(txCtx, cmd.BookingID, cmd.TenantID)
 		if err != nil {
 			return err
+		}
+
+		// Reject references to another org's customer/route before saving:
+		// the FK triggers only check that a tenant exists, not ownership.
+		tx := repository.TxFromContext(txCtx)
+		if tx != nil {
+			var one int
+			if err := tx.QueryRowContext(txCtx,
+				`SELECT 1 FROM customers WHERE id = $1 AND tenant_id = $2`,
+				cmd.CustomerID, string(cmd.TenantID)).Scan(&one); err != nil {
+				return errors.New("customer does not belong to this tenant")
+			}
+			if err := tx.QueryRowContext(txCtx,
+				`SELECT 1 FROM routes WHERE id = $1 AND tenant_id = $2`,
+				cmd.RouteID, string(cmd.TenantID)).Scan(&one); err != nil {
+				return errors.New("route does not belong to this tenant")
+			}
 		}
 
 		if err := b.Update(

@@ -18,15 +18,62 @@ import (
 	"database/sql"
 
 	"github.com/google/uuid"
+
+	"transport-app/internal/route/optimizer"
 )
 
-// OptimizationVehicle is one selectable fleet vehicle on the optimize page.
+// OptimizationVehicle is one selectable fleet vehicle on the optimize page,
+// including its truck-routing profile (satellite table vehicle_truck_profiles).
 type OptimizationVehicle struct {
 	ID                 string
 	RegistrationNumber string
 	VehicleNumber      string
 	Model              string
 	Capacity           int64
+	VehicleType        string
+	TruckClass         string
+	Axles              int
+	HeightM            float64
+	WeightKG           float64
+	LengthM            float64
+	Hazmat             bool
+}
+
+// TruckProfile converts the master row into the optimizer profile, falling
+// back to the vehicle_type when no explicit class is stored.
+func (v OptimizationVehicle) TruckProfile() optimizer.TruckProfile {
+	class := optimizer.VehicleClass(v.TruckClass)
+	if class == "" {
+		class = optimizer.ClassForVehicleType(v.VehicleType)
+	}
+	return optimizer.TruckProfile{
+		Class:    class,
+		Axles:    v.Axles,
+		HeightM:  v.HeightM,
+		WeightKG: v.WeightKG,
+		LengthM:  v.LengthM,
+		Hazmat:   v.Hazmat,
+	}
+}
+
+// optimizationVehicleSelect is the shared column list; the LEFT JOIN keeps
+// vehicles without a truck profile selectable with zero-value dimensions.
+const optimizationVehicleSelect = `v.id, v.registration_number, v.vehicle_number,
+	COALESCE(v.model, ''), v.capacity, COALESCE(v.vehicle_type, ''),
+	COALESCE(p.vehicle_class, ''), COALESCE(p.axle_count, 0),
+	COALESCE(p.height_m, 0), COALESCE(p.weight_kg, 0), COALESCE(p.length_m, 0),
+	CAST(COALESCE(p.hazmat_allowed, FALSE) AS INTEGER)`
+
+const optimizationVehicleFrom = `FROM vehicles v
+	LEFT JOIN vehicle_truck_profiles p ON p.vehicle_id = v.id AND p.tenant_id = v.tenant_id`
+
+func scanOptimizationVehicle(row interface{ Scan(...any) error }) (OptimizationVehicle, error) {
+	var v OptimizationVehicle
+	var hazmat int
+	err := row.Scan(&v.ID, &v.RegistrationNumber, &v.VehicleNumber, &v.Model, &v.Capacity,
+		&v.VehicleType, &v.TruckClass, &v.Axles, &v.HeightM, &v.WeightKG, &v.LengthM, &hazmat)
+	v.Hazmat = hazmat != 0
+	return v, err
 }
 
 // OptimizationJobRow is one row of the recent-jobs fragment/API list.
@@ -70,19 +117,31 @@ func (s *RouteOptimizationService) VehiclesForOptimization(ctx context.Context, 
 		return vehicles
 	}
 	if rows, err := s.db.QueryContext(ctx, `
-		SELECT id, registration_number, vehicle_number, COALESCE(model, ''), capacity
-		FROM vehicles
-		WHERE tenant_id = $1 AND status != 'blocked'
-		ORDER BY registration_number ASC LIMIT 50`, tenantID); err == nil {
+		SELECT `+optimizationVehicleSelect+`
+		`+optimizationVehicleFrom+`
+		WHERE v.tenant_id = $1 AND v.status != 'blocked'
+		ORDER BY v.registration_number ASC LIMIT 50`, tenantID); err == nil {
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var vehicle OptimizationVehicle
-			if rows.Scan(&vehicle.ID, &vehicle.RegistrationNumber, &vehicle.VehicleNumber, &vehicle.Model, &vehicle.Capacity) == nil {
+			if vehicle, err := scanOptimizationVehicle(rows); err == nil {
 				vehicles = append(vehicles, vehicle)
 			}
 		}
 	}
 	return vehicles
+}
+
+// VehicleForOptimization loads one non-blocked tenant vehicle with its truck
+// profile. A foreign-tenant, blocked or unknown id surfaces sql.ErrNoRows
+// (fail-closed), which the handler renders as a 400.
+func (s *RouteOptimizationService) VehicleForOptimization(ctx context.Context, tenantID, vehicleID string) (OptimizationVehicle, error) {
+	if s.db == nil {
+		return OptimizationVehicle{}, sql.ErrNoRows
+	}
+	return scanOptimizationVehicle(s.db.QueryRowContext(ctx, `
+		SELECT `+optimizationVehicleSelect+`
+		`+optimizationVehicleFrom+`
+		WHERE v.id = $1 AND v.tenant_id = $2 AND v.status != 'blocked'`, vehicleID, tenantID))
 }
 
 // CreateJob inserts one pending route-optimization job and returns its id.

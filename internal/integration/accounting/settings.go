@@ -10,7 +10,7 @@ import (
 )
 
 // Per-tenant accounting provider choice (00161). Reads resolve tenant row
-// first, global/env config fallback. Live push only for tally; zoho /
+// first, global/env config fallback. Live push for tally and zoho books;
 // busy_excel / excel stay CSV-import workflow (adapters mock-only).
 
 // AllowedProviders is the user-facing allowlist for tenant choice.
@@ -20,7 +20,7 @@ var AllowedProviders = []string{"none", "tally", "zoho", "busy_excel", "excel"}
 type Setting struct {
 	Provider string `json:"provider"`
 	Endpoint string `json:"endpoint"`
-	// LivePush reports whether the provider pushes live (tally only).
+	// LivePush reports whether the provider has a real live adapter.
 	LivePush bool `json:"live_push"`
 }
 
@@ -39,7 +39,11 @@ func normalizeProvider(p string) string {
 
 // livePushProviders are the only adapters with a real live implementation.
 func livePushProvider(p string) bool {
-	return normalizeProvider(p) == "tally"
+	switch normalizeProvider(p) {
+	case "tally", "zoho":
+		return true
+	}
+	return false
 }
 
 // GetSetting returns the tenant's saved choice. Missing row → zero Setting

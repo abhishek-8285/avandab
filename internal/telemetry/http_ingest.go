@@ -109,11 +109,23 @@ func (h *HTTPIngestHandler) HandleDeviceGPS(w http.ResponseWriter, r *http.Reque
 // validateToken checks the device token against the stored hash using
 // HMAC-SHA256 with a server-side pepper (Decision D9).
 func (h *HTTPIngestHandler) validateToken(token string, storedHash *string) bool {
-	if storedHash == nil || *storedHash == "" {
-		return false // no secret provisioned
+	return ValidateDeviceToken(h.pepper, token, storedHash)
+}
+
+// ValidateDeviceToken compares a presented device token with the stored
+// HMAC-SHA256 hash. Missing secret or token fails closed.
+func ValidateDeviceToken(pepper, token string, storedHash *string) bool {
+	if storedHash == nil || *storedHash == "" || token == "" {
+		return false
 	}
-	computed := hmacSHA256(h.pepper, token)
+	computed := hmacSHA256(pepper, token)
 	return hmac.Equal([]byte(computed), []byte(*storedHash))
+}
+
+// HashDeviceToken derives the stored hash for a raw device token. Device
+// provisioning and the device-facing endpoints share this one derivation.
+func HashDeviceToken(pepper, token string) string {
+	return hmacSHA256(pepper, token)
 }
 
 func hmacSHA256(key, message string) string {

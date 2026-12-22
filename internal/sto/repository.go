@@ -365,8 +365,8 @@ func (r *SQLRepository) GetBidByID(ctx context.Context, tenantID, listingID, bid
 			id, tenant_id, listing_id, carrier_id, carrier_name, bid_amount,
 			vehicle_id, driver_id, status, remarks, submitted_at, decided_at
 		FROM load_board_bids
-		WHERE tenant_id = $1 AND listing_id = $2 AND id = $3`,
-		tenantID, listingID, bidID).Scan(
+		WHERE listing_id = $1 AND id = $2`,
+		listingID, bidID).Scan(
 		&b.ID, &b.TenantID, &b.ListingID, &b.CarrierID, &b.CarrierName, &b.BidAmount,
 		&vehID, &drvID, &b.Status, &remarks, &b.SubmittedAt, &decidedAt,
 	)
@@ -394,11 +394,12 @@ func (r *SQLRepository) GetBidByID(ctx context.Context, tenantID, listingID, bid
 func (r *SQLRepository) ListBidsForListing(ctx context.Context, tenantID, listingID string) ([]LoadBoardBid, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT 
-			id, tenant_id, listing_id, carrier_id, carrier_name, bid_amount,
-			vehicle_id, driver_id, status, remarks, submitted_at, decided_at
-		FROM load_board_bids
-		WHERE tenant_id = $1 AND listing_id = $2
-		ORDER BY bid_amount ASC, submitted_at ASC`,
+			b.id, b.tenant_id, b.listing_id, b.carrier_id, b.carrier_name, b.bid_amount,
+			b.vehicle_id, b.driver_id, b.status, b.remarks, b.submitted_at, b.decided_at
+		FROM load_board_bids b
+		JOIN load_board_listings l ON l.id = b.listing_id
+		WHERE l.tenant_id = $1 AND b.listing_id = $2
+		ORDER BY b.bid_amount ASC, b.submitted_at ASC`,
 		tenantID, listingID)
 	if err != nil {
 		return nil, err
@@ -490,8 +491,8 @@ func (r *SQLRepository) AwardBidTransaction(ctx context.Context, tenantID, listi
 	_, err = tx.ExecContext(ctx, `
 		UPDATE load_board_bids
 		SET status = 'ACCEPTED', decided_at = $1
-		WHERE tenant_id = $2 AND listing_id = $3 AND id = $4`,
-		now, tenantID, listingID, bidID)
+		WHERE listing_id = $2 AND id = $3`,
+		now, listingID, bidID)
 	if err != nil {
 		return nil, err
 	}
@@ -500,8 +501,8 @@ func (r *SQLRepository) AwardBidTransaction(ctx context.Context, tenantID, listi
 	_, err = tx.ExecContext(ctx, `
 		UPDATE load_board_bids
 		SET status = 'REJECTED', decided_at = $1
-		WHERE tenant_id = $2 AND listing_id = $3 AND id != $4 AND status = 'SUBMITTED'`,
-		now, tenantID, listingID, bidID)
+		WHERE listing_id = $2 AND id != $3 AND status = 'SUBMITTED'`,
+		now, listingID, bidID)
 	if err != nil {
 		return nil, err
 	}
@@ -542,31 +543,47 @@ func (r *SQLRepository) AwardBidTransaction(ctx context.Context, tenantID, listi
 	driverIDVal := winningBid.DriverID
 	vehicleIDVal := winningBid.VehicleID
 
-	// Resolve route ID: if booking linked, prefer booking's route; otherwise lookup/insert matching route
-	routeID := "route-sto-loadboard"
+	// Resolve route ID: if booking linked, prefer booking's route; otherwise
+	// reuse the tenant's route for this lane or create one with a per-lane id.
+	// A shared hard-coded id made later lanes reuse the first lane's route
+	// (and could match another tenant's row).
+	routeID := ""
 	if bkgID.Valid && bkgID.String != "" {
 		var bkgRouteID sql.NullString
-		_ = tx.QueryRowContext(ctx, `SELECT route_id FROM bookings WHERE tenant_id = $1 AND id = $2`, tenantID, bkgID.String).Scan(&bkgRouteID)
+		if err := tx.QueryRowContext(ctx, `SELECT route_id FROM bookings WHERE tenant_id = $1 AND id = $2`, tenantID, bkgID.String).Scan(&bkgRouteID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		if bkgRouteID.Valid && bkgRouteID.String != "" {
 			routeID = bkgRouteID.String
 		}
 	}
-	// Verify route exists in routes table; if not, insert a fallback route for this origin/destination
-	var existingRouteID string
-	err = tx.QueryRowContext(ctx, `
-		SELECT id FROM routes
-		WHERE (id = $1 OR (source = $2 AND destination = $3))
-		  AND (tenant_id = $4 OR tenant_id IS NULL OR tenant_id = '')
-		LIMIT 1`,
-		routeID, originCity, destCity, tenantID).Scan(&existingRouteID)
-	if err == nil && existingRouteID != "" {
-		routeID = existingRouteID
-	} else {
-		// Insert dynamic route ensuring foreign key integrity
-		_, _ = tx.ExecContext(ctx, `
-			INSERT INTO routes (id, tenant_id, source, destination, distance, estimated_hours, standard_fare)
-			VALUES ($1, $2, $3, $4, 100, 4, $5)`,
-			routeID, tenantID, originCity, destCity, winningBid.BidAmount)
+	if routeID != "" {
+		var existingRouteID string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM routes WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
+			routeID, tenantID).Scan(&existingRouteID)
+		if errors.Is(err, sql.ErrNoRows) {
+			routeID = ""
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	if routeID == "" {
+		err := tx.QueryRowContext(ctx, `
+			SELECT id FROM routes
+			WHERE tenant_id = $1 AND source = $2 AND destination = $3
+			LIMIT 1`, tenantID, originCity, destCity).Scan(&routeID)
+		if errors.Is(err, sql.ErrNoRows) {
+			routeID = "route-sto-" + uuid.NewString()
+			if _, ierr := tx.ExecContext(ctx, `
+				INSERT INTO routes (id, tenant_id, source, destination, distance, estimated_hours, standard_fare)
+				VALUES ($1, $2, $3, $4, 100, 4, $5)`,
+				routeID, tenantID, originCity, destCity, winningBid.BidAmount); ierr != nil {
+				return nil, fmt.Errorf("create load-board route: %w", ierr)
+			}
+		} else if err != nil {
+			return nil, err
+		}
 	}
 
 	// Create trip execution record
@@ -582,9 +599,12 @@ func (r *SQLRepository) AwardBidTransaction(ctx context.Context, tenantID, listi
 		bkgIDPtr, driverIDVal, vehicleIDVal, routeID, now,
 		"Awarded from load board listing "+listingID, now, now,
 	)
-	if err == nil {
-		tripIDPtr = &tripID
+	if err != nil {
+		// A trip_number collision used to be swallowed: the award committed
+		// with no trip, so the listing disappeared with nothing to dispatch.
+		return nil, fmt.Errorf("create awarded trip: %w", err)
 	}
+	tripIDPtr = &tripID
 
 	if err := tx.Commit(); err != nil {
 		return nil, err

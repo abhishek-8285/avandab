@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -458,6 +459,17 @@ func TestVideoTelematics_TenantIsolation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	// Tenant B cannot write Tenant A's dashcam profile through a foreign
+	// vehicle id, and the upsert never crosses the tenant boundary.
+	_, err = svc.ConfigureProfile(ctx, "tenant-vid-b", "veh-cam-1", videotelematics.ConfigureDashcamProfileInput{
+		CameraSerial: "HIJACKED",
+	})
+	assert.ErrorIs(t, err, videotelematics.ErrVehicleNotFound)
+	profA, err := svc.GetProfile(ctx, "tenant-vid-a", "veh-cam-1")
+	require.NoError(t, err)
+	require.NotNil(t, profA)
+	assert.Equal(t, "CAM-A-01", profA.CameraSerial)
+
 	// Tenant A should only see veh-cam-1
 	listA, err := svc.ListDashcamVehicles(ctx, "tenant-vid-a")
 	require.NoError(t, err)
@@ -469,4 +481,151 @@ func TestVideoTelematics_TenantIsolation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, listB, 1)
 	assert.Equal(t, "veh-cam-b", listB[0].VehicleID)
+}
+
+// floatPtr is a small helper for optional metadata fields.
+func floatPtr(v float64) *float64 { return &v }
+
+func TestVideoTelematics_GazeHeadPoseIngestAndLinkage(t *testing.T) {
+	db := newTestVideoDB(t)
+	repo := videotelematics.NewSQLRepository(db)
+	svc := videotelematics.NewService(repo, "")
+	ctx := context.Background()
+
+	driverID := "drv-vid-1"
+	event, err := svc.IngestSafetyEvent(ctx, "tenant-vid-a", videotelematics.IngestSafetyEventInput{
+		VehicleID:             "veh-cam-1",
+		DriverID:              &driverID,
+		Category:              videotelematics.CategoryDMS,
+		EventType:             videotelematics.EventTypeCellphone,
+		Severity:              videotelematics.SeverityHigh,
+		GazeZone:              "phone",
+		HeadYawDeg:            floatPtr(-32.5),
+		HeadPitchDeg:          floatPtr(18.0),
+		HeadRollDeg:           floatPtr(4.5),
+		GazeOffRoadSeconds:    floatPtr(3.5),
+		DistractionConfidence: floatPtr(0.92),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, event)
+	require.NotNil(t, event.GazeZone)
+	assert.Equal(t, videotelematics.GazeZonePhone, *event.GazeZone, "gaze zone is normalized to the enum")
+	assert.InDelta(t, -32.5, *event.HeadYawDeg, 0.001)
+	assert.InDelta(t, 18.0, *event.HeadPitchDeg, 0.001)
+	assert.InDelta(t, 4.5, *event.HeadRollDeg, 0.001)
+	assert.InDelta(t, 3.5, *event.GazeOffRoadSeconds, 0.001)
+	assert.InDelta(t, 0.92, *event.DistractionConfidence, 0.001)
+
+	// Linkage: the metadata comes back with the same event id via detail + list.
+	detail, err := svc.GetSafetyEvent(ctx, "tenant-vid-a", event.ID)
+	require.NoError(t, err)
+	require.NotNil(t, detail)
+	assert.Equal(t, event.ID, detail.ID)
+	assert.Equal(t, videotelematics.GazeZonePhone, *detail.GazeZone)
+
+	list, total, err := svc.ListSafetyEvents(ctx, "tenant-vid-a", videotelematics.EventFilter{EventType: videotelematics.EventTypeCellphone})
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, list, 1)
+	assert.Equal(t, event.ID, list[0].ID)
+	assert.InDelta(t, 0.92, *list[0].DistractionConfidence, 0.001)
+
+	// Tenant isolation: another tenant cannot see the event.
+	cross, err := svc.GetSafetyEvent(ctx, "tenant-vid-b", event.ID)
+	require.NoError(t, err)
+	assert.Nil(t, cross)
+}
+
+func TestVideoTelematics_GazeHeadPoseValidation(t *testing.T) {
+	db := newTestVideoDB(t)
+	repo := videotelematics.NewSQLRepository(db)
+	svc := videotelematics.NewService(repo, "")
+	ctx := context.Background()
+
+	base := func() videotelematics.IngestSafetyEventInput {
+		return videotelematics.IngestSafetyEventInput{VehicleID: "veh-cam-1"}
+	}
+
+	// Zone enum.
+	bad := base()
+	bad.GazeZone = "SOMEWHERE"
+	_, err := svc.IngestSafetyEvent(ctx, "tenant-vid-a", bad)
+	assert.ErrorContains(t, err, "gaze_zone")
+
+	// Head-pose ranges.
+	bad = base()
+	bad.HeadYawDeg = floatPtr(180.1)
+	_, err = svc.IngestSafetyEvent(ctx, "tenant-vid-a", bad)
+	assert.ErrorContains(t, err, "head_yaw_deg")
+
+	bad = base()
+	bad.HeadPitchDeg = floatPtr(-90.5)
+	_, err = svc.IngestSafetyEvent(ctx, "tenant-vid-a", bad)
+	assert.ErrorContains(t, err, "head_pitch_deg")
+
+	bad = base()
+	bad.HeadRollDeg = floatPtr(181)
+	_, err = svc.IngestSafetyEvent(ctx, "tenant-vid-a", bad)
+	assert.ErrorContains(t, err, "head_roll_deg")
+
+	// Off-road seconds and confidence.
+	bad = base()
+	bad.GazeOffRoadSeconds = floatPtr(-0.5)
+	_, err = svc.IngestSafetyEvent(ctx, "tenant-vid-a", bad)
+	assert.ErrorContains(t, err, "gaze_off_road_seconds")
+
+	bad = base()
+	bad.DistractionConfidence = floatPtr(1.2)
+	_, err = svc.IngestSafetyEvent(ctx, "tenant-vid-a", bad)
+	assert.ErrorContains(t, err, "distraction_confidence")
+
+	// NaN must be rejected in Go even though a DB CHECK cannot be trusted to
+	// catch it in every engine.
+	bad = base()
+	bad.HeadYawDeg = floatPtr(math.NaN())
+	_, err = svc.IngestSafetyEvent(ctx, "tenant-vid-a", bad)
+	assert.ErrorContains(t, err, "finite")
+
+	// Boundary values are accepted.
+	ok := base()
+	ok.GazeZone = videotelematics.GazeZoneRoad
+	ok.HeadYawDeg = floatPtr(180)
+	ok.HeadPitchDeg = floatPtr(-90)
+	ok.HeadRollDeg = floatPtr(-180)
+	ok.GazeOffRoadSeconds = floatPtr(0)
+	ok.DistractionConfidence = floatPtr(1)
+	event, err := svc.IngestSafetyEvent(ctx, "tenant-vid-a", ok)
+	require.NoError(t, err)
+	require.NotNil(t, event)
+}
+
+func TestVideoTelematics_DistractionFeedsScorecard(t *testing.T) {
+	db := newTestVideoDB(t)
+	repo := videotelematics.NewSQLRepository(db)
+	svc := videotelematics.NewService(repo, "")
+	ctx := context.Background()
+
+	driverID := "drv-vid-1"
+	now := time.Now().UTC()
+	start := now.AddDate(0, 0, -7)
+
+	// ADAS-labelled event, but the driver was looking off-road: it must count
+	// as a DMS/distraction input too.
+	_, err := svc.IngestSafetyEvent(ctx, "tenant-vid-a", videotelematics.IngestSafetyEventInput{
+		VehicleID:          "veh-cam-1",
+		DriverID:           &driverID,
+		Category:           videotelematics.CategoryADAS,
+		EventType:          videotelematics.EventTypeFCW,
+		Severity:           videotelematics.SeverityHigh,
+		EventTime:          now.Add(-time.Hour),
+		GazeZone:           videotelematics.GazeZoneOffRoad,
+		GazeOffRoadSeconds: floatPtr(videotelematics.DistractionOffRoadThresholdSeconds),
+	})
+	require.NoError(t, err)
+
+	card, err := svc.CalculateAndSaveDriverScorecard(ctx, "tenant-vid-a", driverID, start, now, 500.0)
+	require.NoError(t, err)
+	require.NotNil(t, card)
+	assert.Equal(t, 1, card.ADASEventCount)
+	assert.Equal(t, 1, card.DMSEventCount, "off-road gaze counts as a distraction/DMS input")
 }

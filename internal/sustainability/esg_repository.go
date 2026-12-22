@@ -162,13 +162,8 @@ func (r *SQLESGRepository) GetTripDetails(ctx context.Context, tenantID, tripID 
 		td.FuelConsumedLitres = fuelLitres.Float64
 	}
 	if cargoWeight.Valid {
-		// Cargo weight in bookings can be in MT or kg; standard assumption is kg if > 100
-		w := cargoWeight.Float64
-		if w > 100 {
-			td.PayloadTonnes = w / 1000.0
-		} else {
-			td.PayloadTonnes = w
-		}
+		// cargo_weight is stored in kilograms; convert to tonnes.
+		td.PayloadTonnes = cargoWeight.Float64 / 1000.0
 	}
 	if td.PayloadTonnes <= 0 {
 		td.PayloadTonnes = 10.0 // Default commercial truck payload
@@ -290,7 +285,7 @@ func (r *SQLESGRepository) AggregatePeriodTrips(ctx context.Context, tenantID, p
 		WHERE m.tenant_id = $1
 		  AND (
 		      (t.completed_at IS NOT NULL AND t.completed_at >= $2 AND t.completed_at <= $3)
-		      OR (m.created_at >= $2 AND m.created_at <= $3)
+		      OR (t.completed_at IS NULL AND m.created_at >= $2 AND m.created_at <= $3)
 		  )`
 
 	var agg AggregatedPeriodMetrics

@@ -10,11 +10,13 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"transport-app/internal/apperr"
 	"transport-app/internal/auth"
 	bookingapp "transport-app/internal/booking/application"
 	bookingagg "transport-app/internal/booking/domain/aggregate"
+	clientapp "transport-app/internal/client"
 	"transport-app/internal/domain"
 	entitlementApp "transport-app/internal/entitlement/application"
 	"transport-app/internal/httpx"
@@ -66,7 +68,8 @@ func (h *BookingHandlers) init() {
 		metering := entitlementApp.NewService(h.DB)
 		h.createUC = bookingapp.NewCreateBookingUseCase(uowImpl, idGenImpl, clockImpl).
 			WithOperationGate(metering).
-			WithUsageMeter(metering)
+			WithUsageMeter(metering).
+			WithClientContractGate(clientapp.NewService(h.DB))
 		h.confirmUC = bookingapp.NewConfirmBookingUseCase(uowImpl, clockImpl)
 		h.cancelUC = bookingapp.NewCancelBookingUseCase(uowImpl, clockImpl).
 			WithUsageMeter(metering)
@@ -142,10 +145,27 @@ func (h *BookingHandlers) New(w http.ResponseWriter, r *http.Request) {
 	session, _ := h.getUserFromContext(r)
 	customers, _, _ := h.Services.Customers.ListCustomers(r.Context(), "", 1000, 0)
 	routes, _, _ := h.Services.Routes.ListRoutes(r.Context(), "", 1000, 0)
+	clients, _, _ := clientapp.NewService(h.DB).List(r.Context(), string(shared.TenantIDFromContext(r.Context())), clientapp.Filter{Limit: 1000})
 	h.renderForm(w, r, "booking_edit.html", PageData{
 		Title: "New Booking",
 		User:  session,
-		Extra: map[string]interface{}{"Customers": customers, "Routes": routes},
+		Extra: map[string]interface{}{"Customers": customers, "Routes": routes, "Clients": clients, "IdempotencyKey": uuid.NewString()},
+	})
+}
+
+// renderBookingCreateError re-renders the new-booking form with the data it
+// needs to stay usable (customers/routes) and keeps the idempotency key
+// stable so a retry after a validation error cannot double-create.
+func (h *BookingHandlers) renderBookingCreateError(w http.ResponseWriter, r *http.Request, flash, idemKey string) {
+	session, _ := h.getUserFromContext(r)
+	customers, _, _ := h.Services.Customers.ListCustomers(r.Context(), "", 1000, 0)
+	routes, _, _ := h.Services.Routes.ListRoutes(r.Context(), "", 1000, 0)
+	clients, _, _ := clientapp.NewService(h.DB).List(r.Context(), string(shared.TenantIDFromContext(r.Context())), clientapp.Filter{Limit: 1000})
+	h.renderForm(w, r, "booking_edit.html", PageData{
+		Title:      "New Booking",
+		User:       session,
+		FlashError: flash,
+		Extra:      map[string]interface{}{"Customers": customers, "Routes": routes, "Clients": clients, "IdempotencyKey": idemKey},
 	})
 }
 
@@ -160,12 +180,23 @@ func (h *BookingHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	routeID := r.PostFormValue("route_id")
 	passengers, _ := strconv.ParseInt(r.PostFormValue("passengers"), 10, 64)
 	cargoWeight, _ := strconv.ParseFloat(r.PostFormValue("cargo_weight"), 64)
-	price, _ := strconv.ParseFloat(r.PostFormValue("price"), 64)
+	// Idempotency: the web form carries a hidden per-render key; API clients
+	// may still send the header.
+	idemKey := strings.TrimSpace(r.PostFormValue("idempotency_key"))
+	if idemKey == "" {
+		idemKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	}
+	price, priceErr := parseBookingPrice(r.PostFormValue("price"))
+	if priceErr != nil {
+		h.renderBookingCreateError(w, r, "Enter a valid price.", idemKey)
+		return
+	}
 	tenantID := shared.TenantIDFromContext(r.Context())
 
 	_, err := h.createUC.Execute(r.Context(), bookingapp.CreateBookingCommand{
 		TenantID:       tenantID,
 		CustomerID:     customerID,
+		ClientID:       r.PostFormValue("client_id"),
 		RouteID:        routeID,
 		PickupDate:     r.PostFormValue("pickup_date"),
 		VehicleType:    r.PostFormValue("vehicle_type"),
@@ -173,17 +204,16 @@ func (h *BookingHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		CargoWeight:    &cargoWeight,
 		Price:          price,
 		Notes:          r.PostFormValue("notes"),
-		IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
+		IdempotencyKey: idemKey,
 	})
 	if err != nil {
-		session, _ := h.getUserFromContext(r)
 		flash := "We couldn't save this booking. Please review the details and try again."
 		if ae, ok := apperr.From(err); ok {
 			flash = ae.UserMsg
 		}
 		slog.ErrorContext(r.Context(), "booking create failed",
 			slog.String("error", logging.Redact(err.Error())))
-		h.renderForm(w, r, "booking_edit.html", PageData{Title: "New Booking", User: session, FlashError: flash})
+		h.renderBookingCreateError(w, r, flash, idemKey)
 		return
 	}
 
@@ -193,15 +223,15 @@ func (h *BookingHandlers) Create(w http.ResponseWriter, r *http.Request) {
 func (h *BookingHandlers) View(w http.ResponseWriter, r *http.Request) {
 	h.init()
 	session, _ := h.getUserFromContext(r)
-	id := chi.URLParam(r, "id")
+	bookingID := chi.URLParam(r, "id")
 	tenantID := shared.TenantIDFromContext(r.Context())
 
 	booking, err := h.getUC.Execute(r.Context(), bookingapp.GetBookingQuery{
-		BookingID: bookingagg.BookingID(id),
+		BookingID: bookingagg.BookingID(bookingID),
 		TenantID:  tenantID,
 	})
 	if err != nil {
-		h.renderError(w, http.StatusNotFound, "Booking Not Found", fmt.Sprintf("No booking found with ID %q.", id), session)
+		h.renderError(w, http.StatusNotFound, "Booking Not Found", fmt.Sprintf("No booking found with ID %q.", bookingID), session)
 		return
 	}
 
@@ -210,26 +240,26 @@ func (h *BookingHandlers) View(w http.ResponseWriter, r *http.Request) {
 		relatedInvoice *repository.InvoiceWithJoins
 		history        []repository.AuditLogWithUser
 	)
-	if t, err := h.Services.Trips.GetTripByBooking(r.Context(), domain.BookingID(id)); err == nil {
+	if t, err := h.Services.Trips.GetTripByBooking(r.Context(), domain.BookingID(bookingID)); err == nil {
 		relatedTrip = t
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		slog.ErrorContext(r.Context(), "booking view: trip lookup failed",
-			slog.String("booking_id", id),
+			slog.String("booking_id", bookingID),
 			slog.String("error", logging.Redact(err.Error())))
 	}
-	if inv, err := h.Services.Invoices.GetInvoiceByBooking(r.Context(), domain.BookingID(id)); err == nil {
+	if inv, err := h.Services.Invoices.GetInvoiceByBooking(r.Context(), domain.BookingID(bookingID)); err == nil {
 		relatedInvoice = &inv
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		slog.ErrorContext(r.Context(), "booking view: invoice lookup failed",
-			slog.String("booking_id", id),
+			slog.String("booking_id", bookingID),
 			slog.String("error", logging.Redact(err.Error())))
 	}
 
-	if entries, err := h.Services.Audit.ListAuditLogsByRecord(r.Context(), "bookings", id, 10); err == nil {
+	if entries, err := h.Services.Audit.ListAuditLogsByRecord(r.Context(), "bookings", bookingID, 10); err == nil {
 		history = entries
 	} else {
 		slog.ErrorContext(r.Context(), "booking view: history lookup failed",
-			slog.String("booking_id", id),
+			slog.String("booking_id", bookingID),
 			slog.String("error", logging.Redact(err.Error())))
 	}
 
@@ -242,16 +272,16 @@ func (h *BookingHandlers) View(w http.ResponseWriter, r *http.Request) {
 
 func (h *BookingHandlers) Edit(w http.ResponseWriter, r *http.Request) {
 	h.init()
-	id := chi.URLParam(r, "id")
+	bookingID := chi.URLParam(r, "id")
 	session, _ := h.getUserFromContext(r)
 	tenantID := shared.TenantIDFromContext(r.Context())
 
 	booking, err := h.getUC.Execute(r.Context(), bookingapp.GetBookingQuery{
-		BookingID: bookingagg.BookingID(id),
+		BookingID: bookingagg.BookingID(bookingID),
 		TenantID:  tenantID,
 	})
 	if err != nil {
-		h.renderError(w, http.StatusNotFound, "Booking Not Found", fmt.Sprintf("No booking found with ID %q.", id), session)
+		h.renderError(w, http.StatusNotFound, "Booking Not Found", fmt.Sprintf("No booking found with ID %q.", bookingID), session)
 		return
 	}
 	customers, _, _ := h.Services.Customers.ListCustomers(r.Context(), "", 1000, 0)
@@ -270,16 +300,37 @@ func (h *BookingHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id := chi.URLParam(r, "id")
+	bookingID := chi.URLParam(r, "id")
 	customerID := r.PostFormValue("customer_id")
 	routeID := r.PostFormValue("route_id")
 	passengers, _ := strconv.ParseInt(r.PostFormValue("passengers"), 10, 64)
 	cargoWeight, _ := strconv.ParseFloat(r.PostFormValue("cargo_weight"), 64)
-	price, _ := strconv.ParseFloat(r.PostFormValue("price"), 64)
 	tenantID := shared.TenantIDFromContext(r.Context())
 
+	renderEditError := func(flash string) {
+		booking, _ := h.getUC.Execute(r.Context(), bookingapp.GetBookingQuery{
+			BookingID: bookingagg.BookingID(bookingID),
+			TenantID:  tenantID,
+		})
+		customers, _, _ := h.Services.Customers.ListCustomers(r.Context(), "", 1000, 0)
+		routes, _, _ := h.Services.Routes.ListRoutes(r.Context(), "", 1000, 0)
+		session, _ := h.getUserFromContext(r)
+		h.renderForm(w, r, "booking_edit.html", PageData{
+			Title:      "Edit Booking",
+			User:       session,
+			FlashError: flash,
+			Extra:      map[string]interface{}{"Booking": booking, "Customers": customers, "Routes": routes},
+		})
+	}
+
+	price, priceErr := parseBookingPrice(r.PostFormValue("price"))
+	if priceErr != nil {
+		renderEditError("Enter a valid price.")
+		return
+	}
+
 	err := h.updateUC.Execute(r.Context(), bookingapp.UpdateBookingCommand{
-		BookingID:   bookingagg.BookingID(id),
+		BookingID:   bookingagg.BookingID(bookingID),
 		TenantID:    tenantID,
 		CustomerID:  customerID,
 		RouteID:     routeID,
@@ -291,54 +342,42 @@ func (h *BookingHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		Notes:       r.PostFormValue("notes"),
 	})
 	if err != nil {
-		booking, _ := h.getUC.Execute(r.Context(), bookingapp.GetBookingQuery{
-			BookingID: bookingagg.BookingID(id),
-			TenantID:  tenantID,
-		})
-		customers, _, _ := h.Services.Customers.ListCustomers(r.Context(), "", 1000, 0)
-		routes, _, _ := h.Services.Routes.ListRoutes(r.Context(), "", 1000, 0)
-		session, _ := h.getUserFromContext(r)
 		flash := "We couldn't save your changes. Please review the details and try again."
 		if ae, ok := apperr.From(err); ok {
 			flash = ae.UserMsg
 		}
 		slog.ErrorContext(r.Context(), "booking update failed",
-			slog.String("booking_id", id),
+			slog.String("booking_id", bookingID),
 			slog.String("error", logging.Redact(err.Error())))
-		h.renderForm(w, r, "booking_edit.html", PageData{
-			Title:      "Edit Booking",
-			User:       session,
-			FlashError: flash,
-			Extra:      map[string]interface{}{"Booking": booking, "Customers": customers, "Routes": routes},
-		})
+		renderEditError(flash)
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+id, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 func (h *BookingHandlers) Complete(w http.ResponseWriter, r *http.Request) {
 	h.init()
-	id := chi.URLParam(r, "id")
+	bookingID := chi.URLParam(r, "id")
 	tenantID := shared.TenantIDFromContext(r.Context())
 
 	err := h.completeUC.Execute(r.Context(), bookingapp.CompleteBookingCommand{
-		BookingID: bookingagg.BookingID(id),
+		BookingID: bookingagg.BookingID(bookingID),
 		TenantID:  tenantID,
 	})
 	if err != nil {
 		bookingActionFailed(h, w, r, err, "Could Not Complete Booking")
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+id, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 func (h *BookingHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	h.init()
-	id := chi.URLParam(r, "id")
+	bookingID := chi.URLParam(r, "id")
 	tenantID := shared.TenantIDFromContext(r.Context())
 
 	if err := h.deleteUC.Execute(r.Context(), bookingapp.DeleteBookingCommand{
-		BookingID: bookingagg.BookingID(id),
+		BookingID: bookingagg.BookingID(bookingID),
 		TenantID:  tenantID,
 	}); err != nil {
 		bookingActionFailed(h, w, r, err, "Could Not Delete Booking")
@@ -349,15 +388,15 @@ func (h *BookingHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 
 func (h *BookingHandlers) Confirm(w http.ResponseWriter, r *http.Request) {
 	h.init()
-	id := chi.URLParam(r, "id")
+	bookingID := chi.URLParam(r, "id")
 	tenantID := shared.TenantIDFromContext(r.Context())
 
-	booking, err := h.getUC.Execute(r.Context(), bookingapp.GetBookingQuery{BookingID: bookingagg.BookingID(id), TenantID: tenantID})
+	booking, err := h.getUC.Execute(r.Context(), bookingapp.GetBookingQuery{BookingID: bookingagg.BookingID(bookingID), TenantID: tenantID})
 	if err == nil {
 		_, err = h.confirmTripUC.Execute(r.Context(), workflowapp.ConfirmBookingAndCreateTripCommand{
-			BookingID: bookingagg.BookingID(id), TenantID: tenantID,
+			BookingID: bookingagg.BookingID(bookingID), TenantID: tenantID,
 			RouteID: booking.RouteID, DepartureTime: booking.PickupDate,
-			IdempotencyKey: "confirm-trip-" + id,
+			IdempotencyKey: "confirm-trip-" + bookingID,
 			CustomerID:     booking.CustomerID,
 		})
 	}
@@ -365,23 +404,23 @@ func (h *BookingHandlers) Confirm(w http.ResponseWriter, r *http.Request) {
 		bookingActionFailed(h, w, r, err, "Could Not Confirm Booking")
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+id, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 func (h *BookingHandlers) Cancel(w http.ResponseWriter, r *http.Request) {
 	h.init()
-	id := chi.URLParam(r, "id")
+	bookingID := chi.URLParam(r, "id")
 	tenantID := shared.TenantIDFromContext(r.Context())
 
 	err := h.cancelUC.Execute(r.Context(), bookingapp.CancelBookingCommand{
-		BookingID: bookingagg.BookingID(id),
+		BookingID: bookingagg.BookingID(bookingID),
 		TenantID:  tenantID,
 	})
 	if err != nil {
 		bookingActionFailed(h, w, r, err, "Could Not Cancel Booking")
 		return
 	}
-	http.Redirect(w, r, "/bookings/"+id, http.StatusSeeOther)
+	redirectLocal(w, r, "/bookings/"+bookingID)
 }
 
 // ── S5: Bookings kanban board (Spec 22 §2.4, §4.2) ──────────────────────

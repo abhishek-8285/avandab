@@ -149,11 +149,21 @@ func TestAccounting_AdapterFactory_And_Providers(t *testing.T) {
 		assert.ErrorIs(t, err, accounting.ErrDisabled, "Disabled %s adapter must return ErrDisabled", provider)
 	}
 
-	// Enabled Real Providers without UseMock -> honest ErrNotImplemented
-	// (the adapters have no live HTTP integration; they must never fake success).
+	// Enabled Real Providers without UseMock -> honest errors, never fake
+	// success. Zoho now ships a live client: unconfigured it fails closed.
 	// Tally excluded: it ships a live XML adapter (C4), so without a reachable
 	// Tally server it must fail with tally_unavailable — asserted below.
-	for _, provider := range []string{"zoho", "quickbooks"} {
+	zoho := accounting.NewClient(accounting.Config{Provider: "zoho", Enabled: true})
+	_, err = zoho.ExportInvoice(ctx, accounting.ExportedInvoice{InvoiceNumber: "INV-301"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not configured")
+	_, err = zoho.SyncContacts(ctx, []accounting.Contact{{Name: "Test Contact"}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not configured")
+	_, err = zoho.PushJournalEntry(ctx, accounting.JournalEntry{Reference: "REF-X"})
+	require.Error(t, err)
+
+	for _, provider := range []string{"quickbooks"} {
 		cli := accounting.NewClient(accounting.Config{Provider: provider, Enabled: true})
 		_, err := cli.ExportInvoice(ctx, accounting.ExportedInvoice{InvoiceNumber: "INV-301"})
 		assert.ErrorIs(t, err, accounting.ErrNotImplemented, "%s adapter without real integration must fail honestly", provider)
@@ -208,6 +218,7 @@ func TestAccounting_OutboxConsumer_Idempotency_And_GLRules(t *testing.T) {
 			"SettlementID": "stl-test-001",
 			"DriverID":     "drv-001",
 			"NetPayout":    4500.0,
+			"tenant_id":    "1",
 		},
 	})
 
@@ -239,6 +250,7 @@ func TestAccounting_OutboxConsumer_Idempotency_And_GLRules(t *testing.T) {
 		Payload: map[string]interface{}{
 			"SettlementID": "stl-test-001",
 			"NetPayout":    4500.0,
+			"tenant_id":    "1",
 		},
 	})
 
@@ -254,6 +266,7 @@ func TestAccounting_OutboxConsumer_Idempotency_And_GLRules(t *testing.T) {
 			"InvoiceNumber": "INV-2026-999",
 			"CustomerName":  "Acme Corp",
 			"TotalAmount":   15000.0,
+			"tenant_id":     "1",
 		},
 	})
 
@@ -272,7 +285,7 @@ func TestAccounting_OutboxConsumer_Idempotency_And_GLRules(t *testing.T) {
 func TestAccounting_TriggerSync_And_Reconciliation(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
-	ctx := context.Background()
+	ctx := shared.ContextWithTenantID(context.Background(), "1")
 
 	cfg := accounting.Config{Provider: "mock", Enabled: true, UseMock: true}
 	client := accounting.NewClient(cfg)
@@ -280,15 +293,15 @@ func TestAccounting_TriggerSync_And_Reconciliation(t *testing.T) {
 
 	// Seed pending/failed logs
 	_, err := db.Exec(`
-		INSERT INTO accounting_sync_log (id, idempotency_key, direction, entity_type, entity_id, adapter, payload_json, status, attempts, created_at, updated_at)
+		INSERT INTO accounting_sync_log (id, tenant_id, idempotency_key, direction, entity_type, entity_id, adapter, payload_json, status, attempts, created_at, updated_at)
 		VALUES
-		('acc-f1', 'DriverPayoutSettled:stl-retry-1', 'out', 'payout', 'stl-retry-1', 'mock', '{"NetPayout": 2000.0}', 'failed', 1, datetime('now'), datetime('now')),
-		('acc-p1', 'InvoiceExported:inv-retry-1', 'out', 'invoice', 'inv-retry-1', 'mock', '{"InvoiceNumber": "INV-RET-1", "TotalAmount": 8000.0}', 'pending', 0, datetime('now'), datetime('now'))
+		('acc-f1', '1', 'DriverPayoutSettled:stl-retry-1', 'out', 'payout', 'stl-retry-1', 'mock', '{"NetPayout": 2000.0}', 'failed', 1, datetime('now'), datetime('now')),
+		('acc-p1', '1', 'InvoiceExported:inv-retry-1', 'out', 'invoice', 'inv-retry-1', 'mock', '{"InvoiceNumber": "INV-RET-1", "TotalAmount": 8000.0}', 'pending', 0, datetime('now'), datetime('now'))
 	`)
 	require.NoError(t, err)
 
 	// Trigger sync flush
-	trigRes, err := consumer.TriggerSync(ctx, 60)
+	trigRes, err := consumer.TriggerSync(ctx, "1", 60)
 	require.NoError(t, err)
 	assert.Equal(t, 2, trigRes.Dispatched)
 	assert.Equal(t, 0, trigRes.Failed)
@@ -302,7 +315,7 @@ func TestAccounting_TriggerSync_And_Reconciliation(t *testing.T) {
 	_, _ = db.Exec(`INSERT OR REPLACE INTO customers (id, name, email, phone, gst) VALUES ('cust-acc-1', 'Apex Logistics', 'apex@test.com', '9988112233', '27AABCA1234A1Z1')`)
 	_, _ = db.Exec(`INSERT OR REPLACE INTO drivers (id, driver_id, first_name, last_name, phone, license_number, license_expiry, status) VALUES ('drv-acc-1', 'DRV-001', 'Suresh', 'Patil', '9876543210', 'DL-MH-1122', '2029-12-31', 'available')`)
 
-	syncRes, err := consumer.SyncContacts(ctx)
+	syncRes, err := consumer.SyncContacts(ctx, "1")
 	require.NoError(t, err)
 	assert.Equal(t, 2, syncRes.Synced)
 

@@ -1,0 +1,74 @@
+{{$m := .Module}}
+{{template "page_header.html" (dict "Title" (printf "%s — Localizations" $m.Title) "Subtitle" "One variant per locale; missing locales fall back to the module default")}}
+
+<div class="flex flex-wrap items-center gap-3 mb-4">
+    <a href="/coaching/library/modules/{{$m.ID}}" class="text-xs text-secondary hover:underline">← Module editor</a>
+    <a href="/coaching/library/" class="text-xs text-secondary hover:underline">Library</a>
+    <span class="text-[11px] text-secondary">default locale: <span class="font-mono">{{$m.DefaultLocale}}</span></span>
+</div>
+
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+    <div class="xl:col-span-2 bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs overflow-hidden">
+        <div class="p-4 border-b border-border-subtle">
+            <h2 class="text-base font-semibold text-on-surface m-0">Localized variants</h2>
+            <p class="text-xs text-secondary mt-1 mb-0">Drivers get their preferred language, falling back to {{$m.DefaultLocale}}.</p>
+        </div>
+        {{if .Localizations}}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                    <tr>
+                        <th class="text-left px-4 py-2 font-medium">Locale</th>
+                        <th class="text-left px-4 py-2 font-medium">Title</th>
+                        <th class="text-left px-4 py-2 font-medium">Content</th>
+                        <th class="text-right px-4 py-2 font-medium">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Localizations}}
+                    <tr>
+                        <td class="px-4 py-2 font-mono text-xs">{{.Locale}}</td>
+                        <td class="px-4 py-2">{{.Title}}</td>
+                        <td class="px-4 py-2 text-xs text-secondary">
+                            {{if eq .ContentJSON "[]"}}falls back to module content{{else}}{{slice .ContentJSON 0 60}}{{end}}
+                        </td>
+                        <td class="px-4 py-2 text-right">
+                            <a href="/coaching/library/modules/{{$m.ID}}/localizations?locale={{.Locale}}" class="text-xs font-medium hover:underline mr-3">Edit</a>
+                            <form method="POST" action="/coaching/library/modules/{{$m.ID}}/localizations/delete" class="inline">
+                                <input type="hidden" name="locale" value="{{.Locale}}">
+                                <button type="submit" class="text-xs text-red-600 hover:underline">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <div class="p-6 text-sm text-secondary">No localized variants yet.</div>
+        {{end}}
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <h2 class="text-base font-semibold text-on-surface m-0 mb-3">{{if .Editing}}Edit {{.Editing.Locale}}{{else}}Add / update variant{{end}}</h2>
+        <form method="POST" action="/coaching/library/modules/{{$m.ID}}/localizations" class="flex flex-col gap-3">
+            <label class="text-xs font-medium text-secondary">Locale
+                <input name="locale" required value="{{.EditLocale}}" placeholder="hi"
+                       class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+            </label>
+            <label class="text-xs font-medium text-secondary">Title
+                <input name="title" required value="{{if .Editing}}{{.Editing.Title}}{{end}}"
+                       class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+            </label>
+            <label class="text-xs font-medium text-secondary">Description
+                <textarea name="description" rows="2"
+                          class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">{{if .Editing}}{{.Editing.Description}}{{end}}</textarea>
+            </label>
+            <label class="text-xs font-medium text-secondary">Content JSON
+                <textarea name="content_json" rows="6" placeholder="[] to reuse the module content"
+                          class="mt-1 w-full font-mono rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-xs">{{if .Editing}}{{.Editing.ContentJSON}}{{end}}</textarea>
+            </label>
+            <button type="submit" class="rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:opacity-90">Save variant</button>
+        </form>
+    </div>
+</div>

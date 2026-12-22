@@ -3,8 +3,10 @@ package reportbuilder
 import (
 	"context"
 	"database/sql"
+	"os"
 	"testing"
 
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -472,4 +474,49 @@ func TestDynamicQuery_SecurityInjectionPrevention(t *testing.T) {
 		SortBy:  "id; DROP TABLE trips; --",
 	}
 	assert.Error(t, badSortIn.Validate())
+}
+
+// TestDatasetCatalog_ColumnsExistInSchema guards M54: every column a report
+// can select must exist on the dataset's real table, otherwise the generated
+// SQL fails at runtime for that report.
+func TestDatasetCatalog_ColumnsExistInSchema(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	migrationsDir := "../../db/migrations"
+	if _, statErr := os.Stat(migrationsDir); statErr != nil {
+		t.Skipf("migrations not found at %s", migrationsDir)
+	}
+	goose.SetLogger(goose.NopLogger())
+	require.NoError(t, goose.SetDialect("sqlite"))
+	require.NoError(t, goose.Up(db, migrationsDir))
+
+	tableColumns := func(table string) map[string]bool {
+		rows, qErr := db.Query(`PRAGMA table_info("` + table + `")`)
+		require.NoError(t, qErr)
+		defer func() { _ = rows.Close() }()
+		cols := map[string]bool{}
+		for rows.Next() {
+			var cid int
+			var name, colType string
+			var notNull, pk int
+			var dflt sql.NullString
+			require.NoError(t, rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk))
+			cols[name] = true
+		}
+		require.NoError(t, rows.Err())
+		return cols
+	}
+
+	for dt, meta := range GetDatasetCatalog() {
+		if meta.TableName == "" {
+			continue
+		}
+		cols := tableColumns(meta.TableName)
+		require.NotEmpty(t, cols, "dataset %s table %s not found", dt, meta.TableName)
+		for _, c := range meta.Columns {
+			assert.True(t, cols[c.Name], "dataset %s exposes column %q missing from %s", dt, c.Name, meta.TableName)
+		}
+	}
 }

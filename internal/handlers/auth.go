@@ -24,8 +24,7 @@ type AuthHandlers struct {
 // (mobile driver app). The response is identical whether or not the account
 // exists, to prevent enumeration. When SMTP is configured the reset email is
 // queued durably via comm_outbox (Phase 2 outbox consumer); in development
-// the reset link is returned so the flow is usable without a mailer (mirrors
-// SubmitForgotPassword).
+// the reset link is returned so the flow is usable without a mailer.
 func (h *AuthHandlers) ForgotPasswordAPI(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Email string `json:"email"`
@@ -42,7 +41,7 @@ func (h *AuthHandlers) ForgotPasswordAPI(w http.ResponseWriter, r *http.Request)
 
 	if user, err := h.Services.Users.GetUserByEmail(r.Context(), req.Email); err == nil && user.Status == domain.UserStatusActive {
 		if token, err := h.App.ResetTokens.Create(req.Email); err == nil {
-			link := fmt.Sprintf("%s://%s/reset-password?token=%s", requestScheme(r), r.Host, token)
+			link := h.outOfBandURL("/reset-password?token=" + token)
 			slog.Info("password reset link generated (api)", "email", req.Email)
 			if !h.enqueueResetEmail(r, user, link) && h.Config.IsDevelopment() {
 				resp["reset_link"] = link
@@ -223,7 +222,7 @@ func (h *AuthHandlers) ResetPasswordAPI(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := h.Services.Users.SetPasswordByEmail(r.Context(), email, req.Password); err != nil {
-		writeJSONError(w, http.StatusBadRequest, err.Error())
+		writeJSONError(w, http.StatusBadRequest, resetPasswordErrorMessage(err))
 		return
 	}
 
@@ -398,8 +397,7 @@ func (h *AuthHandlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isDatastarRequest(r) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte("<script>window.location.href='" + targetURL + "'</script>"))
+		writeDatastarRedirect(w, targetURL)
 		return
 	}
 
@@ -571,17 +569,19 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isDatastarRequest(r) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte("<script>window.location.href='" + targetURL + "'</script>"))
+		writeDatastarRedirect(w, targetURL)
 		return
 	}
 
-	http.Redirect(w, r, targetURL, http.StatusSeeOther)
+	redirectLocal(w, r, targetURL)
 }
 
 // Logout handles user logout with server-side revocation.
 func (h *AuthHandlers) Logout(w http.ResponseWriter, r *http.Request) {
-	h.AuthStore.RevokeSession(r, w)
+	if err := h.AuthStore.RevokeSession(r, w); err != nil {
+		http.Error(w, "Could not sign out; please retry", http.StatusInternalServerError)
+		return
+	}
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -699,7 +699,7 @@ func (h *AuthHandlers) SubmitForgotPassword(w http.ResponseWriter, r *http.Reque
 	if user, err := h.Services.Users.GetUserByEmail(r.Context(), email); err == nil && user.Status == domain.UserStatusActive {
 		token, err := h.App.ResetTokens.Create(email)
 		if err == nil {
-			link := fmt.Sprintf("%s://%s/reset-password?token=%s", requestScheme(r), r.Host, token)
+			link := h.outOfBandURL("/reset-password?token=" + token)
 			slog.Info("password reset link generated", "email", email)
 			if !h.enqueueResetEmail(r, user, link) && h.Config.IsDevelopment() {
 				// No mailer configured: dev convenience shows the link on-page.
@@ -712,11 +712,8 @@ func (h *AuthHandlers) SubmitForgotPassword(w http.ResponseWriter, r *http.Reque
 	h.renderAuthPage(w, r, "forgot_password.html", pd)
 }
 
-// enqueueResetEmail durably queues a password-reset email through comm_outbox
-// (Phase 2 — the outbox worker delivers via SMTP). The tenant is taken from
-// the user's own record (never hardcoded); comm_outbox requires a tenant_id.
-// Returns true when the email was queued, false when SMTP is unconfigured so
-// callers can fall back to the dev link.
+// enqueueResetEmail queues via comm_outbox using the user's own tenant (never
+// hardcoded); it returns false when SMTP is unconfigured so callers fall back to the dev link.
 func (h *AuthHandlers) enqueueResetEmail(r *http.Request, user domain.User, link string) bool {
 	if h.App == nil || h.App.DB == nil || h.App.Notify == nil || !h.App.Notify.EmailConfigured() {
 		return false
@@ -728,17 +725,6 @@ func (h *AuthHandlers) enqueueResetEmail(r *http.Request, user domain.User, link
 		slog.Error("password reset email enqueue failed", "email", user.Email, "error", err)
 	}
 	return true
-}
-
-// requestScheme returns http or https based on the request context.
-func requestScheme(r *http.Request) string {
-	if r.TLS != nil {
-		return "https"
-	}
-	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
-		return proto
-	}
-	return "http"
 }
 
 // ResetPasswordPage renders the password reset form for a valid token.
@@ -784,7 +770,7 @@ func (h *AuthHandlers) SubmitResetPassword(w http.ResponseWriter, r *http.Reques
 	}
 
 	if err := h.Services.Users.SetPasswordByEmail(r.Context(), email, newPassword); err != nil {
-		pd.Extra["Error"] = err.Error()
+		pd.Extra["Error"] = resetPasswordErrorMessage(err)
 		h.renderAuthPage(w, r, "reset_password.html", pd)
 		return
 	}
@@ -862,8 +848,7 @@ func (h *AuthHandlers) SaveUserOnboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isDatastarRequest(r) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte("<script>window.location.href='" + targetURL + "'</script>"))
+		writeDatastarRedirect(w, targetURL)
 		return
 	}
 
@@ -915,7 +900,7 @@ func (h *AuthHandlers) SendVerificationEmail(w http.ResponseWriter, r *http.Requ
 		h.failPage(w, r, err, http.StatusInternalServerError, "Could Not Issue Link")
 		return
 	}
-	link := fmt.Sprintf("%s://%s/verify-email?token=%s", requestScheme(r), r.Host, token)
+	link := h.outOfBandURL("/verify-email?token=" + token)
 	if h.enqueueVerifyEmail(r, user, link) {
 		flash("Verification link sent to " + user.Email + ".")
 		return

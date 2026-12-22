@@ -13,6 +13,7 @@
         {{ $b := .Booking }}
 
         <form method="POST" action="/bookings{{if $b}}/{{$b.ID}}/edit{{else}}/new{{end}}">
+            {{if not $b}}<input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">{{end}}
             <div class="p-6 space-y-5">
                 <section>
                     <h3 class="text-eyebrow text-text-muted border-b border-border-subtle pb-1 mb-3">{{t "bk.section_shipment"}}</h3>
@@ -26,6 +27,18 @@
                                 {{end}}
                             </select>
                         </div>
+
+                        {{if .Clients}}
+                        <div>
+                            <label for="client_id" class="block text-eyebrow text-text-muted mb-1.5">3PL client (optional)</label>
+                            <select id="client_id" name="client_id" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition">
+                                <option value="">No client</option>
+                                {{range .Clients}}
+                                <option value="{{.ID}}">{{.Code}} · {{.Name}}</option>
+                                {{end}}
+                            </select>
+                        </div>
+                        {{end}}
 
                         <div>
                             <label for="route_id" class="block text-eyebrow text-text-muted mb-1.5">{{t "bk.label_route"}}</label>

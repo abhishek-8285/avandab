@@ -141,7 +141,25 @@ func (s *EWayBillService) IsMockProvider() bool {
 // trip row. A caller in another tenant gets sql.ErrNoRows, never a neighbour's
 // GSTIN on a government document.
 func (s *EWayBillService) GeneratePartA(ctx context.Context, req GeneratePartARequest) (*EWayBillRecord, error) {
-	// 0. Replay / Idempotency check: if an active/part_a EWB already exists for this trip, return it
+	// 1. Authorization gate FIRST: resolve the trip's owning tenant and verify
+	// the caller may act on it, before any replay can return an existing bill.
+	// A missing trip and a cross-tenant trip are deliberately indistinguishable
+	// to the caller (both "not found").
+	var tripTenant string
+	if err := s.db.QueryRowContext(ctx, `SELECT tenant_id FROM trips WHERE id = $1`, req.TripID).Scan(&tripTenant); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("trip %s not found", req.TripID)
+		}
+		return nil, fmt.Errorf("resolve trip tenant: %w", err)
+	}
+	if ctxTenant := string(shared.TenantIDFromContext(ctx)); ctxTenant != "" && ctxTenant != tripTenant {
+		return nil, fmt.Errorf("trip %s not found in tenant scope", req.TripID)
+	}
+	// Background/legacy callers carry no tenant; the trip's own tenant is the
+	// authoritative scope for the enrichment query either way.
+	tenantID := tripTenant
+
+	// 2. Replay / Idempotency check: if an active/part_a EWB already exists for this trip, return it
 	var existingRec EWayBillRecord
 	var existingVehNum sql.NullString
 	err := s.db.QueryRowContext(ctx, `
@@ -168,24 +186,7 @@ func (s *EWayBillService) GeneratePartA(ctx context.Context, req GeneratePartARe
 		return &existingRec, nil
 	}
 
-	// 1a. Authorization gate: resolve the trip's owning tenant and verify the
-	// caller may act on it. A missing trip and a cross-tenant trip are
-	// deliberately indistinguishable to the caller (both "not found").
-	var tripTenant string
-	if err := s.db.QueryRowContext(ctx, `SELECT tenant_id FROM trips WHERE id = $1`, req.TripID).Scan(&tripTenant); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("trip %s not found", req.TripID)
-		}
-		return nil, fmt.Errorf("resolve trip tenant: %w", err)
-	}
-	if ctxTenant := string(shared.TenantIDFromContext(ctx)); ctxTenant != "" && ctxTenant != tripTenant {
-		return nil, fmt.Errorf("trip %s not found in tenant scope", req.TripID)
-	}
-	// Background/legacy callers carry no tenant; the trip's own tenant is the
-	// authoritative scope for the enrichment query either way.
-	tenantID := tripTenant
-
-	// 1b. Enrich from related rows. Best-effort by design: a trip with no
+	// 3. Enrich from related rows. Best-effort by design: a trip with no
 	// linked booking/route/customer is a data-completeness gap, not an
 	// authorization failure, so ErrNoRows falls back to the caller's request
 	// values (the pre-existing contract). Any OTHER error (missing table, bad
@@ -323,6 +324,11 @@ func (s *EWayBillService) GeneratePartA(ctx context.Context, req GeneratePartARe
 	partABytes, _ := json.Marshal(req)
 	partAJSON := string(partABytes)
 
+	providerMode := "LIVE"
+	if s.IsMockProvider() {
+		providerMode = "MOCK"
+	}
+
 	var vehNumParam interface{}
 	if vehicleNumber.Valid && vehicleNumber.String != "" {
 		vehNumParam = vehicleNumber.String
@@ -334,13 +340,13 @@ func (s *EWayBillService) GeneratePartA(ctx context.Context, req GeneratePartARe
 			from_place, from_state_code, to_place, to_state_code,
 			goods_value, distance, doc_type, doc_no, doc_date,
 			transporter_id, transporter_doc_no, qr_code, gen_mode,
-			part_a_json, vehicle_number, created_at
+			provider_mode, part_a_json, vehicle_number, created_at
 		) VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10,
 			$11, $12, $13, $14, $15,
 			$16, $17, $18, $19,
-			$20, $21, $22
+			$20, $21, $22, $23
 		)
 		ON CONFLICT (trip_id) DO UPDATE SET
 			ewb_number = excluded.ewb_number,
@@ -348,13 +354,14 @@ func (s *EWayBillService) GeneratePartA(ctx context.Context, req GeneratePartARe
 			valid_until = excluded.valid_until,
 			qr_code = excluded.qr_code,
 			part_a_json = excluded.part_a_json,
-			gen_mode = excluded.gen_mode
+			gen_mode = excluded.gen_mode,
+			provider_mode = excluded.provider_mode
 	`,
 		id, req.TripID, clientResp.EwbNumber, status, clientResp.GeneratedAt, clientResp.ValidUpto,
 		req.FromPlace, req.FromStateCode, req.ToPlace, req.ToStateCode,
 		goodsValue, req.Distance, req.DocType, req.DocNo, req.DocDate,
 		req.TransporterID, req.TransporterDocNo, clientResp.QRCode, req.GenMode,
-		partAJSON, vehNumParam, now,
+		providerMode, partAJSON, vehNumParam, now,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to persist eway bill: %w", err)

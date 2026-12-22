@@ -102,7 +102,8 @@ func (h *AlertInboxHandlers) List(w http.ResponseWriter, r *http.Request) {
 // that still return ok (Spec 22 edge case 10).
 func (h *AlertInboxHandlers) Ack(w http.ResponseWriter, r *http.Request) {
 	userID := contextUserID(r)
-	ok, err := h.repo.InboxAck(r.Context(), chi.URLParam(r, "id"), userID)
+	tenantID := string(shared.TenantIDFromContext(r.Context()))
+	ok, err := h.repo.InboxAck(r.Context(), chi.URLParam(r, "id"), userID, tenantID)
 	if err != nil {
 		httpx.Error(w, r, err)
 		return
@@ -122,7 +123,8 @@ func (h *AlertInboxHandlers) Snooze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	until := time.Now().UTC().Add(time.Duration(body.Minutes) * time.Minute)
-	ok, err := h.repo.InboxSnooze(r.Context(), chi.URLParam(r, "id"), contextUserID(r), until)
+	tenantID := string(shared.TenantIDFromContext(r.Context()))
+	ok, err := h.repo.InboxSnooze(r.Context(), chi.URLParam(r, "id"), contextUserID(r), tenantID, until)
 	if err != nil {
 		httpx.Error(w, r, err)
 		return
@@ -151,7 +153,8 @@ func (h *AlertInboxHandlers) SnoozeAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	until := time.Now().UTC().Add(time.Duration(body.Minutes) * time.Minute)
-	count, err := h.repo.InboxSnoozeAll(r.Context(), body.IDs, contextUserID(r), until)
+	tenantID := string(shared.TenantIDFromContext(r.Context()))
+	count, err := h.repo.InboxSnoozeAll(r.Context(), body.IDs, contextUserID(r), tenantID, until)
 	if err != nil {
 		httpx.Error(w, r, err)
 		return

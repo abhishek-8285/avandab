@@ -30,14 +30,27 @@ func TestTripsByDate_MatchesTodayTrips(t *testing.T) {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		started_at DATETIME, reached_pickup_at DATETIME,
-		in_transit_at DATETIME, delivered_at DATETIME, completed_at DATETIME
+		in_transit_at DATETIME, delivered_at DATETIME, completed_at DATETIME,
+		leg_type TEXT NOT NULL DEFAULT 'primary', parent_trip_id TEXT
 	)`)
 	require.NoError(t, err)
+	for _, ddl := range []string{
+		`CREATE TABLE drivers (id TEXT PRIMARY KEY, driver_id TEXT, first_name TEXT, last_name TEXT)`,
+		`CREATE TABLE vehicles (id TEXT PRIMARY KEY, registration_number TEXT, vehicle_number TEXT)`,
+		`CREATE TABLE routes (id TEXT PRIMARY KEY, source TEXT, destination TEXT)`,
+	} {
+		_, err = dbConn.Exec(ddl)
+		require.NoError(t, err)
+	}
 
 	today := time.Now().Format("2006-01-02")
 	// Stored exactly as the app writes departures ("2006-01-02 15:04:05").
 	_, err = dbConn.Exec(`INSERT INTO trips (id, trip_number, route_id, departure_time, status, tenant_id, version)
 		VALUES ('tr-today', 'TR-TODAY', 'route-1', ?, 'assigned', '1', 1)`, today+" 06:00:00")
+	require.NoError(t, err)
+	// A secondary leg of the same job must not be counted again.
+	_, err = dbConn.Exec(`INSERT INTO trips (id, trip_number, route_id, departure_time, status, tenant_id, version, leg_type, parent_trip_id)
+		VALUES ('tr-today-leg', 'TR-TODAY-LEG', 'route-1', ?, 'assigned', '1', 1, 'feeder', 'tr-today')`, today+" 07:00:00")
 	require.NoError(t, err)
 
 	repo := NewRepository(dbConn)
@@ -46,6 +59,12 @@ func TestTripsByDate_MatchesTodayTrips(t *testing.T) {
 	counts, err := repo.CountTripsByStatusForDate(ctx, today)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, counts["assigned"], "trip departing today must be counted")
+
+	// The dashboard's date list must exclude the leg too, matching the cards.
+	byDate, err := repo.GetTripsByDate(ctx, today)
+	require.NoError(t, err)
+	require.Len(t, byDate, 1, "secondary legs are sub-jobs, not dashboard rows")
+	assert.Equal(t, "tr-today", string(byDate[0].ID))
 
 	// Other tenant must not leak in.
 	ctx2 := shared.ContextWithTenantID(context.Background(), "2")

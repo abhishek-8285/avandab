@@ -24,6 +24,11 @@ const (
 	PolicyGapToleranceMin  = "safety.gap_tolerance_minutes"
 	PolicyMaxAccuracyM     = "safety.max_gps_accuracy_meters"
 	PolicyMaxSpeedJumpKmh  = "safety.max_feasible_speed_jump_kmh"
+
+	// Cornering: cumulative heading change over a short window at speed.
+	PolicyCorneringMinSpeedKmh = "safety.cornering_min_speed_kmh"
+	PolicyCorneringMinDeg      = "safety.cornering_min_degrees"
+	PolicyCorneringWindowSec   = "safety.cornering_window_seconds"
 )
 
 // Default thresholds for the motion safety engine.
@@ -43,6 +48,9 @@ const (
 	DefaultGapToleranceMin    = 30.0
 	DefaultMaxAccuracyMeters  = 50.0  // Reject GPS noise with accuracy > 50m
 	DefaultMaxSpeedJumpKmh    = 180.0 // Reject impossible GPS teleportation jumps > 180 km/h
+	DefaultCorneringMinSpeed  = 30.0  // km/h below which heading is too noisy to judge
+	DefaultCorneringMinDeg    = 25.0  // cumulative heading change that counts as harsh
+	DefaultCorneringWindowSec = 3.0   // rolling window the change must happen within
 	DefaultTickInterval       = 60 * time.Second
 	defaultSnapshotsPerSweep  = 500
 	defaultWarmupReplayFrames = 10
@@ -84,6 +92,10 @@ type SafetyPolicy struct {
 	MaxAccuracyMeters   float64
 	MaxFeasibleSpeedKmh float64
 
+	CorneringMinSpeedKmh float64
+	CorneringMinDeg      float64
+	CorneringWindowSec   float64
+
 	Weights map[string]float64
 }
 
@@ -93,28 +105,32 @@ func DefaultSafetyPolicy(tenantID string) SafetyPolicy {
 		tenantID = "1"
 	}
 	return SafetyPolicy{
-		TenantID:            tenantID,
-		SpeedLimitKmh:       DefaultSpeedLimitKmh,
-		BrakeRateKmhS:       DefaultBrakeRate,
-		AccelRateKmhS:       DefaultAccelRate,
-		AccelMaxDTSecs:      DefaultAccelMaxDTSecs,
-		MinSpeedKmh:         DefaultMinSpeedKmh,
-		IdleMaxSpeedKmh:     DefaultIdleMaxSpeedKmh,
-		IdleMinutes:         DefaultIdleMinutes,
-		NightStartHour:      DefaultNightStartHour,
-		NightEndHour:        DefaultNightEndHour,
-		NightMinSpeedKmh:    DefaultNightMinSpeedKmh,
-		NightCooldownMin:    DefaultNightCooldownMin,
-		HarshCooldownSec:    DefaultHarshCooldownSec,
-		GapTolerance:        DefaultGapToleranceMin * time.Minute,
-		MaxAccuracyMeters:   DefaultMaxAccuracyMeters,
-		MaxFeasibleSpeedKmh: DefaultMaxSpeedJumpKmh,
+		TenantID:             tenantID,
+		SpeedLimitKmh:        DefaultSpeedLimitKmh,
+		BrakeRateKmhS:        DefaultBrakeRate,
+		AccelRateKmhS:        DefaultAccelRate,
+		AccelMaxDTSecs:       DefaultAccelMaxDTSecs,
+		MinSpeedKmh:          DefaultMinSpeedKmh,
+		IdleMaxSpeedKmh:      DefaultIdleMaxSpeedKmh,
+		IdleMinutes:          DefaultIdleMinutes,
+		NightStartHour:       DefaultNightStartHour,
+		NightEndHour:         DefaultNightEndHour,
+		NightMinSpeedKmh:     DefaultNightMinSpeedKmh,
+		NightCooldownMin:     DefaultNightCooldownMin,
+		HarshCooldownSec:     DefaultHarshCooldownSec,
+		GapTolerance:         DefaultGapToleranceMin * time.Minute,
+		MaxAccuracyMeters:    DefaultMaxAccuracyMeters,
+		MaxFeasibleSpeedKmh:  DefaultMaxSpeedJumpKmh,
+		CorneringMinSpeedKmh: DefaultCorneringMinSpeed,
+		CorneringMinDeg:      DefaultCorneringMinDeg,
+		CorneringWindowSec:   DefaultCorneringWindowSec,
 		Weights: map[string]float64{
-			EventSpeeding:     8.0,
-			EventHarshBraking: 6.0,
-			EventHarshAccel:   6.0,
-			EventIdling:       3.0,
-			EventNightDriving: 2.0,
+			EventSpeeding:       8.0,
+			EventHarshBraking:   6.0,
+			EventHarshAccel:     6.0,
+			EventIdling:         3.0,
+			EventNightDriving:   2.0,
+			EventHarshCornering: 5.0,
 		},
 	}
 }
@@ -145,6 +161,9 @@ func LoadSafetyPolicy(ctx context.Context, tenantID string, r *fuel.ConfigReader
 		{PolicyHarshCooldownSec, DefaultHarshCooldownSec, &p.HarshCooldownSec},
 		{PolicyMaxAccuracyM, DefaultMaxAccuracyMeters, &p.MaxAccuracyMeters},
 		{PolicyMaxSpeedJumpKmh, DefaultMaxSpeedJumpKmh, &p.MaxFeasibleSpeedKmh},
+		{PolicyCorneringMinSpeedKmh, DefaultCorneringMinSpeed, &p.CorneringMinSpeedKmh},
+		{PolicyCorneringMinDeg, DefaultCorneringMinDeg, &p.CorneringMinDeg},
+		{PolicyCorneringWindowSec, DefaultCorneringWindowSec, &p.CorneringWindowSec},
 	}
 
 	for _, fk := range floatKeys {

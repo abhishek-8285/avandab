@@ -1,54 +1,39 @@
-package workflow_test
+package workflow
 
 import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"transport-app/internal/invoice/application"
 	"transport-app/internal/invoice/domain/aggregate"
-	"transport-app/internal/invoice/domain/workflow"
 )
 
 func TestInvoiceWorkflow_CanPay(t *testing.T) {
-	wf := workflow.NewInvoiceWorkflow(nil, nil, nil, nil)
-
-	tests := []struct {
-		status   aggregate.PaymentStatus
-		expected bool
-	}{
-		{aggregate.PaymentStatusPending, true},
-		{aggregate.PaymentStatusPartiallyPaid, true},
-		{aggregate.PaymentStatusPaid, false},
-		{aggregate.PaymentStatus("unknown"), false},
-	}
-
-	for _, tt := range tests {
-		t.Run(string(tt.status), func(t *testing.T) {
-			got := wf.CanPay(tt.status)
-			if got != tt.expected {
-				t.Fatalf("CanPay(%s) = %v, expected %v", tt.status, got, tt.expected)
-			}
-		})
-	}
+	w := NewInvoiceWorkflow(nil, nil, nil, nil)
+	require.NotNil(t, w)
+	// Only an open invoice may take money.
+	assert.True(t, w.CanPay(aggregate.PaymentStatusPending))
+	assert.True(t, w.CanPay(aggregate.PaymentStatusPartiallyPaid))
+	// Fully paid or non-payable states must not accept another payment.
+	assert.False(t, w.CanPay(aggregate.PaymentStatusPaid))
+	assert.False(t, w.CanPay(aggregate.PaymentStatus("void")))
+	assert.False(t, w.CanPay(aggregate.PaymentStatus("")))
 }
 
-func TestInvoiceWorkflow_GenerateInvoice_Validation(t *testing.T) {
-	wf := workflow.NewInvoiceWorkflow(nil, nil, nil, nil)
+func TestInvoiceWorkflow_GenerateInvoice_ValidatesRequiredIDs(t *testing.T) {
+	w := NewInvoiceWorkflow(nil, nil, nil, nil)
 	ctx := context.Background()
 
-	_, err := wf.GenerateInvoice(ctx, application.GenerateInvoiceCommand{
-		BookingID:  "",
-		CustomerID: "cust-1",
-	})
-	if err == nil || err.Error() != "booking ID is required" {
-		t.Fatalf("expected 'booking ID is required', got: %v", err)
-	}
+	// Validation runs before the use case, so nil collaborators are safe.
+	id, err := w.GenerateInvoice(ctx, application.GenerateInvoiceCommand{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "booking ID is required")
+	assert.Empty(t, id)
 
-	_, err = wf.GenerateInvoice(ctx, application.GenerateInvoiceCommand{
-		BookingID:  "bk-1",
-		CustomerID: "",
-	})
-	if err == nil || err.Error() != "customer ID is required" {
-		t.Fatalf("expected 'customer ID is required', got: %v", err)
-	}
+	_, err = w.GenerateInvoice(ctx, application.GenerateInvoiceCommand{BookingID: "bk-1"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "customer ID is required")
 }

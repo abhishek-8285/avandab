@@ -1,0 +1,80 @@
+{{template "page_header.html" (dict "Title" "Coaching Delivery" "Subtitle" "Assign micro-modules, send WhatsApp/SMS links and track driver progress")}}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+    <div class="lg:col-span-2 bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs overflow-hidden">
+        <div class="p-4 border-b border-border-subtle flex items-center justify-between gap-3 flex-wrap">
+            <div>
+                <h2 class="text-base font-semibold text-on-surface m-0">Assignments</h2>
+                <p class="text-xs text-secondary mt-1 mb-0">One open assignment per driver and module; content is frozen at assignment.</p>
+            </div>
+            <form method="GET" action="/coaching/" class="flex items-center gap-2">
+                <select name="status" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-xs">
+                    <option value="">All statuses</option>
+                    {{$status := .Status}}
+                    {{range (list "ASSIGNED" "IN_PROGRESS" "COMPLETED" "ACKNOWLEDGED" "EXPIRED" "CANCELLED")}}
+                    <option value="{{.}}" {{if eq . $status}}selected{{end}}>{{.}}</option>
+                    {{end}}
+                </select>
+                <button type="submit" class="rounded-lg border border-border-subtle bg-surface-container-low px-3 py-1.5 text-xs font-medium hover:bg-surface-container">Filter</button>
+            </form>
+        </div>
+        {{if .Assignments}}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                    <tr>
+                        <th class="text-left px-4 py-2 font-medium">Driver</th>
+                        <th class="text-left px-4 py-2 font-medium">Module</th>
+                        <th class="text-left px-4 py-2 font-medium">Status</th>
+                        <th class="text-left px-4 py-2 font-medium">Due</th>
+                        <th class="text-left px-4 py-2 font-medium">Created</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Assignments}}
+                    <tr class="hover:bg-surface-container-low/50">
+                        <td class="px-4 py-2">
+                            <a class="font-medium text-on-surface hover:underline" href="/coaching/assignments/{{.ID}}">{{if .DriverName}}{{.DriverName}}{{else}}{{.DriverID}}{{end}}</a>
+                            <div class="text-xs text-secondary">{{.DriverPhone}}</div>
+                        </td>
+                        <td class="px-4 py-2">{{if .ModuleTitle}}{{.ModuleTitle}}{{else}}{{.ModuleID}}{{end}}</td>
+                        <td class="px-4 py-2"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-surface-container border border-border-subtle">{{.Status}}</span></td>
+                        <td class="px-4 py-2 text-xs text-secondary">{{derefTime .DueAt}}</td>
+                        <td class="px-4 py-2 text-xs text-secondary">{{datetime .CreatedAt}}</td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <div class="p-6 text-sm text-secondary">No coaching assignments yet.</div>
+        {{end}}
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <h2 class="text-base font-semibold text-on-surface m-0 mb-3">Assign a module</h2>
+        <form method="POST" action="/coaching/assignments" class="flex flex-col gap-3">
+            <label class="text-xs font-medium text-secondary">Driver
+                <select name="driver_id" required class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    <option value="">Select driver…</option>
+                    {{range .Drivers}}
+                    <option value="{{.ID}}">{{.Name}} ({{.Code}}){{if not .CoachingOptIn}} — no consent{{end}}</option>
+                    {{end}}
+                </select>
+            </label>
+            <label class="text-xs font-medium text-secondary">Module
+                <select name="module_id" required class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+                    <option value="">Select module…</option>
+                    {{range .Modules}}
+                    <option value="{{.ID}}">{{.Title}} ({{.Code}}){{if ne .Status "PUBLISHED"}} — {{.Status}}{{end}}</option>
+                    {{end}}
+                </select>
+            </label>
+            <label class="text-xs font-medium text-secondary">Due date (optional)
+                <input type="date" name="due_at" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-2 text-sm">
+            </label>
+            <input type="hidden" name="source" value="MANUAL">
+            <button type="submit" class="rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-semibold hover:opacity-90">Assign</button>
+        </form>
+    </div>
+</div>

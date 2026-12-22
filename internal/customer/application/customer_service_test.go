@@ -30,6 +30,16 @@ func setupCustomerTestDB(t *testing.T) *sql.DB {
 	('cust-2', 'tenant-1', 'Beta Ltd', 'beta@test.com', '9876543211'),
 	('cust-other-tenant', 'tenant-2', 'Gamma Corp', 'gamma@test.com', '9876543212');
 
+	CREATE TABLE routes (
+		id TEXT PRIMARY KEY,
+		tenant_id TEXT,
+		source TEXT,
+		destination TEXT,
+		distance REAL,
+		estimated_hours REAL,
+		standard_fare REAL
+	);
+
 	CREATE TABLE drivers (
 		id TEXT PRIMARY KEY,
 		tenant_id TEXT NOT NULL,
@@ -51,7 +61,8 @@ func setupCustomerTestDB(t *testing.T) *sql.DB {
 		tenant_id TEXT NOT NULL,
 		registration_number TEXT NOT NULL,
 		vehicle_number TEXT NOT NULL,
-		vehicle_type TEXT NOT NULL
+		vehicle_type TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'available'
 	);
 	INSERT INTO vehicles (id, tenant_id, registration_number, vehicle_number, vehicle_type)
 	VALUES ('veh-1', 'tenant-1', 'MH12AB1234', 'MH12AB1234', 'truck');
@@ -93,6 +104,9 @@ func setupCustomerTestDB(t *testing.T) *sql.DB {
 		vehicle_id TEXT NOT NULL,
 		status TEXT DEFAULT 'assigned',
 		started_at DATETIME,
+		reached_pickup_at DATETIME,
+		in_transit_at DATETIME,
+		completed_at DATETIME,
 		created_at DATETIME DEFAULT (datetime('now')),
 		updated_at DATETIME DEFAULT (datetime('now'))
 	);
@@ -252,6 +266,14 @@ func TestPhase7_CustomerBookingWorkflow(t *testing.T) {
 	assert.False(t, bookResp1.IsIdempotent)
 	assert.Equal(t, quote.TotalPrice, bookResp1.TotalPrice)
 
+	// The booking references a real routes row, not the "origin -> destination" display string.
+	var bookingRouteID string
+	require.NoError(t, db.QueryRow(`SELECT route_id FROM bookings WHERE id = ?`, bookResp1.BookingID).Scan(&bookingRouteID))
+	assert.NotContains(t, bookingRouteID, "->")
+	var routeExists int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM routes WHERE id = ?`, bookingRouteID).Scan(&routeExists))
+	assert.Equal(t, 1, routeExists, "booking.route_id must reference routes(id)")
+
 	// Invariant: Duplicate booking creation with same idempotency key returns identical booking
 	bookResp2, err := svc.CreateBooking(ctx, tenantID, customerID, bookReq)
 	require.NoError(t, err)
@@ -299,7 +321,7 @@ func TestPhase7_CustomerBookingWorkflow(t *testing.T) {
 	// Driver accepts offer -> Trip created
 	// New workflow seam: confirmation creates the operational trip; ACCEPT
 	// only assigns driver/vehicle. Seed the confirmation-created row here.
-	_, err = db.Exec(`INSERT INTO trips (id, tenant_id, booking_id, driver_id, vehicle_id, status) VALUES ('trip-cust-flow', ?, ?, '', '', 'created')`, tenantID, bookResp1.BookingID)
+	_, err = db.Exec(`INSERT INTO trips (id, tenant_id, booking_id, driver_id, vehicle_id, status) VALUES ('trip-cust-flow', ?, ?, '', '', 'scheduled')`, tenantID, bookResp1.BookingID)
 	require.NoError(t, err)
 	cmdAccept := driverApp.DriverCommandRequest{
 		CommandID: "cmd-accept-cust-trip",

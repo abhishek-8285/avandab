@@ -38,6 +38,7 @@ const (
 	ConsolidationStageInsertFreight   ConsolidationStage = "insert_freight"
 	ConsolidationStageInsertToll      ConsolidationStage = "insert_toll"
 	ConsolidationStageInsertDetention ConsolidationStage = "insert_detention"
+	ConsolidationStageAttachDetention ConsolidationStage = "attach_detention"
 	ConsolidationStageUpdateTotals    ConsolidationStage = "update_totals"
 	ConsolidationStageCommit          ConsolidationStage = "commit"
 )
@@ -158,8 +159,9 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 		INSERT INTO invoices (
 			id, invoice_number, booking_id, customer_id, trip_id,
 			subtotal, tax, cgst, sgst, igst, discount, total,
-			payment_status, status, due_date, tenant_id, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, 0, 0, 0, 0, 0, 0, 0, 'pending', 'outstanding', $6, $7, $8, $9)
+			payment_status, status, due_date, tenant_id, client_id, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, 0, 0, 0, 0, 0, 0, 0, 'pending', 'outstanding', $6, $7,
+			(SELECT client_id FROM bookings WHERE id = $3 AND tenant_id = $7), $8, $9)
 	`, invoiceUUID, invoiceNumber, primaryBookingID, cmd.CustomerID, primaryTripID,
 		dueDate.Format("2006-01-02 15:04:05"), tenantID, invoiceDate, invoiceDate)
 	if err != nil {
@@ -240,7 +242,13 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 
 		// 3. Detention Charges Line Items
 		dets, detErr := uc.tripDetentions(ctx, tx, tr.ID, tenantID)
-		if detErr == nil && len(dets) > 0 {
+		if detErr != nil {
+			// A failed detention read must never silently fall back to the
+			// billed figure: the header totals would no longer match the
+			// detention records the customer is charged for.
+			return nil, &ConsolidationError{Stage: ConsolidationStageInsertDetention, Err: detErr}
+		}
+		if len(dets) > 0 {
 			for j := range dets {
 				d := &dets[j]
 				dTaxable := d.amt
@@ -272,10 +280,16 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 				}
 
 				// Mark detention record as attached
-				_, _ = tx.ExecContext(ctx, `
+				attachRes, attachErr := tx.ExecContext(ctx, `
 					UPDATE trip_detentions SET status = 'attached', updated_at = CURRENT_TIMESTAMP
 					WHERE id = $1 AND tenant_id = $2
 				`, d.id, tenantID)
+				if attachErr != nil {
+					return nil, &ConsolidationError{Stage: ConsolidationStageAttachDetention, Err: attachErr}
+				}
+				if n, _ := attachRes.RowsAffected(); n != 1 {
+					return nil, &ConsolidationError{Stage: ConsolidationStageAttachDetention, Err: fmt.Errorf("detention %s not attached: %d rows updated", d.id, n)}
+				}
 
 				sumTaxable += dTaxable
 				sumCGST += dCGST
@@ -291,7 +305,7 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 
 			desc := fmt.Sprintf("Detention Charges: Trip %s", tr.TripNumber)
 			lineID := uuid.NewString()
-			_, _ = tx.ExecContext(ctx, `
+			_, err = tx.ExecContext(ctx, `
 				INSERT INTO invoice_line_items (
 					id, tenant_id, invoice_id, trip_id, line_type, description,
 					quantity, unit_price, amount, hsn_sac_code, unit, rate,
@@ -302,6 +316,9 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 				tr.Detention, tr.Detention, tr.Detention,
 				dTaxable, cgstRate, sgstRate, igstRate,
 				dCGST, dSGST, dIGST, dTotal)
+			if err != nil {
+				return nil, &ConsolidationError{Stage: ConsolidationStageInsertDetention, Err: err}
+			}
 
 			sumTaxable += dTaxable
 			sumCGST += dCGST
@@ -371,16 +388,19 @@ func (uc *ConsolidateInvoicesUseCase) resolveDueDate(ctx context.Context, cmd Co
 	return invoiceDate.AddDate(0, 0, termsDays)
 }
 
-// consolidationGSTRates derives the intra/inter-state split exactly like the
-// legacy handler: supplier state defaults to 27 / the bootstrap GSTIN, the
-// customer state comes from its GSTIN prefix else its state code, and the
-// company GST toggle/rate govern whether tax applies at all.
+// consolidationGSTRates derives the intra/inter-state split: the supplier
+// state comes from the tenant's configured company state (with the GST number
+// prefix taking precedence when present); the customer state comes from its
+// GSTIN prefix else its state code; the company GST toggle/rate govern whether
+// tax applies at all. No supplier GSTIN is fabricated: if the tenant has not
+// configured one, only the state code is available for the split (audit M5 —
+// a hard-coded GSTIN stamped another entity's statutory identity).
 func consolidationGSTRates(cust *customer.Customer, settings ConsolidationSettings) (cgstRate, sgstRate, igstRate float64) {
 	supplierState := "27"
-	supplierGSTIN := "27AABCU9603R1ZX"
 	if settings.StateCode != "" {
 		supplierState = settings.StateCode
 	}
+	supplierGSTIN := ""
 	if settings.GSTNumber != nil && *settings.GSTNumber != "" {
 		supplierGSTIN = *settings.GSTNumber
 	}

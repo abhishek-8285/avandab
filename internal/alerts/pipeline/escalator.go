@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -93,15 +94,25 @@ func (e *Escalator) Tick(ctx context.Context) error {
 		if a.EscalationStep < len(schedule) {
 			currentStep := schedule[a.EscalationStep]
 
-			e.dispatchStep(ctx, &a, currentStep)
+			if err := e.dispatchStep(ctx, &a, currentStep); err != nil {
+				// Keep the step (do not advance) so the next tick retries the
+				// delivery instead of silently skipping an escalation.
+				e.logger.Warn("escalation step not delivered; keeping step for retry",
+					"alert_id", a.ID, "step", a.EscalationStep, "error", err)
+				continue
+			}
 
 			nextIndex := a.EscalationStep + 1
 			if nextIndex < len(schedule) {
 				nextStep := schedule[nextIndex]
 				nextAt := now.Add(time.Duration(nextStep.AfterSeconds) * time.Second)
-				_ = e.repo.UpdateEscalation(ctx, a.ID, nextIndex, &nextAt, domain.StatusEscalated)
-			} else {
-				_ = e.repo.UpdateEscalation(ctx, a.ID, nextIndex, nil, domain.StatusEscalated)
+				if err := e.repo.UpdateEscalation(ctx, a.ID, nextIndex, &nextAt, domain.StatusEscalated); err != nil {
+					e.logger.Error("failed to persist escalation step", "alert_id", a.ID, "step", nextIndex, "error", err)
+					continue
+				}
+			} else if err := e.repo.UpdateEscalation(ctx, a.ID, nextIndex, nil, domain.StatusEscalated); err != nil {
+				e.logger.Error("failed to persist escalation step", "alert_id", a.ID, "step", nextIndex, "error", err)
+				continue
 			}
 
 			e.logger.Info("escalated alert", "alert_id", a.ID, "step", a.EscalationStep+1, "target_role", currentStep.TargetRole, "channel", currentStep.Channel)
@@ -117,12 +128,21 @@ func (e *Escalator) Tick(ctx context.Context) error {
 // recorded in metadata. When neither explicit recipients nor target-role users
 // exist, the step logs honestly and falls back to the channel's configured
 // destination instead of silently dropping the escalation.
-func (e *Escalator) dispatchStep(ctx context.Context, a *domain.Alert, step EscalationStep) {
+func (e *Escalator) dispatchStep(ctx context.Context, a *domain.Alert, step EscalationStep) error {
 	p, ok := e.channels[step.Channel]
 	if !ok || p == nil {
 		e.logger.Warn("escalation channel not configured; step skipped",
 			"alert_id", a.ID, "channel", step.Channel)
-		return
+		// Not retryable: a missing channel never becomes configured by
+		// retrying this step, so let the schedule advance.
+		return nil
+	}
+	var sendErrs []error
+	send := func(msg channels.Message) {
+		if err := p.Send(ctx, msg); err != nil {
+			e.logger.Warn("failed to send escalation message", "channel", p.Name(), "alert_id", msg.AlertID, "error", err)
+			sendErrs = append(sendErrs, fmt.Errorf("%s: %w", p.Name(), err))
+		}
 	}
 	base := channels.Message{
 		AlertID:      a.ID,
@@ -140,8 +160,8 @@ func (e *Escalator) dispatchStep(ctx context.Context, a *domain.Alert, step Esca
 	if len(recipients) == 0 {
 		e.logger.Warn("escalation step has no resolvable recipients; using channel default",
 			"alert_id", a.ID, "target_role", step.TargetRole, "channel", step.Channel)
-		e.sendToChannel(ctx, p, base)
-		return
+		send(base)
+		return errors.Join(sendErrs...)
 	}
 
 	switch step.Channel {
@@ -167,12 +187,13 @@ func (e *Escalator) dispatchStep(ctx context.Context, a *domain.Alert, step Esca
 				}
 				msg.UserID = r.UserID
 			}
-			e.sendToChannel(ctx, p, msg)
+			send(msg)
 		}
 	default:
 		base.Meta["target_recipients"] = recipientLabels(recipients)
-		e.sendToChannel(ctx, p, base)
+		send(base)
 	}
+	return errors.Join(sendErrs...)
 }
 
 // resolveRecipients returns the destinations for a step: explicit recipients
@@ -207,12 +228,6 @@ func (e *Escalator) resolveRecipients(ctx context.Context, a *domain.Alert, step
 		return nil
 	}
 	return users
-}
-
-func (e *Escalator) sendToChannel(ctx context.Context, p channels.Provider, msg channels.Message) {
-	if err := p.Send(ctx, msg); err != nil {
-		e.logger.Warn("failed to send escalation message", "channel", p.Name(), "alert_id", msg.AlertID, "error", err)
-	}
 }
 
 func recipientLabels(recipients []domain.AlertRecipient) []string {

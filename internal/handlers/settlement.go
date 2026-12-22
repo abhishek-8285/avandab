@@ -25,6 +25,12 @@ type SettlementHandlers struct {
 	settleSvc *service.DriverSettlementService
 	authSrv   auth.AuthorizationService
 	payoutSvc *settlementApp.SettlementAppService
+	batchSvc  *settlementApp.SettlementBatchService
+}
+
+// SetBatchService attaches the settlement-batch desk service.
+func (h *SettlementHandlers) SetBatchService(svc *settlementApp.SettlementBatchService) {
+	h.batchSvc = svc
 }
 
 // SetPayoutService attaches the payout rail service used by the settlement
@@ -57,6 +63,19 @@ func (h *SettlementHandlers) Mount(r chi.Router) {
 	r.Route("/api/settlements", setupRoutes)
 	r.Route("/api/v1/settlements", setupRoutes)
 
+	// Settlement batches (00209): prepare, approve, reject, mark paid.
+	batchRoutes := func(sub chi.Router) {
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "read")).Get("/", h.ListBatches)
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "write")).Post("/", h.CreateBatch)
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "write")).Post("/bulk", h.CreateBulkBatch)
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "read")).Get("/{id}", h.GetBatch)
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "approve")).Post("/{id}/approve", h.ApproveBatch)
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "approve")).Post("/{id}/reject", h.RejectBatch)
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "approve")).Post("/{id}/mark-paid", h.MarkBatchPaid)
+	}
+	r.Route("/api/settlement-batches", batchRoutes)
+	r.Route("/api/v1/settlement-batches", batchRoutes)
+
 	// Web UI routes (Spec 12 §4.5)
 	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "read")).Get("/settlements", h.ListPage)
 	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "read")).Get("/settlements/{id}", h.ViewPage)
@@ -65,6 +84,14 @@ func (h *SettlementHandlers) Mount(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "write")).Post("/settlements/{id}/confirm", h.Confirm)
 	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "write")).Post("/settlements/{id}/dispute", h.Dispute)
 	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "write")).Post("/settlements/payouts/verify-account", h.VerifyPayoutAccountWeb)
+
+	// Settlement batch desk (HTML).
+	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "read")).Get("/settlement-batches", h.BatchListPage)
+	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "write")).Post("/settlement-batches", h.CreateBatchWeb)
+	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "read")).Get("/settlement-batches/{id}", h.BatchViewPage)
+	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "approve")).Post("/settlement-batches/{id}/approve", h.ApproveBatchWeb)
+	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "approve")).Post("/settlement-batches/{id}/reject", h.RejectBatchWeb)
+	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "approve")).Post("/settlement-batches/{id}/mark-paid", h.MarkBatchPaidWeb)
 }
 
 // ListPage renders the driver settlements dashboard list page (Spec 12 §4.5).

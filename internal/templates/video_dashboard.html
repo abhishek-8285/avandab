@@ -5,11 +5,13 @@
 {{$events := .Events}}
 {{$scorecards := .Scorecards}}
 {{$allVehicles := .AllVehicles}}
+{{$evidence := .Evidence}}
 {{if and (not $metrics) .Extra}}{{$metrics = .Extra.Metrics}}{{end}}
 {{if and (not $vehicles) .Extra}}{{$vehicles = .Extra.Vehicles}}{{end}}
 {{if and (not $events) .Extra}}{{$events = .Extra.Events}}{{end}}
 {{if and (not $scorecards) .Extra}}{{$scorecards = .Extra.Scorecards}}{{end}}
 {{if and (not $allVehicles) .Extra}}{{$allVehicles = .Extra.AllVehicles}}{{end}}
+{{if and (not $evidence) .Extra}}{{$evidence = .Extra.Evidence}}{{end}}
 
 <!-- KPI Stats Grid -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
@@ -204,8 +206,14 @@
     </div>
 </div>
 
+<!-- Tab switch: incidents feed vs immutable evidence archive -->
+<div class="flex items-center gap-2 mb-4">
+    <button type="button" id="tab-btn-incidents" onclick="showVideoTab('incidents')" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-primary text-on-primary transition">Safety Incidents</button>
+    <button type="button" id="tab-btn-evidence" onclick="showVideoTab('evidence')" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-surface-container-high text-on-surface hover:bg-surface-container-highest transition">Evidence Archive</button>
+</div>
+
 <!-- Grid Layout: AI Safety Event Feed & Driver Leaderboard -->
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+<div id="video-incidents-panel" class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
     <!-- Left 2 Cols: AI Safety Incidents Feed -->
     <div class="lg:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden">
         <div class="p-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-4">
@@ -249,9 +257,16 @@
                                 {{else}}
                                 <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-soft text-emerald-mid border border-emerald-500/20">LOW</span>
                                 {{end}}
+
+                                {{if .GazeZone}}
+                                <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-soft text-amber-mid border border-amber-500/20">GAZE {{upper (nullString .GazeZone)}}</span>
+                                {{end}}
+                                {{if .DistractionConfidence}}
+                                <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-zinc-soft text-zinc-mid border border-zinc-500/20">{{printf "%.0f" (mul (derefFloat .DistractionConfidence) 100)}}% DISTRACTED</span>
+                                {{end}}
                             </div>
                             <div class="font-semibold text-on-surface">{{.EventType}}</div>
-                            <div class="text-xs text-secondary">{{.EventTime.Format "02 Jan 15:04"}} &bull; {{.DurationSeconds}}s</div>
+                            <div class="text-xs text-secondary">{{.EventTime.Format "02 Jan 15:04"}} &bull; {{.DurationSeconds}}s{{if .GazeOffRoadSeconds}} &bull; {{printf "%.1f" (derefFloat .GazeOffRoadSeconds)}}s off-road{{end}}</div>
                         </td>
                         <td class="py-3.5 px-4">
                             <div class="font-medium text-on-surface">{{if .VehicleNumber}}{{.VehicleNumber}}{{else}}{{.VehicleID}}{{end}}</div>
@@ -358,6 +373,80 @@
             </div>
             {{end}}
         </div>
+    </div>
+</div>
+
+<!-- Evidence Archive Tab (migration 00235): immutable snapshots + custody chain -->
+<div id="video-evidence-panel" class="hidden bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h3 class="text-base font-semibold text-on-surface">Evidence Archive & Chain of Custody</h3>
+            <p class="text-xs text-secondary mt-0.5">SHA-256 snapshots of clip/thumbnail references with an append-only custody chain. Legal holds block the 90-day retention purge.</p>
+        </div>
+        <span class="text-xs text-secondary">Hashes attest the stored references and metadata &mdash; not the media bytes</span>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="border-b border-border-subtle bg-surface-container-low text-secondary text-xs uppercase tracking-wider">
+                    <th class="py-3 px-4 font-semibold">Event</th>
+                    <th class="py-3 px-4 font-semibold">Archived</th>
+                    <th class="py-3 px-4 font-semibold">Hashes</th>
+                    <th class="py-3 px-4 font-semibold">Retention</th>
+                    <th class="py-3 px-4 font-semibold text-right">Custody Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle text-on-surface">
+                {{if $evidence}}
+                {{range $evidence}}
+                <tr class="hover:bg-surface-container-low/50 transition align-top">
+                    <td class="py-3.5 px-4">
+                        <div class="font-semibold text-on-surface">{{.EventType}}</div>
+                        <div class="text-xs text-secondary">{{.Severity}} &bull; {{if .EventTime}}{{.EventTime.Format "02 Jan 15:04"}}{{end}} &bull; {{.VehicleID}}</div>
+                        {{if .LegalHold}}
+                        <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full text-[11px] font-semibold bg-rose-soft text-rose-mid border border-rose-500/20">LEGAL HOLD</span>
+                        {{end}}
+                    </td>
+                    <td class="py-3.5 px-4 text-xs text-secondary">
+                        {{.CreatedAt.Format "02 Jan 2006 15:04"}}<br>{{if .CreatedBy}}by {{.CreatedBy}}{{end}}
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <div class="text-xs font-mono text-secondary">clip {{if .ClipSHA256}}{{.ClipHashShort}}&hellip;{{else}}&ndash;{{end}}</div>
+                        <div class="text-xs font-mono text-secondary">snap {{.SnapshotHashShort}}&hellip;</div>
+                        <div class="text-[11px] text-secondary">head {{.ChainHeadHash}}</div>
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-zinc-soft text-zinc-mid border border-zinc-500/20">{{.RetentionClass}}</span>
+                        {{if .LegalHoldReason}}<div class="text-[11px] text-secondary mt-1 italic">{{.LegalHoldReason}}</div>{{end}}
+                    </td>
+                    <td class="py-3.5 px-4 text-right">
+                        <div class="flex flex-col items-end gap-2">
+                            <a href="/video/evidence/{{.ID}}/export" class="px-2.5 py-1 bg-surface-container-high text-on-surface rounded text-xs font-medium hover:bg-surface-container-highest transition">Export ZIP</a>
+                            {{if can $.User "video" "write"}}
+                            <form action="/video/evidence/{{.ID}}/hold" method="POST" class="flex items-center gap-1">
+                                {{if .LegalHold}}
+                                <input type="hidden" name="hold" value="0">
+                                <button type="submit" class="px-2.5 py-1 bg-emerald-soft text-emerald-mid border border-emerald-500/20 rounded text-xs font-medium">Release Hold</button>
+                                {{else}}
+                                <input type="hidden" name="hold" value="1">
+                                <input type="text" name="reason" required placeholder="Hold reason" class="w-28 px-2 py-1 bg-surface-container-low border border-border-subtle rounded text-xs text-on-surface">
+                                <button type="submit" class="px-2.5 py-1 bg-rose-soft text-rose-mid border border-rose-500/20 rounded text-xs font-medium">Hold</button>
+                                {{end}}
+                            </form>
+                            {{end}}
+                        </div>
+                    </td>
+                </tr>
+                {{end}}
+                {{else}}
+                <tr>
+                    <td colspan="5" class="py-8 text-center text-secondary text-sm">
+                        No evidence archived yet. Reviewing or escalating a safety event snapshots its media references automatically.
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
     </div>
 </div>
 
@@ -595,6 +684,22 @@
 </div>
 
 <script>
+function showVideoTab(name) {
+    var incidents = document.getElementById('video-incidents-panel');
+    var evidence = document.getElementById('video-evidence-panel');
+    var incidentBtn = document.getElementById('tab-btn-incidents');
+    var evidenceBtn = document.getElementById('tab-btn-evidence');
+    var showEvidence = name === 'evidence';
+    if (incidents) incidents.classList.toggle('hidden', showEvidence);
+    if (evidence) evidence.classList.toggle('hidden', !showEvidence);
+    if (incidentBtn) incidentBtn.className = showEvidence
+        ? 'px-3.5 py-1.5 rounded-lg text-sm font-medium bg-surface-container-high text-on-surface hover:bg-surface-container-highest transition'
+        : 'px-3.5 py-1.5 rounded-lg text-sm font-medium bg-primary text-on-primary transition';
+    if (evidenceBtn) evidenceBtn.className = showEvidence
+        ? 'px-3.5 py-1.5 rounded-lg text-sm font-medium bg-primary text-on-primary transition'
+        : 'px-3.5 py-1.5 rounded-lg text-sm font-medium bg-surface-container-high text-on-surface hover:bg-surface-container-highest transition';
+}
+
 function openConfigureModal(vehID, make, serial) {
     var modal = document.getElementById('configure-dashcam-modal');
     if (!modal) return;

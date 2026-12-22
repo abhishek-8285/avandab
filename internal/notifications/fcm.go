@@ -505,6 +505,16 @@ func (s *FCMService) GetActiveTokens(ctx context.Context, tenantID, driverID str
 	return tokens, rows.Err()
 }
 
+// tokenRef is the loggable form of a push token: a short prefix only.
+// Tokens are bearer-like credentials; logging them whole leaks a device's
+// notification identity into every log sink.
+func tokenRef(token string) string {
+	if len(token) <= 8 {
+		return "***"
+	}
+	return token[:8] + "…"
+}
+
 // DeactivateToken deactivates an invalid or expired push token in the database.
 func (s *FCMService) DeactivateToken(ctx context.Context, token string) error {
 	if s.db == nil || token == "" {
@@ -517,10 +527,10 @@ func (s *FCMService) DeactivateToken(ctx context.Context, token string) error {
 		WHERE push_token = $1
 	`, token)
 	if err != nil {
-		s.logger.Warn("failed to deactivate invalid push token", "token", token, "error", err)
+		s.logger.Warn("failed to deactivate invalid push token", "token", tokenRef(token), "error", err)
 		return err
 	}
-	s.logger.Info("deactivated invalid push token", "token", token)
+	s.logger.Info("deactivated invalid push token", "token", tokenRef(token))
 	return nil
 }
 

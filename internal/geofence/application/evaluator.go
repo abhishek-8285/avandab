@@ -26,6 +26,7 @@ type TelemetryFix struct {
 	Longitude float64   `json:"longitude"`
 	Speed     float64   `json:"speed"`
 	Accuracy  float64   `json:"accuracy"`
+	Source    string    `json:"source,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
 }
 
@@ -91,6 +92,22 @@ func NewRealtimeEvaluator(db *sql.DB, bus events.EventBus, reader *ConfigReader,
 	}
 }
 
+// safePublish dispatches an event to the bus and logs delivery failures
+// instead of discarding them, so a lost zone breach or stop arrival is visible.
+func (e *RealtimeEvaluator) safePublish(ctx context.Context, evt events.Event) {
+	if e.bus == nil {
+		return
+	}
+	logger := e.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	if err := e.bus.Publish(ctx, evt); err != nil {
+		logger.Warn("geofence event publish failed",
+			"event_type", evt.Type, "error", err)
+	}
+}
+
 // EvaluatedEvent represents a geofence transition or breach event.
 type EvaluatedEvent struct {
 	EventID    string
@@ -111,6 +128,13 @@ type EvaluatedEvent struct {
 // EvaluateFix evaluates a single telemetry fix against applicable geofences.
 func (e *RealtimeEvaluator) EvaluateFix(ctx context.Context, fix TelemetryFix) ([]EvaluatedEvent, error) {
 	if fix.VehicleID == "" {
+		return nil, nil
+	}
+
+	// LBS guard: cell-tower positions are low accuracy (hundreds of metres to
+	// kilometres). Feeding them to the dwell engine would fabricate zone
+	// entries/exits, so they are dropped before any state is loaded or saved.
+	if fix.Source == domain.FixSourceCellTower {
 		return nil, nil
 	}
 
@@ -203,6 +227,7 @@ func (e *RealtimeEvaluator) EvaluateFix(ctx context.Context, fix TelemetryFix) (
 		Latitude:  fix.Latitude,
 		Longitude: fix.Longitude,
 		Speed:     fix.Speed,
+		Source:    fix.Source,
 	}
 
 	nextState, zoneEvents := engine.Evaluate(currentState, domainFix, zones)
@@ -300,12 +325,12 @@ func (e *RealtimeEvaluator) EvaluateFix(ctx context.Context, fix TelemetryFix) (
 
 		// C. Publish to Event Bus if newly inserted
 		if (rowsEvent > 0 || rowsOutbox > 0) && e.bus != nil {
-			e.bus.Publish(ctx, events.Event{
+			e.safePublish(ctx, events.Event{
 				Type:    canonicalEventType,
 				Payload: outboxPayload,
 			})
 			if zev.EventType == domain.EventBreach {
-				e.bus.Publish(ctx, events.Event{
+				e.safePublish(ctx, events.Event{
 					Type: "AlertEvent",
 					Payload: map[string]interface{}{
 						"source":      "geofence",
@@ -338,7 +363,7 @@ func (e *RealtimeEvaluator) EvaluateFix(ctx context.Context, fix TelemetryFix) (
 			}
 
 			if (rowsEvent > 0 || rowsOutbox > 0) && e.bus != nil {
-				e.bus.Publish(ctx, events.Event{
+				e.safePublish(ctx, events.Event{
 					Type: "trip.stop_arrived",
 					Payload: map[string]interface{}{
 						"trip_id":     tripIDStr,

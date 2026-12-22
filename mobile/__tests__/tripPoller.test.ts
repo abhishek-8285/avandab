@@ -7,8 +7,8 @@ function okResponse(body: unknown) {
   return { ok: true, status: 200, json: async () => body };
 }
 
-const assignCalls = (): any[][] =>
-  (global.fetch as jest.Mock).mock.calls.filter(([u]) => String(u).includes('assign-driver'));
+const commandCalls = (): any[][] =>
+  (global.fetch as jest.Mock).mock.calls.filter(([u]) => String(u).includes('/drivers/me/commands'));
 
 describe('TripPoller', () => {
   beforeEach(async () => {
@@ -30,8 +30,8 @@ describe('TripPoller', () => {
     global.fetch = globalFetch;
   });
 
-  test('polls pending trips endpoint with bearer token', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue(okResponse({ trips: [] }));
+  test('polls pending dispatch offers with bearer token', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue(okResponse([]));
 
     TripPoller.start(undefined, 30000);
     expect(TripPoller.getStatus().running).toBe(true);
@@ -39,7 +39,7 @@ describe('TripPoller', () => {
     await jest.advanceTimersByTimeAsync(30000);
 
     expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/trips?driver_id=me&status=pending'),
+      expect.stringContaining('/api/v1/drivers/me/offers'),
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: 'Bearer tok' }),
       }),
@@ -47,74 +47,73 @@ describe('TripPoller', () => {
     expect(TripPoller.getStatus().lastPollAt).not.toBeNull();
   });
 
-  test('auto-assign POSTs right endpoint and reuses Idempotency-Key across polls', async () => {
+  test('accepts each offer via ACCEPT_OFFER command and reuses the command id across polls', async () => {
     (global.fetch as jest.Mock).mockImplementation(async (url: string | URL | Request) => {
       const u = String(url);
-      if (u.includes('assign-driver')) return { ok: true, status: 200 };
-      return okResponse({ trips: [{ id: 'trip_1' }] });
+      if (u.includes('/drivers/me/commands')) return okResponse({ success: true, trip_id: 'trip_1' });
+      return okResponse([{ id: 'off_1' }]);
     });
+    const listener = jest.fn();
+    TripPoller.onTripAccepted(listener);
 
     TripPoller.start(undefined, 30000);
     await jest.advanceTimersByTimeAsync(30000);
-    await jest.advanceTimersByTimeAsync(30000); // second poll, same trip still pending
+    await jest.advanceTimersByTimeAsync(30000); // second poll, offer still listed
 
-    const calls = assignCalls();
+    const calls = commandCalls();
     expect(calls).toHaveLength(2);
-    expect(String(calls[0][0])).toContain('/api/v1/trips/trip_1/assign-driver');
+    expect(String(calls[0][0])).toContain('/api/v1/drivers/me/commands');
     expect(calls[0][1].method).toBe('POST');
     expect(calls[0][1].headers.Authorization).toBe('Bearer tok');
-    // Self-claim must carry the resolved driver id (empty body 400s server-side).
-    expect(JSON.parse(calls[0][1].body)).toEqual({ driver_id: 'drv_1' });
 
-    const key1: string = calls[0][1].headers['Idempotency-Key'];
-    const key2: string = calls[1][1].headers['Idempotency-Key'];
-    // Stable per trip + valid UUID v4 shape (works with or without crypto.randomUUID)
-    expect(key1).toBe(key2);
-    expect(key1).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    const first = JSON.parse(calls[0][1].body);
+    const second = JSON.parse(calls[1][1].body);
+    expect(first).toMatchObject({ type: 'ACCEPT_OFFER', payload: { offer_id: 'off_1' } });
+    // Stable per offer + valid UUID v4 shape (works with or without crypto.randomUUID)
+    expect(first.command_id).toBe(second.command_id);
+    expect(first.command_id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+
+    // Emitted exactly once even though the offer was accepted twice.
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith({ tripId: 'trip_1' });
+    expect(TripPoller.getStatus().acceptedCount).toBe(1);
   });
 
-  test('409 is treated as accepted without retrying', async () => {
+  test('terminal rejection (422) stops retrying and does not emit', async () => {
     (global.fetch as jest.Mock).mockImplementation(async (url: string | URL | Request) => {
       const u = String(url);
-      if (u.includes('assign-driver')) return { ok: false, status: 409 };
-      return okResponse({ trips: [{ id: 'trip_409' }] });
+      if (u.includes('/drivers/me/commands')) {
+        return { ok: false, status: 422, json: async () => ({ success: false }) };
+      }
+      return okResponse([{ id: 'off_taken' }]);
     });
     const listener = jest.fn();
-    const unsub = TripPoller.onTripAccepted(listener);
+    TripPoller.onTripAccepted(listener);
 
     TripPoller.start(undefined, 30000);
-    await jest.advanceTimersByTimeAsync(30000); // tick 1
+    await jest.advanceTimersByTimeAsync(30000);
 
-    // 409 handled inline — no retry backoff within the cycle
-    expect(assignCalls()).toHaveLength(1);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith({ tripId: 'trip_409' });
-    expect(TripPoller.getStatus().acceptedCount).toBe(1);
-
-    await jest.advanceTimersByTimeAsync(30000); // tick 2: server still lists it pending
-    // Re-POSTed idempotently (same key), but NOT counted/emitted again
-    const calls = assignCalls();
-    expect(calls).toHaveLength(2);
-    expect(calls[0][1].headers['Idempotency-Key']).toBe(calls[1][1].headers['Idempotency-Key']);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(TripPoller.getStatus().acceptedCount).toBe(1);
-    unsub();
+    expect(commandCalls()).toHaveLength(1);
+    expect(listener).not.toHaveBeenCalled();
+    expect(TripPoller.getStatus().acceptedCount).toBe(0);
   });
 
-  test('network error on assign retries via backoff using injected options', async () => {
+  test('network error on accept retries via backoff using injected options', async () => {
     jest.spyOn(Math, 'random').mockReturnValue(0.5); // neutralize jitter → exact delays
     let attempts = 0;
     (global.fetch as jest.Mock).mockImplementation(async (url: string | URL | Request) => {
       const u = String(url);
-      if (u.includes('assign-driver')) {
+      if (u.includes('/drivers/me/commands')) {
         attempts += 1;
         throw new Error('network down');
       }
-      return okResponse({ trips: [{ id: 'trip_err' }] });
+      return okResponse([{ id: 'off_err' }]);
     });
 
     TripPoller.start(undefined, 30000, { assignMaxRetries: 2, assignBaseDelayMs: 1000 });
-    await jest.advanceTimersByTimeAsync(30000); // tick 1: list + assign attempt 1
+    await jest.advanceTimersByTimeAsync(30000); // tick 1: list + accept attempt 1
     expect(attempts).toBe(1);
 
     await jest.advanceTimersByTimeAsync(1000); // delay 1: 1000ms
@@ -128,15 +127,20 @@ describe('TripPoller', () => {
     expect(TripPoller.getStatus().acceptedCount).toBe(0);
   });
 
-  test('listener notified once per accepted trip; unsubscribe works', async () => {
+  test('listener notified once per accepted offer; unsubscribe works', async () => {
     let listCalls = 0;
-    (global.fetch as jest.Mock).mockImplementation(async (url: string | URL | Request) => {
+    (global.fetch as jest.Mock).mockImplementation(async (url: string | URL | Request, init?: any) => {
       const u = String(url);
-      if (u.includes('assign-driver')) return { ok: true, status: 200 };
+      if (u.includes('/drivers/me/commands')) {
+        const offerId = JSON.parse(init.body).payload.offer_id;
+        return okResponse({ success: true, trip_id: `trip_${offerId}` });
+      }
       listCalls += 1;
-      return okResponse({
-        trips: listCalls === 1 ? [{ id: 'trip_a' }, { id: 'trip_b' }] : [{ id: 'trip_a' }, { id: 'trip_b' }, { id: 'trip_c' }],
-      });
+      return okResponse(
+        listCalls === 1
+          ? [{ id: 'off_a' }, { id: 'off_b' }]
+          : [{ id: 'off_a' }, { id: 'off_b' }, { id: 'off_c' }],
+      );
     });
     const l1 = jest.fn();
     const l2 = jest.fn();
@@ -144,19 +148,19 @@ describe('TripPoller', () => {
     TripPoller.onTripAccepted(l2);
 
     TripPoller.start(undefined, 30000);
-    await jest.advanceTimersByTimeAsync(30000); // poll 1: trips a + b accepted
+    await jest.advanceTimersByTimeAsync(30000); // poll 1: offers a + b accepted
 
     expect(l1).toHaveBeenCalledTimes(2);
-    expect(l1).toHaveBeenNthCalledWith(1, { tripId: 'trip_a' });
-    expect(l1).toHaveBeenNthCalledWith(2, { tripId: 'trip_b' });
+    expect(l1).toHaveBeenNthCalledWith(1, { tripId: 'trip_off_a' });
+    expect(l1).toHaveBeenNthCalledWith(2, { tripId: 'trip_off_b' });
     expect(l2).toHaveBeenCalledTimes(2);
 
     unsub1();
-    await jest.advanceTimersByTimeAsync(30000); // poll 2: only NEW trip_c may emit
+    await jest.advanceTimersByTimeAsync(30000); // poll 2: only NEW offer_c may emit
 
     expect(l1).toHaveBeenCalledTimes(2); // unsubscribed
     expect(l2).toHaveBeenCalledTimes(3);
-    expect(l2).toHaveBeenLastCalledWith({ tripId: 'trip_c' });
+    expect(l2).toHaveBeenLastCalledWith({ tripId: 'trip_off_c' });
     expect(TripPoller.getStatus().acceptedCount).toBe(3);
   });
 
@@ -176,13 +180,13 @@ describe('TripPoller', () => {
     await jest.advanceTimersByTimeAsync(30000); // tick 2 must bail out (isPolling)
     expect(global.fetch).toHaveBeenCalledTimes(1);
 
-    resolveList(okResponse({ trips: [] }));
+    resolveList(okResponse([]));
     await jest.advanceTimersByTimeAsync(30000); // tick 3 runs normally again
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
   test('stop() halts polling', async () => {
-    (global.fetch as jest.Mock).mockResolvedValue(okResponse({ trips: [] }));
+    (global.fetch as jest.Mock).mockResolvedValue(okResponse([]));
 
     TripPoller.start(undefined, 30000);
     await jest.advanceTimersByTimeAsync(30000);

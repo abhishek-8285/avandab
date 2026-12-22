@@ -16,6 +16,7 @@ import (
 	"transport-app/internal/middleware"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
+	"transport-app/internal/tat"
 	"transport-app/internal/trip/application"
 	"transport-app/internal/trip/domain/aggregate"
 )
@@ -37,6 +38,7 @@ type APITripHandler struct {
 	listUC          *application.ListTripsUseCase
 	opsAlerts       *service.OpsAlertService
 	authSrv         auth.AuthorizationService
+	tat             *tat.Service
 }
 
 // NewAPITripHandler constructs an APITripHandler.
@@ -73,6 +75,12 @@ func NewAPITripHandler(
 		authSrv:         authSrv,
 		dispatchSvc:     dispatchapp.NewService(assignDriverUC, assignVehicleUC),
 	}
+}
+
+// WithTAT attaches the turnaround predictor used to decorate trip reads.
+func (h *APITripHandler) WithTAT(svc *tat.Service) *APITripHandler {
+	h.tat = svc
+	return h
 }
 
 // Register mounts all trip routes.
@@ -238,6 +246,11 @@ func (h *APITripHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "Trip not found", http.StatusNotFound)
 		return
+	}
+	if h.tat != nil {
+		if p, perr := h.tat.PredictTrip(r.Context(), string(shared.TenantIDFromContext(r.Context())), id); perr == nil {
+			res.TAT = p
+		}
 	}
 	_ = json.NewEncoder(w).Encode(res)
 }

@@ -24,7 +24,7 @@
                 <div class="flex items-center gap-3 flex-wrap">
                     <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-on-surface font-display tabular-nums">{{.Invoice.InvoiceNumber}}</h1>
                     <span id="invoice-status-badge" class="status-badge {{statusBadge .Invoice.PaymentStatus}}">{{.Invoice.PaymentStatus}}</span>
-                    <span id="invoice-einvoiced-badge" class="{{if and .Invoice.IRN (not .Invoice.IRNCancelledAt)}}inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300{{else}}hidden{{end}}">
+                    <span id="invoice-einvoiced-badge" class="{{if and .Invoice.IRN (not .Invoice.IRNCancelledAt)}}inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300{{else}}hidden{{end}}">
                         <svg aria-hidden="true" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                         {{t "mo.inv.e_invoiced"}}
                     </span>
@@ -243,6 +243,8 @@
                     {{template "note_form.html" (dict "Action" (printf "/invoices/%v/debit-note" .Invoice.ID) "Label" (t "mo.inv.issue_dn") "Icon" "add")}}
                 </div>
             </div>
+
+            {{template "payment_requests_panel.html" (dict "InvoiceID" .Invoice.ID "Requests" .PaymentRequests "Settings" .PaymentRequestSettings "ChannelOptions" .PaymentRequestChannels)}}
         </div>
 
         <!-- Side rail -->

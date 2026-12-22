@@ -86,6 +86,7 @@ func setupTyreTestApp(t *testing.T) (*App, *chi.Mux) {
 	})
 
 	app.Tyres.RegisterAPIRoutes(r)
+	r.Route("/tyres", app.Tyres.Routes)
 	return app, r
 }
 

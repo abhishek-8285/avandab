@@ -1,0 +1,83 @@
+{{define "accounting_trial_balance.html"}}
+{{template "page_header.html" (dict
+    "Title" "Trial Balance"
+    "Subtitle" "Every account's opening, movement and closing for a period"
+)}}
+<div class="p-4 sm:p-6 max-w-[1400px] mx-auto text-on-surface">
+    {{if .Error}}<div class="mb-4 rounded-xl border border-red-500/30 bg-red-soft px-4 py-3 text-sm text-red-500">{{.Error}}</div>{{end}}
+    {{if .OK}}<div class="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+
+    <div class="flex flex-wrap items-end gap-3 mb-5">
+        <form method="GET" action="/accounting/trial-balance" class="flex items-center gap-2">
+            <label for="period_id" class="text-xs font-semibold text-text-muted">Period</label>
+            <select id="period_id" name="period_id" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5 text-sm">
+                <option value="">Latest</option>
+                {{range .Periods}}
+                <option value="{{.ID}}" {{if eq .ID $.PeriodID}}selected{{end}}>{{.PeriodKey}} ({{.StartDate}} → {{.EndDate}}) {{.Status}}</option>
+                {{end}}
+            </select>
+            <button type="submit" class="rounded-full bg-primary text-on-primary px-4 py-1.5 text-sm font-semibold cursor-pointer border-0">View</button>
+        </form>
+        <form method="POST" action="/accounting/periods" class="flex items-center gap-2">
+            <input type="date" name="start_date" required class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5 text-sm">
+            <input type="date" name="end_date" required class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5 text-sm">
+            <button type="submit" class="rounded-full border border-border-subtle px-4 py-1.5 text-sm font-semibold cursor-pointer bg-transparent">Open period</button>
+        </form>
+        {{if .TB.Period}}
+        <form method="POST" action="/accounting/periods/{{.TB.Period.ID}}/close" class="ml-auto">
+            <button type="submit" {{if eq .TB.Period.Status "closed"}}disabled{{end}}
+                class="rounded-full bg-amber-600 text-white px-4 py-1.5 text-sm font-semibold cursor-pointer border-0 disabled:opacity-50">
+                Close {{.TB.Period.PeriodKey}}
+            </button>
+        </form>
+        {{end}}
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between">
+            <h2 class="text-sm font-semibold">{{if .TB.Period}}Period {{.TB.Period.PeriodKey}}{{else}}No period{{end}}</h2>
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold
+                {{if .TB.Balanced}}bg-emerald-soft border-emerald-line text-emerald-strong{{else}}bg-amber-soft border-amber-line text-amber-strong{{end}}">
+                {{if .TB.Balanced}}Debits = Credits{{else}}Unbalanced{{end}}
+            </span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle text-sm">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Code</th>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Account</th>
+                        <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Opening</th>
+                        <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Debit</th>
+                        <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Credit</th>
+                        <th class="px-3 py-2.5 text-right text-eyebrow text-text-muted">Closing</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .TB.Rows}}
+                    <tr class="hover:bg-surface-container-low/50">
+                        <td class="px-3 py-2 tabular-nums text-text-muted">{{.Code}}</td>
+                        <td class="px-3 py-2 font-semibold"><a class="text-decoration-none text-on-surface hover:text-primary" href="/accounting/accounts/{{.AccountID}}/ledger">{{.Name}}</a></td>
+                        <td class="px-3 py-2 text-right tabular-nums">{{template "acc_money" .OpeningMinor}}</td>
+                        <td class="px-3 py-2 text-right tabular-nums">{{template "acc_money" .DebitMinor}}</td>
+                        <td class="px-3 py-2 text-right tabular-nums">{{template "acc_money" .CreditMinor}}</td>
+                        <td class="px-3 py-2 text-right tabular-nums font-semibold">{{template "acc_money" .ClosingMinor}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="6" class="px-3 py-6 text-center text-text-muted">No balances in this period.</td></tr>
+                    {{end}}
+                </tbody>
+                <tfoot class="bg-surface-container-low font-semibold">
+                    <tr>
+                        <td class="px-3 py-2.5" colspan="2">Totals</td>
+                        <td class="px-3 py-2.5 text-right tabular-nums">{{template "acc_money" .TB.TotalOpeningMinor}}</td>
+                        <td class="px-3 py-2.5 text-right tabular-nums">{{template "acc_money" .TB.TotalDebitMinor}}</td>
+                        <td class="px-3 py-2.5 text-right tabular-nums">{{template "acc_money" .TB.TotalCreditMinor}}</td>
+                        <td class="px-3 py-2.5 text-right tabular-nums">{{template "acc_money" .TB.TotalClosingDebit}}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+{{end}}

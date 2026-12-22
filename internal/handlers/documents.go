@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -47,7 +48,8 @@ func (h *DocumentHandlers) Mount(r chi.Router) {
 // UploadDriverDoc handles multipart upload for a driver document.
 func (h *DocumentHandlers) UploadDriverDoc(w http.ResponseWriter, r *http.Request) {
 	driverID := chi.URLParam(r, "driver_id")
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBodyBytes)
+	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		http.Error(w, `{"error":"invalid_form","message":"failed to parse multipart form"}`, http.StatusBadRequest)
 		return
 	}
@@ -66,7 +68,11 @@ func (h *DocumentHandlers) UploadDriverDoc(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"file_required","message":"no file provided"}`, http.StatusBadRequest)
 		return
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			slog.Warn("close document upload failed", "error", err)
+		}
+	}()
 
 	doc, err := h.docSvc.UploadDriverDoc(r.Context(), driverID, docType, header, expiryDate)
 	if err != nil {
@@ -89,7 +95,8 @@ func (h *DocumentHandlers) UploadDriverDoc(w http.ResponseWriter, r *http.Reques
 // UploadVehicleDoc handles multipart upload for a vehicle document.
 func (h *DocumentHandlers) UploadVehicleDoc(w http.ResponseWriter, r *http.Request) {
 	vehicleID := chi.URLParam(r, "vehicle_id")
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBodyBytes)
+	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		http.Error(w, `{"error":"invalid_form","message":"failed to parse multipart form"}`, http.StatusBadRequest)
 		return
 	}
@@ -108,7 +115,11 @@ func (h *DocumentHandlers) UploadVehicleDoc(w http.ResponseWriter, r *http.Reque
 		http.Error(w, `{"error":"file_required","message":"no file provided"}`, http.StatusBadRequest)
 		return
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			slog.Warn("close document upload failed", "error", err)
+		}
+	}()
 
 	doc, err := h.docSvc.UploadVehicleDoc(r.Context(), vehicleID, docType, header, expiryDate)
 	if err != nil {

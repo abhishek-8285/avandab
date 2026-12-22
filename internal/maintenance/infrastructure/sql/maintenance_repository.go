@@ -206,15 +206,22 @@ func (r *MaintenanceRepository) IsMaintenanceBlocked(ctx context.Context, vehicl
 		SELECT dtc_code FROM dtc_events
 		WHERE vehicle_id = $1 AND severity = 'critical' AND resolved_at IS NULL
 		ORDER BY occurred_at DESC LIMIT 1`, vehicleID).Scan(&dtcCode)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		// Fail closed: an unreadable safety signal must not look like "clear".
+		return true, "maintenance status unavailable", fmt.Errorf("check critical DTCs: %w", err)
+	}
 	if err == nil && dtcCode != "" {
 		hasCriticalDTC = true
 	}
 
 	var activeWOID string
-	_ = r.db.QueryRowContext(ctx, `
+	err = r.db.QueryRowContext(ctx, `
 		SELECT id FROM work_orders
 		WHERE vehicle_id = $1 AND status IN ('in_progress', 'assigned')
 		LIMIT 1`, vehicleID).Scan(&activeWOID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return true, "maintenance status unavailable", fmt.Errorf("check active work orders: %w", err)
+	}
 	hasActiveWO := activeWOID != ""
 
 	isDue := due.Valid && due.String != ""
@@ -288,12 +295,23 @@ func (r *MaintenanceRepository) ListUnresolvedCriticalDtc(ctx context.Context, v
 }
 
 // ResolveDtcEvent marks a DTC event as resolved.
-func (r *MaintenanceRepository) ResolveDtcEvent(ctx context.Context, id string) error {
-	_, err := r.db.ExecContext(ctx, `
+func (r *MaintenanceRepository) ResolveDtcEvent(ctx context.Context, tenantID, id string) error {
+	res, err := r.db.ExecContext(ctx, `
 		UPDATE dtc_events
 		SET resolved_at = CURRENT_TIMESTAMP
-		WHERE id = $1 AND resolved_at IS NULL`, id)
-	return err
+		WHERE id = $1 AND resolved_at IS NULL
+		  AND vehicle_id IN (SELECT id FROM vehicles WHERE tenant_id = $2)`, id, tenantID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("DTC event not found")
+	}
+	return nil
 }
 
 // InsertRecord adds a completed maintenance record and updates the associated schedule.
@@ -306,6 +324,11 @@ func (r *MaintenanceRepository) InsertRecord(ctx context.Context, rec domain.Rec
 	}
 	if tenantID == "" {
 		return errors.New("maintenance: cannot record without tenant")
+	}
+	// The vehicle must belong to the tenant the record is filed under.
+	var vehicleTenant string
+	if err := r.db.QueryRowContext(ctx, `SELECT tenant_id FROM vehicles WHERE id = $1`, rec.VehicleID).Scan(&vehicleTenant); err != nil || vehicleTenant != tenantID {
+		return errors.New("maintenance: vehicle not found in tenant")
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -324,17 +347,33 @@ func (r *MaintenanceRepository) InsertRecord(ctx context.Context, rec domain.Rec
 	}
 
 	// Update schedule last_done markers if schedule_id or match found
+	// Schedules have no tenant_id column: scope them through their vehicle's
+	// tenant, and surface write failures instead of silently losing the stamp.
+	var scheduleRes sql.Result
 	if rec.ScheduleID != nil && *rec.ScheduleID != "" {
-		_, _ = tx.ExecContext(ctx, `
+		scheduleRes, err = tx.ExecContext(ctx, `
 			UPDATE maintenance_schedules
 			SET last_done_km = $1, last_done_at = $2, updated_at = CURRENT_TIMESTAMP
-			WHERE id = $3`, rec.OdometerKM, rec.PerformedAt.UTC().Format("2006-01-02 15:04:05"), *rec.ScheduleID)
+			WHERE id = $3 AND vehicle_id IN (SELECT id FROM vehicles WHERE tenant_id = $4)`,
+			rec.OdometerKM, rec.PerformedAt.UTC().Format("2006-01-02 15:04:05"), *rec.ScheduleID, tenantID)
 	} else {
-		_, _ = tx.ExecContext(ctx, `
+		scheduleRes, err = tx.ExecContext(ctx, `
 			UPDATE maintenance_schedules
 			SET last_done_km = $1, last_done_at = $2, updated_at = CURRENT_TIMESTAMP
-			WHERE vehicle_id = $3 AND service_type = $4 AND active = 1`,
-			rec.OdometerKM, rec.PerformedAt.UTC().Format("2006-01-02 15:04:05"), rec.VehicleID, rec.ServiceType)
+			WHERE vehicle_id = $3 AND service_type = $4 AND active = 1
+			  AND vehicle_id IN (SELECT id FROM vehicles WHERE tenant_id = $5)`,
+			rec.OdometerKM, rec.PerformedAt.UTC().Format("2006-01-02 15:04:05"), rec.VehicleID, rec.ServiceType, tenantID)
+	}
+	if err != nil {
+		return err
+	}
+	// An explicitly named schedule that cannot be matched in this tenant is a
+	// cross-tenant write attempt. A vehicle+service match is best-effort: not
+	// every service record has a schedule.
+	if rec.ScheduleID != nil && *rec.ScheduleID != "" {
+		if n, _ := scheduleRes.RowsAffected(); n == 0 {
+			return errors.New("maintenance: schedule not found in tenant")
+		}
 	}
 
 	return tx.Commit()
@@ -373,15 +412,25 @@ func (r *MaintenanceRepository) SaveSchedule(ctx context.Context, s domain.Sched
 }
 
 // OverrideMaintenance applies an admin override to a vehicle's maintenance block.
-func (r *MaintenanceRepository) OverrideMaintenance(ctx context.Context, vehicleID, actorID, reason string) error {
-	_, err := r.db.ExecContext(ctx, `
+func (r *MaintenanceRepository) OverrideMaintenance(ctx context.Context, tenantID, vehicleID, actorID, reason string) error {
+	res, err := r.db.ExecContext(ctx, `
 		UPDATE vehicles
 		SET maintenance_override_by = $1,
 		    maintenance_override_at = CURRENT_TIMESTAMP,
 		    maintenance_override_reason = $2,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE id = $3`, actorID, reason, vehicleID)
-	return err
+		WHERE id = $3 AND tenant_id = $4`, actorID, reason, vehicleID, tenantID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("vehicle not found")
+	}
+	return nil
 }
 
 // GetCriticalDtcCodes reads configured critical DTCs from company_settings or falls back to env/default.
@@ -693,8 +742,8 @@ func (r *MaintenanceRepository) FindOpenWorkOrder(ctx context.Context, tenantID,
 	return w, nil
 }
 
-// TransitionWorkOrder moves a card along open → assigned → in_progress → done
-// (on_hold loops back). Terminal cards (done/cancelled) are immutable;
+// TransitionWorkOrder moves a card along the allowed state machine
+// (open → assigned/in_progress → … → done). Terminal cards are immutable;
 // closing stamps closed_at. Cross-org transitions affect zero rows.
 func (r *MaintenanceRepository) TransitionWorkOrder(ctx context.Context, tenantID, id, toStatus string) error {
 	switch toStatus {
@@ -703,36 +752,87 @@ func (r *MaintenanceRepository) TransitionWorkOrder(ctx context.Context, tenantI
 	default:
 		return fmt.Errorf("maintenance: unknown work order status %q", toStatus)
 	}
+
+	var fromStatus string
+	err := r.db.QueryRowContext(ctx,
+		`SELECT status FROM work_orders WHERE id = $1 AND tenant_id = $2`, id, tenantID).Scan(&fromStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("maintenance: work order not found")
+	}
+	if err != nil {
+		return err
+	}
+	if fromStatus == toStatus {
+		return nil
+	}
+	if !allowedWorkOrderTransition(fromStatus, toStatus) {
+		return fmt.Errorf("maintenance: cannot transition work order from %s to %s", fromStatus, toStatus)
+	}
+
 	var res sql.Result
-	var err error
 	if toStatus == domain.WorkOrderDone || toStatus == domain.WorkOrderCancelled {
 		res, err = r.db.ExecContext(ctx, `
 			UPDATE work_orders SET status = $1, closed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-			WHERE id = $2 AND tenant_id = $3 AND status NOT IN ('done','cancelled')`,
-			toStatus, id, tenantID)
+			WHERE id = $2 AND tenant_id = $3 AND status = $4`,
+			toStatus, id, tenantID, fromStatus)
 	} else {
 		res, err = r.db.ExecContext(ctx, `
 			UPDATE work_orders SET status = $1, updated_at = CURRENT_TIMESTAMP
-			WHERE id = $2 AND tenant_id = $3 AND status NOT IN ('done','cancelled')`,
-			toStatus, id, tenantID)
+			WHERE id = $2 AND tenant_id = $3 AND status = $4`,
+			toStatus, id, tenantID, fromStatus)
 	}
 	if err != nil {
 		return err
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("maintenance: work order not found or already terminal")
+		return errors.New("maintenance: work order changed concurrently")
 	}
 	return nil
 }
 
+// allowedWorkOrderTransition is the explicit state machine. forward-only
+// progress plus on_hold round-trips; terminal states have no outgoing edges.
+func allowedWorkOrderTransition(from, to string) bool {
+	allowed := map[string]map[string]bool{
+		domain.WorkOrderOpen: {
+			domain.WorkOrderAssigned:   true,
+			domain.WorkOrderInProgress: true,
+			domain.WorkOrderOnHold:     true,
+			domain.WorkOrderDone:       true,
+			domain.WorkOrderCancelled:  true,
+		},
+		domain.WorkOrderAssigned: {
+			domain.WorkOrderInProgress: true,
+			domain.WorkOrderOnHold:     true,
+			domain.WorkOrderDone:       true,
+			domain.WorkOrderCancelled:  true,
+		},
+		domain.WorkOrderInProgress: {
+			domain.WorkOrderOnHold:    true,
+			domain.WorkOrderDone:      true,
+			domain.WorkOrderCancelled: true,
+		},
+		domain.WorkOrderOnHold: {
+			domain.WorkOrderAssigned:   true,
+			domain.WorkOrderInProgress: true,
+			domain.WorkOrderDone:       true,
+			domain.WorkOrderCancelled:  true,
+		},
+	}
+	return allowed[from][to]
+}
+
 // AssignWorkOrder sets mechanic/vendor and moves open cards to assigned.
+// Empty fields keep their stored value: a status-only transition must not
+// clear an existing assignee/vendor.
 func (r *MaintenanceRepository) AssignWorkOrder(ctx context.Context, tenantID, id, assignee, vendor string) error {
 	if tenantID == "" || id == "" {
 		return errors.New("maintenance: tenant and work order id required")
 	}
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE work_orders SET assignee = $1, vendor = $2,
+		UPDATE work_orders SET assignee = COALESCE(NULLIF($1, ''), assignee),
+			vendor = COALESCE(NULLIF($2, ''), vendor),
 			status = CASE WHEN status = 'open' THEN 'assigned' ELSE status END,
 			updated_at = CURRENT_TIMESTAMP
 		WHERE id = $3 AND tenant_id = $4 AND status NOT IN ('done','cancelled')`,
