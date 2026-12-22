@@ -34,12 +34,12 @@ type fixture struct {
 	svc *lrdoc.Service
 }
 
-var testNow = time.Date(2026, 11, 10, 9, 0, 0, 0, time.Local)
+func testNow() time.Time { return time.Date(2026, 11, 10, 9, 0, 0, 0, time.Local) }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	db := newTestDB(t)
-	svc := lrdoc.NewService(lrdoc.NewSQLRepository(db)).WithClock(func() time.Time { return testNow })
+	svc := lrdoc.NewService(lrdoc.NewSQLRepository(db)).WithClock(func() time.Time { return testNow() })
 	mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES
 		('tenant-a', 'Alpha', 'alpha-lrdoc'), ('tenant-b', 'Beta', 'beta-lrdoc')`)
 	mustExec(t, db, `INSERT INTO facilities (id, tenant_id, facility_code, name, facility_type) VALUES

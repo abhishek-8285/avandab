@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -15,62 +14,55 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-var testDB *sql.DB
-
-func TestMain(m *testing.M) {
+// newVendorDB opens a fresh migrated in-memory database for one test.
+func newVendorDB(t *testing.T) *sql.DB {
+	t.Helper()
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:vendorportal_%d?mode=memory&cache=shared&_pragma=journal_mode(WAL)", time.Now().UnixNano()))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	require.NoError(t, err)
 	goose.SetLogger(goose.NopLogger())
 	_ = goose.SetDialect("sqlite")
-	if err := goose.Up(db, "../../db/migrations"); err != nil {
-		fmt.Fprintln(os.Stderr, "migrate:", err)
-		os.Exit(1)
-	}
-	testDB = db
-	code := m.Run()
-	_ = db.Close()
-	os.Exit(code)
+	require.NoError(t, goose.Up(db, "../../db/migrations"), "migrate")
+	t.Cleanup(func() { _ = db.Close() })
+	return db
 }
 
-func seedTenant(t *testing.T, id string) {
+func seedTenant(t *testing.T, db *sql.DB, id string) {
 	t.Helper()
-	_, err := testDB.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ($1,$2,$3)`, id, "Tenant "+id, "slug-"+id)
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ($1,$2,$3)`, id, "Tenant "+id, "slug-"+id)
 	require.NoError(t, err)
 }
 
-func seedVendor(t *testing.T, tenantID, name string) *Vendor {
+func seedVendor(t *testing.T, db *sql.DB, tenantID, name string) *Vendor {
 	t.Helper()
-	seedTenant(t, tenantID)
-	v, err := New(testDB).CreateVendor(context.Background(), tenantID, VendorInput{Name: name, VendorType: "CARRIER"})
+	seedTenant(t, db, tenantID)
+	v, err := New(db).CreateVendor(context.Background(), tenantID, VendorInput{Name: name, VendorType: "CARRIER"})
 	require.NoError(t, err)
 	return v
 }
 
-func seedVendorUser(t *testing.T, tenantID, vendorID, email string, role int64) string {
+func seedVendorUser(t *testing.T, db *sql.DB, tenantID, vendorID, email string, role int64) string {
 	t.Helper()
-	seedTenant(t, tenantID)
+	seedTenant(t, db, tenantID)
 	id := "u-" + strings.ReplaceAll(email, "@", "-")
-	_, err := testDB.Exec(`INSERT INTO users (id,email,password_hash,name,role_id,status,tenant_id)
+	_, err := db.Exec(`INSERT INTO users (id,email,password_hash,name,role_id,status,tenant_id)
 		VALUES ($1,$2,'x',$3,$4,'active',$5)`, id, email, email, role, tenantID)
 	require.NoError(t, err)
 	return id
 }
 
-func customerRoleID(t *testing.T) int64 {
+func customerRoleID(t *testing.T, db *sql.DB) int64 {
 	t.Helper()
 	var id int64
-	require.NoError(t, testDB.QueryRow(`SELECT id FROM roles WHERE name='customer'`).Scan(&id))
+	require.NoError(t, db.QueryRow(`SELECT id FROM roles WHERE name='customer'`).Scan(&id))
 	return id
 }
 
 func TestVendorTenantIsolationAndSoftDelete(t *testing.T) {
+	db := newVendorDB(t)
 	ctx := context.Background()
-	svc := New(testDB)
-	seedTenant(t, "vp-a")
-	seedTenant(t, "vp-b")
+	svc := New(db)
+	seedTenant(t, db, "vp-a")
+	seedTenant(t, db, "vp-b")
 
 	v, err := svc.CreateVendor(ctx, "vp-a", VendorInput{Name: "Alpha Carriers"})
 	require.NoError(t, err)
@@ -94,9 +86,10 @@ func TestVendorTenantIsolationAndSoftDelete(t *testing.T) {
 }
 
 func TestVendorBlacklistLifecycle(t *testing.T) {
+	db := newVendorDB(t)
 	ctx := context.Background()
-	svc := New(testDB)
-	v := seedVendor(t, "vp-bl", "Blacklist Carrier")
+	svc := New(db)
+	v := seedVendor(t, db, "vp-bl", "Blacklist Carrier")
 
 	require.NoError(t, svc.SetVendorStatus(ctx, "vp-bl", v.ID, VendorStatusBlacklisted, "docs forged"))
 	got, err := svc.GetVendor(ctx, "vp-bl", v.ID)
@@ -114,13 +107,14 @@ func TestVendorBlacklistLifecycle(t *testing.T) {
 }
 
 func TestMembershipTenantIsolationAndPortalRoles(t *testing.T) {
+	db := newVendorDB(t)
 	ctx := context.Background()
-	svc := New(testDB)
-	v1 := seedVendor(t, "vp-m1", "Carrier One")
-	v2 := seedVendor(t, "vp-m2", "Carrier Two")
-	role := customerRoleID(t)
-	u1 := seedVendorUser(t, "vp-m1", v1.ID, "one@carrier.test", role)
-	u2 := seedVendorUser(t, "vp-m2", v2.ID, "two@carrier.test", role)
+	svc := New(db)
+	v1 := seedVendor(t, db, "vp-m1", "Carrier One")
+	v2 := seedVendor(t, db, "vp-m2", "Carrier Two")
+	role := customerRoleID(t, db)
+	u1 := seedVendorUser(t, db, "vp-m1", v1.ID, "one@carrier.test", role)
+	u2 := seedVendorUser(t, db, "vp-m2", v2.ID, "two@carrier.test", role)
 
 	_, err := svc.LinkVendorUser(ctx, "vp-m1", v1.ID, u1, PortalOwner)
 	require.NoError(t, err)
@@ -158,10 +152,11 @@ func TestMembershipTenantIsolationAndPortalRoles(t *testing.T) {
 }
 
 func TestDocumentsExpirySweepAndCrossVendorIsolation(t *testing.T) {
+	db := newVendorDB(t)
 	ctx := context.Background()
-	svc := New(testDB)
-	v1 := seedVendor(t, "vp-d1", "Docs One")
-	v2 := seedVendor(t, "vp-d2", "Docs Two")
+	svc := New(db)
+	v1 := seedVendor(t, db, "vp-d1", "Docs One")
+	v2 := seedVendor(t, db, "vp-d2", "Docs Two")
 	yesterday := time.Now().Add(-24 * time.Hour)
 	sixtyDays := time.Now().Add(60 * 24 * time.Hour)
 
@@ -173,7 +168,7 @@ func TestDocumentsExpirySweepAndCrossVendorIsolation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Simulate a document that expired after it was verified.
-	_, err = testDB.Exec(`UPDATE vendor_documents SET verification_status='VERIFIED' WHERE id IN ($1,$2)`, expired.ID, otherTenant.ID)
+	_, err = db.Exec(`UPDATE vendor_documents SET verification_status='VERIFIED' WHERE id IN ($1,$2)`, expired.ID, otherTenant.ID)
 	require.NoError(t, err)
 
 	_, err = svc.GetDocument(ctx, "vp-d1", v2.ID, expired.ID)
@@ -192,14 +187,14 @@ func TestDocumentsExpirySweepAndCrossVendorIsolation(t *testing.T) {
 	assert.Equal(t, DocVerified, gotValid.VerificationStatus, "non-expired verified doc is untouched")
 
 	var tenant2Expired int
-	require.NoError(t, testDB.QueryRow(`SELECT COUNT(*) FROM vendor_documents WHERE tenant_id='vp-d2' AND verification_status='EXPIRED'`).Scan(&tenant2Expired))
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM vendor_documents WHERE tenant_id='vp-d2' AND verification_status='EXPIRED'`).Scan(&tenant2Expired))
 	assert.Zero(t, tenant2Expired, "sweep is tenant-scoped")
 
 	// The background worker discovers every tenant with an expiring document.
 	n, err = svc.SweepExpiredDocumentsAllTenants(ctx, time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
-	require.NoError(t, testDB.QueryRow(`SELECT COUNT(*) FROM vendor_documents WHERE tenant_id='vp-d2' AND verification_status='EXPIRED'`).Scan(&tenant2Expired))
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM vendor_documents WHERE tenant_id='vp-d2' AND verification_status='EXPIRED'`).Scan(&tenant2Expired))
 	assert.Equal(t, 1, tenant2Expired)
 
 	assert.Equal(t, ExpiryExpired, ExpiryState(*gotExpired, time.Now()))
@@ -208,35 +203,36 @@ func TestDocumentsExpirySweepAndCrossVendorIsolation(t *testing.T) {
 }
 
 func TestBidVendorLinkageAndScopedReads(t *testing.T) {
+	db := newVendorDB(t)
 	ctx := context.Background()
-	svc := New(testDB)
-	v1 := seedVendor(t, "vp-b1", "Bid Carrier One")
-	v2 := seedVendor(t, "vp-b2", "Bid Carrier Two")
-	v3 := seedVendor(t, "vp-b1", "Bid Carrier Three")
-	role := customerRoleID(t)
-	u1 := seedVendorUser(t, "vp-b1", v1.ID, "bid1@carrier.test", role)
-	u2 := seedVendorUser(t, "vp-b2", v2.ID, "bid2@carrier.test", role)
-	u3 := seedVendorUser(t, "vp-b1", v3.ID, "bid3@carrier.test", role)
+	svc := New(db)
+	v1 := seedVendor(t, db, "vp-b1", "Bid Carrier One")
+	v2 := seedVendor(t, db, "vp-b2", "Bid Carrier Two")
+	v3 := seedVendor(t, db, "vp-b1", "Bid Carrier Three")
+	role := customerRoleID(t, db)
+	u1 := seedVendorUser(t, db, "vp-b1", v1.ID, "bid1@carrier.test", role)
+	u2 := seedVendorUser(t, db, "vp-b2", v2.ID, "bid2@carrier.test", role)
+	u3 := seedVendorUser(t, db, "vp-b1", v3.ID, "bid3@carrier.test", role)
 
 	future := time.Now().Add(48 * time.Hour).Format("2006-01-02 15:04:05")
-	_, err := testDB.Exec(`INSERT INTO customers (id,name,phone,tenant_id) VALUES ('cust-1','Shipper','9999999999','vp-b1')`)
+	_, err := db.Exec(`INSERT INTO customers (id,name,phone,tenant_id) VALUES ('cust-1','Shipper','9999999999','vp-b1')`)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`INSERT INTO routes (id,source,destination,distance,estimated_hours,standard_fare,tenant_id)
+	_, err = db.Exec(`INSERT INTO routes (id,source,destination,distance,estimated_hours,standard_fare,tenant_id)
 		VALUES ('rt-1','Pune','Mumbai',150,3,5000,'vp-b1')`)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`INSERT INTO bookings (id,booking_number,customer_id,pickup_date,route_id,vehicle_type,price,tenant_id)
+	_, err = db.Exec(`INSERT INTO bookings (id,booking_number,customer_id,pickup_date,route_id,vehicle_type,price,tenant_id)
 		VALUES ('bk-1','BK-1','cust-1',$1,'rt-1','TRUCK',5000,'vp-b1')`, future)
 	require.NoError(t, err)
 
-	_, err = testDB.Exec(`INSERT INTO rfqs (id, tenant_id, rfq_number, title, origin_city, destination_city,
+	_, err = db.Exec(`INSERT INTO rfqs (id, tenant_id, rfq_number, title, origin_city, destination_city,
 		vehicle_type_required, pickup_date, delivery_deadline, bid_deadline, status)
 		VALUES ('rfq-open','vp-b1','RFQ-1','Pune to Mumbai','Pune','Mumbai','TRUCK',$1,$1,$1,'OPEN')`, future)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`INSERT INTO rfqs (id, tenant_id, rfq_number, title, origin_city, destination_city,
+	_, err = db.Exec(`INSERT INTO rfqs (id, tenant_id, rfq_number, title, origin_city, destination_city,
 		vehicle_type_required, pickup_date, delivery_deadline, bid_deadline, status)
 		VALUES ('rfq-closed','vp-b1','RFQ-2','Closed','Pune','Nashik','TRUCK',$1,$1,$1,'CLOSED')`, future)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`INSERT INTO load_board_listings (id, tenant_id, origin_city, destination_city,
+	_, err = db.Exec(`INSERT INTO load_board_listings (id, tenant_id, origin_city, destination_city,
 		vehicle_type_required, target_rate, max_rate, expires_at, booking_id)
 		VALUES ('lb-open','vp-b1','Pune','Delhi','TRUCK',1000,1500,$1,'bk-1')`, future)
 	require.NoError(t, err)
@@ -258,10 +254,10 @@ func TestBidVendorLinkageAndScopedReads(t *testing.T) {
 	require.NoError(t, err)
 
 	var vendorID, userID string
-	require.NoError(t, testDB.QueryRow(`SELECT vendor_id, vendor_user_id FROM rfq_bids WHERE id=$1`, bidID).Scan(&vendorID, &userID))
+	require.NoError(t, db.QueryRow(`SELECT vendor_id, vendor_user_id FROM rfq_bids WHERE id=$1`, bidID).Scan(&vendorID, &userID))
 	assert.Equal(t, v1.ID, vendorID)
 	assert.Equal(t, u1, userID)
-	require.NoError(t, testDB.QueryRow(`SELECT vendor_id FROM load_board_bids WHERE id=$1`, lbBid).Scan(&vendorID))
+	require.NoError(t, db.QueryRow(`SELECT vendor_id FROM load_board_bids WHERE id=$1`, lbBid).Scan(&vendorID))
 	assert.Equal(t, v1.ID, vendorID)
 
 	bids, err := svc.VendorBids(ctx, "vp-b1", v1.ID)
@@ -281,17 +277,17 @@ func TestBidVendorLinkageAndScopedReads(t *testing.T) {
 	}
 
 	// A won bid exposes the trip and its payments to that vendor only.
-	_, err = testDB.Exec(`UPDATE rfq_bids SET status='ACCEPTED' WHERE id=$1`, bidID)
+	_, err = db.Exec(`UPDATE rfq_bids SET status='ACCEPTED' WHERE id=$1`, bidID)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`UPDATE rfqs SET booking_id='bk-1' WHERE id='rfq-open'`)
+	_, err = db.Exec(`UPDATE rfqs SET booking_id='bk-1' WHERE id='rfq-open'`)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`INSERT INTO trips (id,trip_number,booking_id,route_id,departure_time,status,tenant_id)
+	_, err = db.Exec(`INSERT INTO trips (id,trip_number,booking_id,route_id,departure_time,status,tenant_id)
 		VALUES ('tr-1','TRIP-1','bk-1','rt-1',$1,'scheduled','vp-b1')`, future)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`INSERT INTO invoices (id,invoice_number,booking_id,customer_id,subtotal,total,tenant_id)
+	_, err = db.Exec(`INSERT INTO invoices (id,invoice_number,booking_id,customer_id,subtotal,total,tenant_id)
 		VALUES ('inv-1','INV-1','bk-1','cust-1',5000,5000,'vp-b1')`)
 	require.NoError(t, err)
-	_, err = testDB.Exec(`INSERT INTO payments (id,invoice_id,payment_date,amount,method,tenant_id)
+	_, err = db.Exec(`INSERT INTO payments (id,invoice_id,payment_date,amount,method,tenant_id)
 		VALUES ('pay-1','inv-1',$1,2500,'bank_transfer','vp-b1')`, future)
 	require.NoError(t, err)
 

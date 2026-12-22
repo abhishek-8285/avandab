@@ -17,7 +17,7 @@ import (
 )
 
 // Week under test: Monday 2026-12-14 00:00 IST .. Monday 2026-12-21 00:00 IST.
-var testWeek = time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+func testWeek() time.Time { return time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC) }
 
 func testClock() time.Time { return time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC) }
 
@@ -105,7 +105,7 @@ func TestGenerateWeekly_IdempotentPerTenantWeek(t *testing.T) {
 	svc := newCoachingService(t, db)
 	ctx := context.Background()
 
-	run1, created1, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run1, created1, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 	require.True(t, created1, "first run must be created")
 	assert.Equal(t, coaching.RunCompleted, run1.Status)
@@ -117,7 +117,7 @@ func TestGenerateWeekly_IdempotentPerTenantWeek(t *testing.T) {
 	require.Equal(t, 2, total1)
 	require.Len(t, reports1, 2)
 
-	run2, created2, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run2, created2, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 	assert.False(t, created2, "second run of the same tenant+week must be a no-op")
 	assert.Equal(t, run1.ID, run2.ID)
@@ -141,13 +141,13 @@ func TestGenerateWeekly_StaleRunningRunIsReopened(t *testing.T) {
 	svc := newCoachingService(t, db)
 	ctx := context.Background()
 
-	run1, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run1, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 
 	// A fresh RUNNING claim (another replica) is a no-op.
 	_, err = db.Exec(`UPDATE coaching_report_runs SET status = 'RUNNING', started_at = '2026-12-20 09:45:00' WHERE id = ?`, run1.ID)
 	require.NoError(t, err)
-	run2, created2, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run2, created2, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 	assert.False(t, created2)
 	assert.Equal(t, coaching.RunRunning, run2.Status)
@@ -155,7 +155,7 @@ func TestGenerateWeekly_StaleRunningRunIsReopened(t *testing.T) {
 	// A stale RUNNING claim (crashed worker) is reopened and finished.
 	_, err = db.Exec(`UPDATE coaching_report_runs SET status = 'RUNNING', started_at = '2026-12-19 09:00:00' WHERE id = ?`, run1.ID)
 	require.NoError(t, err)
-	run3, created3, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run3, created3, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 	assert.True(t, created3)
 	assert.Equal(t, run1.ID, run3.ID)
@@ -168,7 +168,7 @@ func TestGenerateWeekly_SnapshotIsFrozen(t *testing.T) {
 	svc := newCoachingService(t, db)
 	ctx := context.Background()
 
-	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 
 	before, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A1"})
@@ -184,7 +184,7 @@ func TestGenerateWeekly_SnapshotIsFrozen(t *testing.T) {
 	_, err = db.Exec(`UPDATE coaching_assignments SET status = 'COMPLETED', completed_at = '2026-12-18 12:00:00' WHERE id = 'asg-A2'`)
 	require.NoError(t, err)
 
-	_, _, err = svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	_, _, err = svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 
 	after, err := svc.GetReport(ctx, "tenant-A", frozen.ID)
@@ -248,7 +248,7 @@ func TestDelivery_ReconcileAndRetry(t *testing.T) {
 	svc := newCoachingService(t, db)
 	ctx := context.Background()
 
-	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 	reports, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A1"})
 	require.NoError(t, err)
@@ -279,7 +279,7 @@ func TestDelivery_ReconcileAndRetry(t *testing.T) {
 	assert.Equal(t, coaching.DeliveryStatus(coaching.DeliverySent), inApp[0].DeliveryStatus)
 
 	// Next week: a dead outbox row becomes a FAILED report and can be retried.
-	nextWeek := testWeek.AddDate(0, 0, 7)
+	nextWeek := testWeek().AddDate(0, 0, 7)
 	nextRun, _, err := svc.GenerateWeekly(ctx, "tenant-A", nextWeek, "MANUAL")
 	require.NoError(t, err)
 	failed, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: nextRun.WeekStart, DriverID: "drv-A1"})
@@ -360,9 +360,9 @@ func TestReports_TenantIsolation(t *testing.T) {
 	svc := newCoachingService(t, db)
 	ctx := context.Background()
 
-	runA, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	runA, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
-	runB, _, err := svc.GenerateWeekly(ctx, "tenant-B", testWeek, "MANUAL")
+	runB, _, err := svc.GenerateWeekly(ctx, "tenant-B", testWeek(), "MANUAL")
 	require.NoError(t, err)
 
 	reportsA, totalA, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: runA.WeekStart})
@@ -438,7 +438,7 @@ func TestRetryDelivery_RequiresFrozenReport(t *testing.T) {
 	svc := newCoachingService(t, db)
 	ctx := context.Background()
 
-	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 	reports, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A1"})
 	require.NoError(t, err)
@@ -499,7 +499,7 @@ func TestGenerateWeekly_WhatsAppRequiresOptIn(t *testing.T) {
 	svc := newCoachingService(t, db)
 	ctx := context.Background()
 
-	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 
 	optedIn, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A1"})
@@ -537,7 +537,7 @@ func TestRetryDeliveryRechecksWhatsAppConsent(t *testing.T) {
 	require.NoError(t, err)
 
 	svc := newCoachingService(t, db)
-	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek, "MANUAL")
+	run, _, err := svc.GenerateWeekly(ctx, "tenant-A", testWeek(), "MANUAL")
 	require.NoError(t, err)
 	reports, _, err := svc.ListReports(ctx, "tenant-A", coaching.ReportFilter{WeekStart: run.WeekStart, DriverID: "drv-A1"})
 	require.NoError(t, err)
