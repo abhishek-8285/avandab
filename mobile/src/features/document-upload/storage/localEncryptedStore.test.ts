@@ -2,9 +2,6 @@
 // claimed to be encrypted but wrote plaintext to AsyncStorage. This test
 // asserts every queue value lands in SecureStore instead, and that the old
 // plaintext blob is migrated once and then removed.
-import { LocalDocumentStore } from './localEncryptedStore';
-import { DocumentUploadTask } from '../types/document';
-
 const mockSecureValues = new Map<string, string>();
 const mockLegacyValues = new Map<string, string>();
 const LEGACY_KEY = 'avandab_doc_upload_queue_v1';
@@ -35,6 +32,9 @@ jest.mock('expo-file-system/legacy', () => ({
   getInfoAsync: jest.fn(async () => ({ exists: false })),
   deleteAsync: jest.fn(async () => undefined),
 }));
+
+import { LocalDocumentStore } from './localEncryptedStore';
+import { DocumentUploadTask } from '../types/document';
 
 function task(id: string): DocumentUploadTask {
   return {

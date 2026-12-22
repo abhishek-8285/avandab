@@ -26,7 +26,7 @@ import {
 } from 'expo-speech-recognition';
 import { parseExpenseUtterance, buildExpenseDraft, ExpenseCategory, ParsedExpense } from '../services/speech';
 import { OfflineQueue } from '../services/offlineQueue';
-import { Colors, Font, FontSize} from '../constants/theme';
+import { Colors, Font, Spacing, FontSize} from '../constants/theme';
 import { useLanguageStore } from '../stores/languageStore';
 
 interface VoiceKharchaSheetProps {
@@ -166,7 +166,7 @@ useEffect(() => {
     return () => {
       cancelAnimation(pulseAnim);
     };
-  }, [isListening, pulseAnim, wave1, wave2, wave3, wave4, wave5]);
+  }, [isListening]);
 
   // Reset form state when the modal opens (render-phase adjustment of derived
   // state — pure setStates only; the native side effects stay in the effect below).
@@ -188,13 +188,15 @@ useEffect(() => {
 
   // Native side effects on open/close (no setState — lint-clean by construction).
   useEffect(() => {
-    if (!visible) return;
-    if (ExpoSpeechRecognitionModule?.requestPermissionsAsync) {
-      ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => {});
+    if (visible) {
+      if (ExpoSpeechRecognitionModule?.requestPermissionsAsync) {
+        ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => {});
+      }
+    } else {
+      if (isListening && ExpoSpeechRecognitionModule?.stop) {
+        ExpoSpeechRecognitionModule.stop();
+      }
     }
-    return () => {
-      if (ExpoSpeechRecognitionModule?.stop) ExpoSpeechRecognitionModule.stop();
-    };
   }, [visible]);
 
   // Function declaration (hoisted): used by the speech-result subscription above.

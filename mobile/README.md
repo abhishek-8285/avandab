@@ -114,7 +114,7 @@ Run inside `mobile/`. CI merge gates are typecheck + lint + test-unit; see
 ## Local DB schema
 
 `sqlite/migrations/001_init.sql`, `002_consent_log.sql`,
-`003_documents_cache.sql`, `004_gps_parity.sql` are the **canonical reference** of the tables the
+`003_documents_cache.sql` are the **canonical reference** of the tables the
 app creates at runtime via `src/services/storage.ts`, `offlineQueue.ts`, and
 `consentManager.ts`. Runtime services own creation/migration on device;
 the SQL files exist so backend/engineers can audit the shape. NEVER hand-edit
@@ -210,9 +210,7 @@ screen plus `index.ts` (zero logic, stable import surface):
    PostHog) and no dev hosts leaked into EAS secrets.
 3. `npx expo export --platform ios --platform android` succeeds from clean tree.
 4. Mutation score ≥ break-even threshold configured in `stryker.config.json`.
-5. `npm run coverage` passes: whole-app baseline ratchet (currently ~51%
-   statements / ~52% lines) and domain modules (services/stores/utils) stay
-   near 85%.
+5. Jest coverage ≥ 80% (`npm run coverage`).
 6. Bilingual parity test passes (en/hi locale keys — i18n parity suite).
 7. Battery benchmark ≤ 3%/hr on Pixel 7 and iPhone 14 Pro during active trip.
 8. FCM high-priority wake test: app responds within 90s of push in doze mode.

@@ -58,7 +58,6 @@ export const KycDocumentsStep: React.FC<Props> = ({
       <Text style={styles.label}>Driving License Number</Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel="Driving licence number"
         value={dlNumber}
         onChangeText={(t) => setDlNumber(t.toUpperCase())}
         placeholder="e.g. DL-1420110012345"
@@ -69,7 +68,6 @@ export const KycDocumentsStep: React.FC<Props> = ({
       <Text style={styles.label}>Issuing Authority / RTO</Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel="Licensing authority"
         value={authority}
         onChangeText={setAuthority}
         placeholder="e.g. Delhi RTO (DL04)"
@@ -79,7 +77,6 @@ export const KycDocumentsStep: React.FC<Props> = ({
       <Text style={styles.label}>License Expiry Date (YYYY-MM-DD)</Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel="Licence expiry date"
         value={expiry}
         onChangeText={setExpiry}
         placeholder="YYYY-MM-DD"
@@ -91,7 +88,7 @@ export const KycDocumentsStep: React.FC<Props> = ({
         {AVAILABLE_CLASSES.map((cls) => {
           const isSelected = selectedClasses.includes(cls);
           return (
-            <TouchableOpacity accessibilityRole="button"
+            <TouchableOpacity
               key={cls}
               style={[styles.classChip, isSelected && styles.classChipActive]}
               onPress={() => toggleClass(cls)}
@@ -105,10 +102,10 @@ export const KycDocumentsStep: React.FC<Props> = ({
       </View>
 
       <View style={styles.btnRow}>
-        <TouchableOpacity accessibilityRole="button" style={styles.btnSecondary} onPress={onBack}>
+        <TouchableOpacity style={styles.btnSecondary} onPress={onBack}>
           <Text style={styles.btnSecondaryText}>← Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" style={styles.btnPrimary} onPress={handleSave}>
+        <TouchableOpacity style={styles.btnPrimary} onPress={handleSave}>
           <Text style={styles.btnPrimaryText}>Continue to Banking →</Text>
         </TouchableOpacity>
       </View>

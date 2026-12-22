@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -16,7 +16,7 @@ export function QRDemoScreen() {
 
   useEffect(() => {
     if (tab === 'scan' && !perm?.granted) requestPerm();
-  }, [tab, perm?.granted, requestPerm]);
+  }, [tab]);
 
   const onScan = (e: { type: string; data: string }) => {
     if (e.type === 'qr') setScanned(e.data);

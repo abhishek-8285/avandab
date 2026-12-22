@@ -16,7 +16,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as Location from 'expo-location';
-import { Colors, FontSize} from '../constants/theme';
+import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
 import { t } from '../i18n';
 import { useLanguageStore } from '../stores/languageStore';
 import { getApiBaseURL } from '../constants/network';
@@ -69,8 +69,8 @@ export function DeliveryVerificationScreen({
   const [cameraRef, setCameraRef] = useState<any>(null);
 
   const [activeTab, setActiveTab] = useState<VerificationTab>('PHOTO');
-  const [consigneeName] = useState(initialConsigneeName);
-  const [consigneePhone] = useState(initialConsigneePhone);
+  const [consigneeName, setConsigneeName] = useState(initialConsigneeName);
+  const [consigneePhone, setConsigneePhone] = useState(initialConsigneePhone);
   const [otp, setOtp] = useState('');
   // Chip selection stores stable keys; English canonicals go to the server
   // as notes while the driver sees translated labels.

@@ -13,13 +13,7 @@ export function BottomTabs({ activeTab, onChange }: { activeTab: Tab; onChange: 
   return (
     <View style={styles.tabContainer}>
       {tabs.map((tb) => (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityState={{ selected: activeTab === tb.id }}
-          key={tb.id}
-          style={styles.tab}
-          onPress={() => onChange(tb.id)}
-        >
+        <TouchableOpacity key={tb.id} style={styles.tab} onPress={() => onChange(tb.id)}>
           <MaterialCommunityIcons name={tb.icon as any} size={22} color={activeTab === tb.id ? Colors.tabActive : Colors.tabInactive} />
           <Text style={[styles.tabText, activeTab === tb.id && styles.activeTabText]}>{tb.label}</Text>
         </TouchableOpacity>

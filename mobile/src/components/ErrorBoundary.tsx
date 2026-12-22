@@ -66,7 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </Text>
             </ScrollView>
 
-            <TouchableOpacity accessibilityRole="button"
+            <TouchableOpacity
               style={styles.retryButton}
               onPress={this.handleRestart}
               activeOpacity={0.8}

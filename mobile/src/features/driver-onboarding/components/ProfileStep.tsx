@@ -10,7 +10,7 @@ interface Props {
 
 export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
   const [name, setName] = useState(initialData.name || '');
-  const [phone] = useState(initialData.phone || '');
+  const [phone, setPhone] = useState(initialData.phone || '');
   const [email, setEmail] = useState(initialData.email || '');
   const [preferredLang, setPreferredLang] = useState('English');
 
@@ -33,7 +33,6 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Full Legal Name</Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel="Full name"
         value={name}
         onChangeText={setName}
         placeholder="Enter full name"
@@ -43,7 +42,6 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Mobile Phone (Registered)</Text>
       <TextInput
         style={[styles.input, styles.disabledInput]}
-        accessibilityLabel="Phone number"
         value={phone}
         editable={false}
       />
@@ -51,7 +49,6 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Email Address</Text>
       <TextInput
         style={styles.input}
-        accessibilityLabel="Email address"
         value={email}
         onChangeText={setEmail}
         placeholder="Enter email address"
@@ -63,7 +60,7 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Preferred Dispatch Language</Text>
       <View style={styles.langGrid}>
         {languages.map((lang) => (
-          <TouchableOpacity accessibilityRole="button"
+          <TouchableOpacity
             key={lang}
             style={[styles.langChip, preferredLang === lang && styles.langChipActive]}
             onPress={() => setPreferredLang(lang)}
@@ -75,7 +72,7 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
         ))}
       </View>
 
-      <TouchableOpacity accessibilityRole="button" style={styles.btn} onPress={handleSubmit}>
+      <TouchableOpacity style={styles.btn} onPress={handleSubmit}>
         <Text style={styles.btnText}>Continue to Fleet Assignment →</Text>
       </TouchableOpacity>
     </View>

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- jest.isolateModules needs runtime require */
 import { resetSQLiteMockState } from '../jest/setup';
 
 // The upgrade ALTERs run once per process inside initDatabase. When columns

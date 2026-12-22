@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import en from './locales/en.json';
 import hi from './locales/hi.json';

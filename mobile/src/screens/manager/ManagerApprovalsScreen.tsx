@@ -144,7 +144,7 @@ export function ManagerApprovalsScreen() {
 
                 {/* Approval Action Buttons */}
                 <View style={styles.actionsRow}>
-                  <TouchableOpacity accessibilityRole="button"
+                  <TouchableOpacity
                     style={[styles.btn, styles.rejectBtn]}
                     onPress={() => openRejectModal(item.id)}
                     disabled={isActing}
@@ -154,7 +154,7 @@ export function ManagerApprovalsScreen() {
                     <Text style={styles.rejectBtnText}>Reject</Text>
                   </TouchableOpacity>
 
-                  <TouchableOpacity accessibilityRole="button"
+                  <TouchableOpacity
                     style={[styles.btn, styles.approveBtn]}
                     onPress={() => handleApprove(item.id)}
                     disabled={isActing}
@@ -188,7 +188,6 @@ export function ManagerApprovalsScreen() {
             <Text style={styles.modalTitle}>Reject Expense Claim</Text>
             <Text style={styles.modalSubtitle}>Provide a reason for the driver debrief log:</Text>
             <TextInput
-              accessibilityLabel="Rejection reason"
               style={styles.modalInput}
               placeholder="e.g. Incomplete receipt, amount mismatch..."
               placeholderTextColor="#94a3b8"
@@ -197,13 +196,13 @@ export function ManagerApprovalsScreen() {
               testID="reject-reason-input"
             />
             <View style={styles.modalButtons}>
-              <TouchableOpacity accessibilityRole="button"
+              <TouchableOpacity
                 style={styles.modalCancelBtn}
                 onPress={() => setRejectModalVisible(false)}
               >
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button"
+              <TouchableOpacity
                 style={styles.modalConfirmBtn}
                 onPress={handleConfirmReject}
                 testID="confirm-reject-btn"

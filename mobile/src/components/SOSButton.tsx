@@ -13,7 +13,7 @@ import { t } from '../i18n';
 import { useLanguageStore } from '../stores/languageStore';
 import { sosService, SOSTriggerResult } from '../services/sosService';
 import { NotificationService } from '../services/notificationService';
-import { Colors, Radius, FontSize} from '../constants/theme';
+import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
 
 interface SOSButtonProps {
   tripId?: string;
@@ -39,7 +39,7 @@ export function SOSButton({
   const locale = useLanguageStore((s) => s.locale);
   const [modalVisible, setModalVisible] = useState(false);
   const [sending, setSending] = useState(false);
-  const [, setLastResult] = useState<SOSTriggerResult | null>(null);
+  const [lastResult, setLastResult] = useState<SOSTriggerResult | null>(null);
 
   const handlePressSOS = () => {
     setModalVisible(true);

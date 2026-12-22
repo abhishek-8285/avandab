@@ -1,4 +1,4 @@
-import { getApiBaseURL } from '../constants/network';
+import { getApiBaseURL, getBackendHost } from '../constants/network';
 import { useAuthStore } from '../stores/authStore';
 
 export interface ChatMessage {

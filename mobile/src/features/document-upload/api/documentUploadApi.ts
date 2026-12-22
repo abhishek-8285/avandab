@@ -1,5 +1,5 @@
 import { getApiBaseURL } from '../../../constants/network';
-import { DocumentUploadTask } from '../types/document';
+import { DocumentCategory, DocumentUploadTask } from '../types/document';
 
 export class DocumentUploadApiClient {
   private getHeaders(token: string) {

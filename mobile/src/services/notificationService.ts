@@ -1,7 +1,6 @@
 import * as Notifications from 'expo-notifications';
-import Constants from 'expo-constants';
 import { Colors } from '../constants/theme';
-import { Platform, Alert } from 'react-native';
+import { Linking, Platform, Alert } from 'react-native';
 import { VoiceAnnouncement } from './voiceAnnouncement';
 import { getApiBaseURL } from '../constants/network';
 import { useAuthStore } from '../stores/authStore';
@@ -30,37 +29,9 @@ class MobileNotificationService {
   private initialized = false;
   private responseListenerSub: Notifications.Subscription | null = null;
   private onAcceptDispatchCallback: ((tripId: string) => void) | null = null;
-  private pendingTripId: string | null = null;
-  private handledResponseIds = new Set<string>();
 
   setOnAcceptDispatch(cb: (tripId: string) => void) {
     this.onAcceptDispatchCallback = cb;
-    // A tap that cold-started the app arrived before the UI registered.
-    if (this.pendingTripId) {
-      const tripId = this.pendingTripId;
-      this.pendingTripId = null;
-      cb(tripId);
-    }
-  }
-
-  private handleNotificationResponse(response: Notifications.NotificationResponse) {
-    const requestId = response.notification.request.identifier;
-    if (this.handledResponseIds.has(requestId)) return;
-    this.handledResponseIds.add(requestId);
-
-    const actionId = response.actionIdentifier;
-    const data = response.notification.request.content.data as any;
-
-    if (actionId === 'ACCEPT_LOAD' || actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
-      const targetTripId = data?.tripId || data?.tripNumber;
-      if (!targetTripId) return;
-      if (this.onAcceptDispatchCallback) this.onAcceptDispatchCallback(targetTripId);
-      else this.pendingTripId = targetTripId;
-    } else if (actionId === 'CALL_HUB') {
-      // No dispatcher number exists on record — never dial a hardcoded
-      // one from a notification action.
-      Alert.alert('Call Hub', 'Dispatcher contact is not available for this trip.');
-    }
   }
 
   async init(): Promise<boolean> {
@@ -74,6 +45,7 @@ class MobileNotificationService {
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: Colors.primary,
+          sound: 'default',
           enableLights: true,
           enableVibrate: true,
           showBadge: true,
@@ -86,6 +58,7 @@ class MobileNotificationService {
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 500, 250, 500, 250, 500],
           lightColor: Colors.danger,
+          sound: 'default',
           enableLights: true,
           enableVibrate: true,
           showBadge: true,
@@ -98,6 +71,7 @@ class MobileNotificationService {
           importance: Notifications.AndroidImportance.HIGH,
           vibrationPattern: [0, 200],
           lightColor: Colors.accent,
+          sound: 'default',
         });
       }
 
@@ -118,12 +92,20 @@ class MobileNotificationService {
       // Listen for notification action taps from the system notification bar
       if (!this.responseListenerSub) {
         this.responseListenerSub = Notifications.addNotificationResponseReceivedListener((response) => {
-          this.handleNotificationResponse(response);
+          const actionId = response.actionIdentifier;
+          const data = response.notification.request.content.data as any;
+
+          if (actionId === 'ACCEPT_LOAD' || actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+            const targetTripId = data?.tripId || data?.tripNumber;
+            if (targetTripId && this.onAcceptDispatchCallback) {
+              this.onAcceptDispatchCallback(targetTripId);
+            }
+          } else if (actionId === 'CALL_HUB') {
+            // No dispatcher number exists on record — never dial a hardcoded
+            // one from a notification action.
+            Alert.alert('Call Hub', 'Dispatcher contact is not available for this trip.');
+          }
         });
-        // Cold start: the tap that launched the app is not delivered to the
-        // listener above, so consume the last response too (deduped by id).
-        const lastResponse = await Notifications.getLastNotificationResponseAsync?.();
-        if (lastResponse) this.handleNotificationResponse(lastResponse);
       }
 
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -150,15 +132,7 @@ class MobileNotificationService {
       const token = useAuthStore.getState().token;
       if (!token) return;
 
-      const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId as string | undefined;
-      if (!projectId) {
-        // getExpoPushTokenAsync needs the EAS project id; without it the call
-        // throws and no token could ever be registered.
-        console.log('[PUSH TOKEN SYNC] No EAS projectId configured; skipping registration');
-        return;
-      }
-
-      const pushTokenData = await Notifications.getExpoPushTokenAsync({ projectId }).catch(() => null);
+      const pushTokenData = await Notifications.getExpoPushTokenAsync().catch(() => null);
       if (!pushTokenData?.data) return;
 
       const modelName = (Platform.constants as any)?.Model || (Platform.constants as any)?.Brand || 'android';

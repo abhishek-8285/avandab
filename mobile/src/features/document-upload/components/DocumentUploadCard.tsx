@@ -1,7 +1,6 @@
 import React from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { DocumentCategory, DocumentUploadTask } from '../types/document';
 
 interface Props {
@@ -47,7 +46,7 @@ export const DocumentUploadCard: React.FC<Props> = ({
               isError && styles.badgeTextError,
             ]}
           >
-            {isComplete ? 'UPLOADED' : isUploading ? 'UPLOADING...' : isError ? 'RETRYING' : 'PENDING'}
+            {isComplete ? 'UPLOADED ✓' : isUploading ? 'UPLOADING...' : isError ? 'RETRYING' : 'PENDING'}
           </Text>
         </View>
       </View>
@@ -61,12 +60,12 @@ export const DocumentUploadCard: React.FC<Props> = ({
 
       {/* Error text if any */}
       {isError && task?.errorMessage && (
-        <Text style={styles.errorText}>{task.errorMessage}</Text>
+        <Text style={styles.errorText}>⚠️ {task.errorMessage}</Text>
       )}
 
       {/* Action Buttons */}
       <View style={styles.btnRow}>
-        <TouchableOpacity accessibilityRole="button"
+        <TouchableOpacity
           style={[styles.actionBtn, isBusy && styles.btnDisabled]}
           onPress={() => onCapture('camera')}
           disabled={isBusy}
@@ -74,22 +73,16 @@ export const DocumentUploadCard: React.FC<Props> = ({
           {isBusy ? (
             <ActivityIndicator size="small" color={Colors.textSecondary} />
           ) : (
-            <View style={styles.btnInner}>
-              <MaterialCommunityIcons name="camera-outline" size={16} color={Colors.textOnPrimary} accessible={false} />
-              <Text style={styles.actionBtnText}>Camera Scan</Text>
-            </View>
+            <Text style={styles.actionBtnText}>📷 Camera Scan</Text>
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity accessibilityRole="button"
+        <TouchableOpacity
           style={[styles.actionBtnSecondary, isBusy && styles.btnDisabled]}
           onPress={() => onCapture('gallery')}
           disabled={isBusy}
         >
-          <View style={styles.btnInner}>
-            <MaterialCommunityIcons name="folder-upload-outline" size={16} color={Colors.textSecondary} accessible={false} />
-            <Text style={styles.actionBtnSecondaryText}>Upload File</Text>
-          </View>
+          <Text style={styles.actionBtnSecondaryText}>📁 Upload File</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -208,10 +201,5 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.6,
-  },
-  btnInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
   },
 });

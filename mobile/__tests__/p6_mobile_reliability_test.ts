@@ -1,5 +1,6 @@
 import { commandQueue } from '../src/core/sync/commandQueue';
 import { commandProcessor } from '../src/core/sync/commandProcessor';
+import { OfflineQueue } from '../src/services/offlineQueue';
 import { resetSQLiteMockState } from '../jest/setup';
 import { useAuthStore } from '../src/stores/authStore';
 

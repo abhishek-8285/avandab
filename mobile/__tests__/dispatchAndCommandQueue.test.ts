@@ -1,6 +1,5 @@
 import { generateCommandId } from '../src/core/sync/idempotency';
-import { CommandQueue, commandQueue } from '../src/core/sync/commandQueue';
-import { commandProcessor } from '../src/core/sync/commandProcessor';
+import { CommandQueue } from '../src/core/sync/commandQueue';
 
 describe('Dispatch & Offline Command Pipeline', () => {
   describe('Idempotency Key Generator', () => {
@@ -44,29 +43,6 @@ describe('Dispatch & Offline Command Pipeline', () => {
       pendingList.forEach((c) => {
         expect(['PENDING', 'SYNCING']).toContain(c.state);
       });
-    });
-
-    it('routes ACCEPT_OFFER to the driver commands endpoint with the offer payload', async () => {
-      const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
-      const originalFetch = global.fetch;
-      global.fetch = fetchMock as unknown as typeof fetch;
-
-      try {
-        await commandQueue.saveCommands([]);
-        const cmd = await commandQueue.enqueueCommand('ACCEPT_OFFER', { offer_id: 'offer-1' });
-        await commandProcessor.flush('tok');
-
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(String(url)).toContain('/api/v1/drivers/me/commands');
-        expect(init.method).toBe('POST');
-        const body = JSON.parse(init.body);
-        expect(body.command_id).toBe(cmd.commandId);
-        expect(body.type).toBe('ACCEPT_OFFER');
-        expect(body.payload).toEqual(expect.objectContaining({ offer_id: 'offer-1' }));
-      } finally {
-        global.fetch = originalFetch;
-      }
     });
   });
 });

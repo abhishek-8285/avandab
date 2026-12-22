@@ -2,6 +2,7 @@
 // from platform coords, battery from expo-battery — all must reach the SQLite
 // queue that the sync engine flushes. Battery=null must never break a fix.
 import * as Battery from 'expo-battery';
+import * as SQLite from 'expo-sqlite';
 import { backgroundGPSTask } from '../src/services/backgroundLocation';
 import { getSQLiteMockState, resetSQLiteMockState } from '../jest/setup';
 

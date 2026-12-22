@@ -1,6 +1,32 @@
+import { getAdaptiveSamplingConfig } from '../src/features/telemetry/battery/batteryPolicy';
 import { filterLocationFrame } from '../src/features/telemetry/location/locationFilter';
 
 describe('Telemetry Subsystem', () => {
+  describe('Battery & Duty Adaptive Sampling', () => {
+    it('stops sampling when OFF_DUTY', () => {
+      const config = getAdaptiveSamplingConfig('OFF_DUTY', 100, false);
+      expect(config.timeIntervalMs).toBe(0);
+      expect(config.enableForegroundNotification).toBe(false);
+    });
+
+    it('enables high-frequency sampling (5s) for TRIP_ACTIVE', () => {
+      const config = getAdaptiveSamplingConfig('TRIP_ACTIVE', 80, false);
+      expect(config.timeIntervalMs).toBe(5000);
+      expect(config.distanceIntervalMeters).toBe(5);
+      expect(config.accuracyLevel).toBe(5);
+    });
+
+    it('throttles to 60s when battery is low (< 20%)', () => {
+      const config = getAdaptiveSamplingConfig('TRIP_ACTIVE', 15, false);
+      expect(config.timeIntervalMs).toBe(60000);
+    });
+
+    it('samples at 30s when AVAILABLE/standby', () => {
+      const config = getAdaptiveSamplingConfig('AVAILABLE', 90, false);
+      expect(config.timeIntervalMs).toBe(30000);
+    });
+  });
+
   describe('Location Filtering', () => {
     it('accepts valid Mumbai coordinate frame', () => {
       const res = filterLocationFrame({

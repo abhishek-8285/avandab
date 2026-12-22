@@ -41,7 +41,7 @@ export function GetStartedScreen({ onGetStarted, onSignIn, onOpenQRDemo }: GetSt
     return () => {
       cancelAnimation(pulseAnim);
     };
-  }, [pulseAnim]);
+  }, []);
 
   return (
     <View style={styles.container}>

@@ -63,7 +63,7 @@ describe('SOSButton Component', () => {
   });
 
   it('cancels modal when Cancel is pressed without triggering SOS', () => {
-    const { getByTestId } = render(<SOSButton />);
+    const { getByTestId, queryByText } = render(<SOSButton />);
 
     fireEvent.press(getByTestId('driver-sos-button'));
     fireEvent.press(getByTestId('sos-cancel-button'));

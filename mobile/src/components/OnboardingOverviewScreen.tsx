@@ -17,7 +17,7 @@ export function OnboardingOverviewScreen({ onNext, onSkip }: OnboardingOverviewS
       {/* Dark chrome header */}
       <View style={styles.header}>
         <Text style={styles.headerLabel}>ONBOARDING · 01/02</Text>
-        <TouchableOpacity accessibilityRole="button" onPress={onSkip} style={styles.skipButton}>
+        <TouchableOpacity onPress={onSkip} style={styles.skipButton}>
           <Text style={styles.skipText}>SKIP</Text>
         </TouchableOpacity>
       </View>
@@ -48,7 +48,7 @@ export function OnboardingOverviewScreen({ onNext, onSkip }: OnboardingOverviewS
             <View style={styles.dot} />
           </View>
 
-          <TouchableOpacity accessibilityRole="button" style={styles.nextButton} activeOpacity={0.85} onPress={onNext}>
+          <TouchableOpacity style={styles.nextButton} activeOpacity={0.85} onPress={onNext}>
             <Text style={styles.nextButtonText}>NEXT</Text>
             <Text style={styles.nextArrow}>→</Text>
           </TouchableOpacity>

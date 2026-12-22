@@ -1,4 +1,4 @@
-import { commandQueue } from './commandQueue';
+import { commandQueue, QueuedCommand } from './commandQueue';
 import { getApiBaseURL } from '../../constants/network';
 
 export class CommandProcessor {
@@ -44,11 +44,9 @@ export class CommandProcessor {
           } else if (cmd.type === 'COMPLETE_TRIP') {
             url = `${getApiBaseURL()}/api/v1/trips/${cmd.payload.trip_id}/complete`;
             bodyPayload = cmd.payload;
-          } else if (cmd.type === 'ACCEPT_OFFER' || cmd.type === 'REJECT_OFFER') {
-            url = `${getApiBaseURL()}/api/v1/drivers/me/commands`;
-            bodyPayload = { command_id: cmd.commandId, type: cmd.type, payload: cmd.payload };
           } else {
-            // Unknown types fail loud instead of POSTing to a 404 and
+            // No generic /drivers/me/commands endpoint exists server-side:
+            // unknown types fail loud instead of POSTing to a 404 and
             // stalling the queue behind a hopeless retry.
             await commandQueue.updateCommandState(cmd.commandId, 'FAILED', {
               errorMessage: `Unknown command type: ${cmd.type}`,

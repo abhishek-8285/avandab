@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View, Animated, StatusBar } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Font, Radius, FontSize} from '../constants/theme';
@@ -8,11 +8,10 @@ interface SplashScreenProps {
 }
 
 export function SplashScreen({ onFinish }: SplashScreenProps) {
-  // Stable animation instances; recreated values would restart the effect.
-  const [logoOpacity] = useState(() => new Animated.Value(0));
-  const [logoTranslateY] = useState(() => new Animated.Value(10));
-  const [textOpacity] = useState(() => new Animated.Value(0));
-  const [textTranslateY] = useState(() => new Animated.Value(10));
+  const logoOpacity = new Animated.Value(0);
+  const logoTranslateY = new Animated.Value(10);
+  const textOpacity = new Animated.Value(0);
+  const textTranslateY = new Animated.Value(10);
 
   useEffect(() => {
     Animated.sequence([
@@ -47,7 +46,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [logoOpacity, logoTranslateY, onFinish, textOpacity, textTranslateY]);
+  }, []);
 
   return (
     <View style={styles.container}>

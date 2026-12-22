@@ -171,7 +171,7 @@ export function TripsScreen({ onStartNav }: Props) {
     <View style={styles.container}>
       <View style={styles.filterRow}>
         {(['active', 'history'] as const).map((f) => (
-          <TouchableOpacity accessibilityRole="button"
+          <TouchableOpacity
             key={f}
             style={[styles.filterChip, tripFilter === f && styles.filterChipActive]}
             onPress={() => setTripFilter(f)}
@@ -224,7 +224,7 @@ export function TripsScreen({ onStartNav }: Props) {
                   const busy = actingId === trip.id;
                   return (
                     <View key={trip.id} style={styles.cardWrap}>
-                      <TouchableOpacity accessibilityRole="button" activeOpacity={0.9} onPress={() => onStartNav(trip)}>
+                      <TouchableOpacity activeOpacity={0.9} onPress={() => onStartNav(trip)}>
                         <TripCard
                           tripNumber={trip.tripNumber}
                           driverName={trip.driverName}
@@ -242,14 +242,14 @@ export function TripsScreen({ onStartNav }: Props) {
                             <Text style={styles.slaText}>{sla ?? t('trips.new_assignment', 'NEW ASSIGNMENT', locale)}</Text>
                           </View>
                           <View style={styles.actionBtns}>
-                            <TouchableOpacity accessibilityRole="button"
+                            <TouchableOpacity
                               style={[styles.rejectBtn, busy && { opacity: 0.5 }]}
                               onPress={() => handleReject(trip)}
                               disabled={busy}
                             >
                               <Text style={styles.rejectText}>{t('trip.reject', 'Reject', locale)}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity accessibilityRole="button"
+                            <TouchableOpacity
                               style={[styles.acceptBtn, busy && { opacity: 0.5 }]}
                               onPress={() => handleAccept(trip)}
                               disabled={busy}
@@ -260,7 +260,7 @@ export function TripsScreen({ onStartNav }: Props) {
                           </View>
                         </View>
                       ) : (
-                        <TouchableOpacity accessibilityRole="button" style={styles.navigateBtn} onPress={() => onStartNav(trip)}>
+                        <TouchableOpacity style={styles.navigateBtn} onPress={() => onStartNav(trip)}>
                           <MaterialCommunityIcons name="navigation" size={14} color={Colors.primary} />
                           <Text style={styles.navigateText}>{t('trips.navigate', 'NAVIGATE', locale)}</Text>
                         </TouchableOpacity>
