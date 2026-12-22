@@ -15,8 +15,9 @@ import (
 
 // Handler serves Control Tower REST projection endpoints.
 type Handler struct {
-	service *application.Service
-	authSrv auth.AuthorizationService
+	service         *application.Service
+	authSrv         auth.AuthorizationService
+	recommendations *application.RecommendationService
 }
 
 // NewHandler constructs a Control Tower REST handler.
@@ -32,6 +33,13 @@ func (h *Handler) Register(r chi.Router) {
 	r.Route("/api/v1/control-tower", func(r chi.Router) {
 		r.With(middleware.RequirePermission(h.authSrv, "trips", "read")).Get("/trips", h.GetTrips)
 		r.With(middleware.RequirePermission(h.authSrv, "trips", "read")).Get("/trips/{id}", h.GetTrip)
+		// AI-assisted decisioning: deterministic ranking always; mutations are
+		// re-checked per action (trips:assign / alerts:update) inside.
+		r.With(middleware.RequirePermission(h.authSrv, "trips", "read")).Get("/recommendations", h.GetRecommendations)
+		r.With(middleware.RequirePermission(h.authSrv, "trips", "read")).Get("/recommendations/feedback", h.GetRecommendationFeedback)
+		r.With(middleware.RequirePermission(h.authSrv, "trips", "read")).Post("/recommendations/apply", h.ApplyRecommendation)
+		r.With(middleware.RequirePermission(h.authSrv, "trips", "read")).Post("/recommendations/dismiss", h.DismissRecommendation)
+		r.With(middleware.RequirePermission(h.authSrv, "trips", "read")).Post("/recommendations/ai-proposal", h.QueueAIProposal)
 	})
 }
 

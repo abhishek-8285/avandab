@@ -721,6 +721,23 @@ CREATE TABLE contact_submissions (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 , acknowledged_at DATETIME);
+CREATE TABLE controltower_recommendation_feedback (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    recommendation_id  TEXT NOT NULL,
+    kind               TEXT NOT NULL DEFAULT '',
+    status             TEXT NOT NULL CHECK (status IN ('applied','dismissed','queued')),
+    action_type        TEXT NOT NULL DEFAULT '',
+    entity_type        TEXT NOT NULL DEFAULT '',
+    entity_id          TEXT NOT NULL DEFAULT '',
+    ai_assisted        INTEGER NOT NULL DEFAULT 0 CHECK (ai_assisted IN (0,1)),
+    model              TEXT NOT NULL DEFAULT '',
+    reason             TEXT NOT NULL DEFAULT '',
+    acted_by           TEXT NOT NULL DEFAULT '',
+    acted_by_name      TEXT NOT NULL DEFAULT '',
+    approval_action_id TEXT NOT NULL DEFAULT '',
+    acted_at           DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE counter_offers (
     id             TEXT PRIMARY KEY,
     tenant_id      TEXT NOT NULL,
@@ -4957,6 +4974,10 @@ CREATE INDEX idx_counter_offers_listing
 CREATE INDEX idx_counter_offers_rfq
     ON counter_offers(tenant_id, rfq_id);
 CREATE INDEX idx_credit_debit_notes_tenant_invoice ON credit_debit_notes(tenant_id, invoice_id);
+CREATE INDEX idx_ct_rec_feedback_tenant_rec
+    ON controltower_recommendation_feedback (tenant_id, recommendation_id);
+CREATE INDEX idx_ct_rec_feedback_tenant_time
+    ON controltower_recommendation_feedback (tenant_id, acted_at DESC);
 CREATE UNIQUE INDEX idx_cust_bk_details_idemp
 ON customer_booking_details(tenant_id, idempotency_key)
 WHERE idempotency_key IS NOT NULL;
@@ -6341,6 +6362,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for credit_debit_notes.tenant_id') END;
+END;
+CREATE TRIGGER trg_ct_rec_feedback_tenant_fk_insert
+BEFORE INSERT ON controltower_recommendation_feedback
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'controltower_recommendation_feedback.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_ct_rec_feedback_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON controltower_recommendation_feedback
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'controltower_recommendation_feedback.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_custom_reports_tenant_fk_insert
 BEFORE INSERT ON custom_reports

@@ -771,6 +771,24 @@ type ContactSubmission struct {
 	AcknowledgedAt sql.NullTime   `json:"acknowledged_at"`
 }
 
+type ControltowerRecommendationFeedback struct {
+	ID               string    `json:"id"`
+	TenantID         string    `json:"tenant_id"`
+	RecommendationID string    `json:"recommendation_id"`
+	Kind             string    `json:"kind"`
+	Status           string    `json:"status"`
+	ActionType       string    `json:"action_type"`
+	EntityType       string    `json:"entity_type"`
+	EntityID         string    `json:"entity_id"`
+	AiAssisted       int64     `json:"ai_assisted"`
+	Model            string    `json:"model"`
+	Reason           string    `json:"reason"`
+	ActedBy          string    `json:"acted_by"`
+	ActedByName      string    `json:"acted_by_name"`
+	ApprovalActionID string    `json:"approval_action_id"`
+	ActedAt          time.Time `json:"acted_at"`
+}
+
 type CounterOffer struct {
 	ID            string         `json:"id"`
 	TenantID      string         `json:"tenant_id"`

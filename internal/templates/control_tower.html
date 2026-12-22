@@ -41,10 +41,98 @@
     </div>
 </div>
 
-<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 mb-6">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="/control-tower" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{if eq .StatusFilter ""}}bg-primary text-on-primary{{else}}bg-surface border border-border-subtle text-secondary hover:text-on-surface{{end}} transition">
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 mb-6" id="recommendations">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div>
+            <h3 class="text-sm font-semibold text-on-surface">Recommended Actions</h3>
+            <p class="text-xs text-secondary">
+                Ranked by operational impact · deterministic engine
+                {{if .AIEnabled}}· AI rationale on
+                {{else if .AIConfigured}}· <a class="text-primary hover:underline" href="/control-tower?ai=1">add AI rationale</a>
+                {{else}}· AI assist not configured{{end}}
+            </p>
+        </div>
+        <span class="text-xs font-mono bg-surface-container px-2.5 py-1 rounded-full text-secondary font-semibold">{{if .Recommendations}}{{len .Recommendations}}{{else}}0{{end}} open</span>
+    </div>
+    {{if .RecommendationError}}
+    <p class="text-xs text-rose-mid mb-2">Recommendations unavailable: {{.RecommendationError}}</p>
+    {{end}}
+    {{if .Recommendations}}
+    <div class="space-y-2">
+        {{range .Recommendations}}
+        {{$rec := .}}
+        <div class="rounded-xl border border-border-subtle bg-surface p-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="flex items-start gap-2 min-w-0">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide
+                        {{if eq .Severity "critical"}}bg-rose-500/15 text-rose-mid border border-rose-500/30
+                        {{else if eq .Severity "high"}}bg-amber-soft text-amber-mid border border-amber-500/30
+                        {{else if eq .Severity "medium"}}bg-sky-soft text-sky-mid border border-sky-500/30
+                        {{else}}bg-surface-container text-secondary{{end}}">{{.Severity}}</span>
+                    <div class="min-w-0">
+                        <div class="text-sm font-semibold text-on-surface truncate">{{.Title}}</div>
+                        <div class="text-xs text-secondary mt-0.5">{{.Reason}}</div>
+                    </div>
+                </div>
+                <div class="text-right shrink-0">
+                    <div class="text-sm font-black tabular-nums text-on-surface">{{.Impact}}</div>
+                    <div class="text-[10px] uppercase tracking-wide text-text-muted">impact</div>
+                </div>
+            </div>
+            {{if .AI}}
+            <div class="mt-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2">
+                <div class="text-[11px] font-semibold text-primary uppercase tracking-wide">AI rationale{{if .AI.Model}} · {{.AI.Model}}{{end}}</div>
+                <p class="text-xs text-on-surface mt-0.5">{{.AI.Rationale}}</p>
+                {{if .AI.Tool}}<p class="text-[11px] text-secondary mt-1 font-mono">proposed tool: {{.AI.Tool}}</p>{{end}}
+            </div>
+            {{end}}
+            <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                {{range .Actions}}
+                    {{if .Applies}}
+                    <form method="POST" action="/control-tower/recommendations/apply">
+                        <input type="hidden" name="recommendation_id" value="{{$rec.ID}}">
+                        <input type="hidden" name="kind" value="{{$rec.Kind}}">
+                        <input type="hidden" name="action" value="{{.Type}}">
+                        <input type="hidden" name="trip_id" value="{{index .Args "trip_id"}}">
+                        <input type="hidden" name="driver_id" value="{{index .Args "driver_id"}}">
+                        <input type="hidden" name="vehicle_id" value="{{index .Args "vehicle_id"}}">
+                        <input type="hidden" name="alert_id" value="{{index .Args "alert_id"}}">
+                        <input type="hidden" name="snooze_minutes" value="{{index .Args "snooze_minutes"}}">
+                        <button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded bg-primary text-on-primary hover:opacity-90 transition">{{.Label}}</button>
+                    </form>
+                    {{else}}
+                    <span class="px-2.5 py-1 text-xs font-medium rounded bg-surface-container text-secondary">{{.Label}}</span>
+                    {{end}}
+                {{end}}
+                {{if .AI}}{{if .AI.Tool}}
+                <form method="POST" action="/control-tower/recommendations/ai-proposal">
+                    <input type="hidden" name="recommendation_id" value="{{$rec.ID}}">
+                    <input type="hidden" name="kind" value="{{$rec.Kind}}">
+                    <input type="hidden" name="tool" value="{{.AI.Tool}}">
+                    <input type="hidden" name="trip_id" value="{{index .AI.Args "trip_id"}}">
+                    <input type="hidden" name="driver_id" value="{{index .AI.Args "driver_id"}}">
+                    <input type="hidden" name="vehicle_id" value="{{index .AI.Args "vehicle_id"}}">
+                    <input type="hidden" name="summary" value="{{$rec.Title}}">
+                    <input type="hidden" name="rationale" value="{{.AI.Rationale}}">
+                    <button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded border border-primary/40 text-primary hover:bg-primary/10 transition">Queue AI proposal</button>
+                </form>
+                {{end}}{{end}}
+                <form method="POST" action="/control-tower/recommendations/dismiss">
+                    <input type="hidden" name="recommendation_id" value="{{.ID}}">
+                    <input type="hidden" name="kind" value="{{.Kind}}">
+                    <input type="hidden" name="entity_type" value="{{.EntityType}}">
+                    <input type="hidden" name="entity_id" value="{{.EntityID}}">
+                    <input type="hidden" name="reason" value="dismissed from cockpit">
+                    <button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded border border-border-subtle text-secondary hover:text-on-surface transition">Dismiss</button>
+                </form>
+            </div>
+        </div>
+        {{end}}
+    </div>
+    {{else}}
+    <p class="text-xs text-secondary">No open exceptions right now.</p>
+    {{end}}
+</div>
                 All Dispatches
             </a>
             <a href="/control-tower?status=started" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{if eq .StatusFilter "started"}}bg-primary text-on-primary{{else}}bg-surface border border-border-subtle text-secondary hover:text-on-surface{{end}} transition">

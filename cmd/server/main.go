@@ -1719,6 +1719,30 @@ func run() error {
 		})
 	}
 
+	// ── Control Tower AI-assisted decisioning ───────────────────────────
+	// Deterministic ranking always runs. The LLM only narrates and proposes;
+	// every proposal is queued through the approval gate above, never executed
+	// directly. Unconfigured pieces stay nil, so the page degrades to the
+	// deterministic recommendation list.
+	recommendationSvc := controlTowerApp.NewRecommendationService(database, controlTowerSvc).
+		WithDispatch(dispatchapp.NewService(assignDriver, assignVehicle)).
+		WithAlerts(app.AlertsRepo)
+	if approvalSvc != nil {
+		recommendationSvc.WithApproval(approvalSvc)
+	}
+	if cfg.Agent.APIKey != "" {
+		llmClient := agent.NewClient(cfg.Agent.APIKey, cfg.Agent.BaseURL, cfg.Agent.Model)
+		recommendationSvc.WithNarrator(controlTowerApp.NarratorFunc(func(nCtx context.Context, prompt string) (string, error) {
+			msg, cErr := llmClient.Complete(nCtx, []agent.Message{{Role: "user", Content: prompt}}, nil)
+			if cErr != nil {
+				return "", cErr
+			}
+			return msg.Content, nil
+		}), llmClient.Model())
+	}
+	app.ControlTower.WithRecommendations(recommendationSvc)
+	controlTowerAPIHandler.WithRecommendations(recommendationSvc)
+
 	// Static files with Cache-Control headers
 	fileServer := http.FileServer(http.Dir(cfg.StaticDir))
 	r.Handle("/static/*", http.StripPrefix("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
