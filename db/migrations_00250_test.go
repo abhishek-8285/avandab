@@ -12,8 +12,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func TestMigration00249PaymentRequests(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "mig_00249.db")
+func TestMigration00250PaymentRequests(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "mig_00250.db")
 	database, err := sql.Open("sqlite", dbPath)
 	require.NoError(t, err)
 	defer database.Close()
@@ -26,7 +26,7 @@ func TestMigration00249PaymentRequests(t *testing.T) {
 
 	_, err = provider.UpTo(ctx, 249)
 	require.NoError(t, err)
-	assertForeignKeyCheckClean(t, database, "after 00249 up")
+	assertForeignKeyCheckClean(t, database, "after 00250 up")
 
 	var n int
 	require.NoError(t, database.QueryRowContext(ctx,
