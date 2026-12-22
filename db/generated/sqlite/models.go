@@ -2950,6 +2950,28 @@ type Payment struct {
 	WebhookEventID    sql.NullString `json:"webhook_event_id"`
 }
 
+type PaymentRequest struct {
+	ID            string         `json:"id"`
+	TenantID      string         `json:"tenant_id"`
+	InvoiceID     string         `json:"invoice_id"`
+	CustomerID    string         `json:"customer_id"`
+	Channel       string         `json:"channel"`
+	TriggerKind   string         `json:"trigger_kind"`
+	Recipient     string         `json:"recipient"`
+	Template      string         `json:"template"`
+	AmountMinor   int64          `json:"amount_minor"`
+	DueDate       sql.NullTime   `json:"due_date"`
+	DedupeKey     string         `json:"dedupe_key"`
+	OutboxID      sql.NullString `json:"outbox_id"`
+	Status        string         `json:"status"`
+	ProviderState string         `json:"provider_state"`
+	Outcome       string         `json:"outcome"`
+	SentAt        sql.NullTime   `json:"sent_at"`
+	ResolvedAt    sql.NullTime   `json:"resolved_at"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
 type PayoutInstruction struct {
 	ID                string         `json:"id"`
 	TenantID          string         `json:"tenant_id"`

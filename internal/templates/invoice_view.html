@@ -243,6 +243,8 @@
                     {{template "note_form.html" (dict "Action" (printf "/invoices/%v/debit-note" .Invoice.ID) "Label" (t "mo.inv.issue_dn") "Icon" "add")}}
                 </div>
             </div>
+
+            {{template "payment_requests_panel.html" (dict "InvoiceID" .Invoice.ID "Requests" .PaymentRequests "Settings" .PaymentRequestSettings "ChannelOptions" .PaymentRequestChannels)}}
         </div>
 
         <!-- Side rail -->

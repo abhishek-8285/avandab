@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	paymentapp "transport-app/internal/payment/application"
+	"transport-app/internal/payrequest"
 	"transport-app/internal/shared"
 )
 
@@ -57,6 +58,10 @@ func (h *PaymentHandlers) PublicPay(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("paid") == "true" {
 		data.Success = true
 	}
+
+	// Outcome tracking: a customer opening the public page marks the latest
+	// delivered request as opened (best effort, never blocks the page).
+	h.markPayRequestOpened(r, invoiceID)
 
 	if wantsJSON(r) || r.URL.Query().Get("format") == "json" {
 		w.Header().Set("Content-Type", "application/json")
@@ -254,6 +259,9 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if h.DB != nil {
+		_ = payrequest.NewService(h.DB).ResolvePaid(ctx, canonicalID)
+	}
 	if wantsJSON(r) || strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
