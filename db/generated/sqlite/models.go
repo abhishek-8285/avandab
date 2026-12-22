@@ -4525,6 +4525,19 @@ type VehicleSimLatestPosition struct {
 	UpdatedAt  time.Time       `json:"updated_at"`
 }
 
+type VehicleTruckProfile struct {
+	VehicleID     string    `json:"vehicle_id"`
+	TenantID      string    `json:"tenant_id"`
+	VehicleClass  string    `json:"vehicle_class"`
+	AxleCount     int64     `json:"axle_count"`
+	HeightM       float64   `json:"height_m"`
+	WeightKg      float64   `json:"weight_kg"`
+	LengthM       float64   `json:"length_m"`
+	HazmatAllowed int64     `json:"hazmat_allowed"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type Vendor struct {
 	ID              string       `json:"id"`
 	TenantID        string       `json:"tenant_id"`

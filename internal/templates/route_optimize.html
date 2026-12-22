@@ -24,7 +24,22 @@
       </div>
       {{end}}
 
+      <div class="mb-4 p-3 rounded-xl bg-surface-container-low border border-border-subtle">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-secondary mb-1.5">Vehicle class (truck costing)</label>
+        <select id="truck-class-select" aria-label="Vehicle class" class="w-full bg-surface-container-lowest border border-border-subtle rounded-lg px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary transition">
+          <option value="">From vehicle master</option>
+          <option value="car">Car</option>
+          <option value="lcv">LCV / tempo / pickup</option>
+          <option value="truck_2axle">Truck · 2 axle</option>
+          <option value="truck_3axle">Truck · 3 axle</option>
+          <option value="truck_4axle">Truck · 4 axle</option>
+          <option value="trailer">Trailer · 5+ axle</option>
+          <option value="bus">Bus</option>
+        </select>
+      </div>
+
       <form id="optimize-form" data-i18n-solving="{{t "rt.js_solving"}}" data-i18n-badjson="{{t "rt.js_badjson"}}" data-i18n-failed="{{t "rt.js_failed"}}" data-i18n-loaded="{{t "rt.js_loaded"}}" onsubmit="return submitOptimize(event)" class="space-y-3">
+        <input type="hidden" name="vehicle_id" id="vehicle-id-input">
         <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1.5">{{t "rt.opt_shipments"}} <span class="text-text-muted normal-case tracking-normal">(array of {id, latitude, longitude})</span>
           <textarea name="shipments" rows="5" class="mt-1 w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm text-on-surface placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition font-data-mono" placeholder='[{"id":"s1","latitude":19.076,"longitude":72.877},{"id":"s2","latitude":19.218,"longitude":72.978}]'>[{"id":"s1","latitude":19.076,"longitude":72.877},{"id":"s2","latitude":19.218,"longitude":72.978}]</textarea>
         </label>
@@ -36,6 +51,7 @@
           <span id="optimize-status" class="text-xs text-text-muted"></span>
         </div>
       </form>
+      <div id="optimize-cost" class="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs hidden"></div>
       <pre id="optimize-result" class="mt-4 bg-surface-container-low border border-border-subtle rounded-lg p-3 text-xs text-on-surface overflow-auto max-h-96 hidden"></pre>
     </div>
   </div>
@@ -74,6 +90,8 @@ function loadSelectedVehicle() {
   if (vArea) {
     vArea.value = JSON.stringify([{"id": vehId, "start_lat": 19.076, "start_lng": 72.877, "capacity": cap}], null, 2);
   }
+  const idInput = document.getElementById('vehicle-id-input');
+  if (idInput) idInput.value = vehId;
 }
 
 async function submitOptimize(e){
@@ -89,18 +107,35 @@ async function submitOptimize(e){
     shipments = JSON.parse(e.target.shipments.value);
     vehicles = JSON.parse(e.target.vehicles.value);
   } catch(err){ status.textContent=ozT('i18nBadjson','Invalid JSON: ')+err.message; return false; }
+  const payload = {shipments, vehicles};
+  const classSel = document.getElementById('truck-class-select');
+  const idInput = document.getElementById('vehicle-id-input');
+  if (idInput && idInput.value) payload.vehicle_id = idInput.value;
+  if (classSel && classSel.value) payload.vehicle_class = classSel.value;
   const res = await fetch('/routes/optimize/jobs', {
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({shipments, vehicles})
+    body: JSON.stringify(payload)
   });
   const data = await res.json();
   if(!res.ok){ status.textContent = data.error || ozT('i18nFailed','Failed'); out.textContent = JSON.stringify(data,null,2); out.classList.remove('hidden'); return false; }
   status.textContent = 'Completed ('+ (data.provider||'') +') in '+(data.result?data.result.solve_time_ms:'?')+'ms';
+  renderCost(data.result && data.result.cost);
   out.textContent = JSON.stringify(data.result,null,2);
   out.classList.remove('hidden');
   loadJobs();
   return false;
+}
+function renderCost(c){
+  const el = document.getElementById('optimize-cost');
+  if (!el) return;
+  if (!c){ el.classList.add('hidden'); el.innerHTML=''; return; }
+  const money = function(v){ return '₹' + Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:0}); };
+  const cells = [['Distance', money(c.distance_cost)], ['Toll', money(c.toll_cost)], ['Fuel', money(c.fuel_cost)], ['Penalties', money(c.penalty_cost)], ['Total', money(c.total_cost)]];
+  el.innerHTML = cells.map(function(x){
+    return '<div class="rounded-lg border border-border-subtle bg-surface-container-low px-2.5 py-1.5"><div class="text-[11px] uppercase tracking-wider text-text-muted">'+x[0]+'</div><div class="font-data-mono font-semibold text-on-surface">'+x[1]+'</div></div>';
+  }).join('');
+  el.classList.remove('hidden');
 }
 async function loadJobs(){
   const el = document.getElementById('jobs-list');

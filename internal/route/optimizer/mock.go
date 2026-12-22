@@ -18,6 +18,11 @@ func (m *MockOptimizer) Solve(ctx context.Context, in OptimizationInput) (Optimi
 	}
 	start := time.Now()
 
+	models, err := costModelsFor(in)
+	if err != nil {
+		return OptimizationOutput{}, err
+	}
+
 	// Round-robin greedy: assign shipments to vehicles by nearest current position.
 	routes := make([]OptimizedRoute, len(in.Vehicles))
 	for i, v := range in.Vehicles {
@@ -43,6 +48,11 @@ func (m *MockOptimizer) Solve(ctx context.Context, in OptimizationInput) (Optimi
 				continue
 			}
 			for vi := range in.Vehicles {
+				if models[vi] != nil {
+					if _, _, accessErr := models[vi].StopAccess(s.ID, s.Access); accessErr != nil {
+						continue // known hard restriction
+					}
+				}
 				d := haversine(curLat[vi], curLng[vi], s.Latitude, s.Longitude)
 				if d < bestD {
 					bestD = d
@@ -86,6 +96,7 @@ func (m *MockOptimizer) Solve(ctx context.Context, in OptimizationInput) (Optimi
 		ProviderName: m.Name(),
 		CreatedAt:    time.Now().UTC(),
 	}
+	ApplyTruckCosts(&out, in)
 	return out, nil
 }
 
