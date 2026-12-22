@@ -264,6 +264,7 @@ type Booking struct {
 	IdempotencyKey   sql.NullString  `json:"idempotency_key"`
 	PickupFacilityID sql.NullString  `json:"pickup_facility_id"`
 	DropFacilityID   sql.NullString  `json:"drop_facility_id"`
+	ClientID         sql.NullString  `json:"client_id"`
 }
 
 type BreachIncident struct {
@@ -370,6 +371,54 @@ type CargoLockUnlockRule struct {
 	Enabled     int64           `json:"enabled"`
 	CreatedAt   time.Time       `json:"created_at"`
 	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+type Client struct {
+	ID                string       `json:"id"`
+	TenantID          string       `json:"tenant_id"`
+	Code              string       `json:"code"`
+	Name              string       `json:"name"`
+	BillingName       string       `json:"billing_name"`
+	BillingEmail      string       `json:"billing_email"`
+	BillingAddress    string       `json:"billing_address"`
+	Gstin             string       `json:"gstin"`
+	BillingCycle      string       `json:"billing_cycle"`
+	CreditLimit       float64      `json:"credit_limit"`
+	ContractValidFrom sql.NullTime `json:"contract_valid_from"`
+	ContractValidTo   sql.NullTime `json:"contract_valid_to"`
+	BrandName         string       `json:"brand_name"`
+	BrandLogoUrl      string       `json:"brand_logo_url"`
+	BrandColor        string       `json:"brand_color"`
+	Status            string       `json:"status"`
+	CreatedAt         time.Time    `json:"created_at"`
+	UpdatedAt         time.Time    `json:"updated_at"`
+}
+
+type ClientContact struct {
+	ID        string         `json:"id"`
+	TenantID  string         `json:"tenant_id"`
+	ClientID  string         `json:"client_id"`
+	Name      string         `json:"name"`
+	Email     string         `json:"email"`
+	Phone     string         `json:"phone"`
+	Role      string         `json:"role"`
+	UserID    sql.NullString `json:"user_id"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+type ClientContract struct {
+	ID              string         `json:"id"`
+	TenantID        string         `json:"tenant_id"`
+	ClientID        string         `json:"client_id"`
+	AgreementNumber string         `json:"agreement_number"`
+	Name            string         `json:"name"`
+	ValidFrom       time.Time      `json:"valid_from"`
+	ValidTo         sql.NullTime   `json:"valid_to"`
+	RateCardID      sql.NullString `json:"rate_card_id"`
+	Status          string         `json:"status"`
+	Notes           string         `json:"notes"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
 type CoachingAssignment struct {
@@ -799,10 +848,11 @@ type CustomerQuote struct {
 }
 
 type CustomerUser struct {
-	ID         string `json:"id"`
-	CustomerID string `json:"customer_id"`
-	UserID     string `json:"user_id"`
-	CreatedAt  string `json:"created_at"`
+	ID         string         `json:"id"`
+	CustomerID string         `json:"customer_id"`
+	UserID     string         `json:"user_id"`
+	CreatedAt  string         `json:"created_at"`
+	ClientID   sql.NullString `json:"client_id"`
 }
 
 type DeviceQuarantine struct {
@@ -1845,6 +1895,7 @@ type FreightRateCard struct {
 	IsActive             int64          `json:"is_active"`
 	CreatedAt            time.Time      `json:"created_at"`
 	UpdatedAt            time.Time      `json:"updated_at"`
+	ClientID             sql.NullString `json:"client_id"`
 }
 
 type FuelCard struct {
@@ -2274,6 +2325,7 @@ type Invoice struct {
 	SignedQr       sql.NullString `json:"signed_qr"`
 	EwbNumber      sql.NullString `json:"ewb_number"`
 	IrnCancelledAt sql.NullTime   `json:"irn_cancelled_at"`
+	ClientID       sql.NullString `json:"client_id"`
 }
 
 type InvoiceLineItem struct {

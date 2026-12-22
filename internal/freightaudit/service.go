@@ -36,6 +36,7 @@ func (s *Service) CreateRateCard(ctx context.Context, tenantID string, in Create
 		Name:                 strings.TrimSpace(in.Name),
 		VendorID:             in.VendorID,
 		CustomerID:           in.CustomerID,
+		ClientID:             in.ClientID,
 		RouteID:              in.RouteID,
 		VehicleType:          strings.ToUpper(strings.TrimSpace(in.VehicleType)),
 		BillingBasis:         in.BillingBasis,
@@ -96,6 +97,9 @@ func (s *Service) UpdateRateCard(ctx context.Context, tenantID, id string, in Up
 	}
 	if in.IsActive != nil {
 		rc.IsActive = *in.IsActive
+	}
+	if in.ClientID != nil {
+		rc.ClientID = in.ClientID
 	}
 	rc.UpdatedAt = time.Now().UTC()
 

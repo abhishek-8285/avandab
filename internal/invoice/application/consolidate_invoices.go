@@ -159,8 +159,9 @@ func (uc *ConsolidateInvoicesUseCase) Execute(ctx context.Context, cmd Consolida
 		INSERT INTO invoices (
 			id, invoice_number, booking_id, customer_id, trip_id,
 			subtotal, tax, cgst, sgst, igst, discount, total,
-			payment_status, status, due_date, tenant_id, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, 0, 0, 0, 0, 0, 0, 0, 'pending', 'outstanding', $6, $7, $8, $9)
+			payment_status, status, due_date, tenant_id, client_id, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, 0, 0, 0, 0, 0, 0, 0, 'pending', 'outstanding', $6, $7,
+			(SELECT client_id FROM bookings WHERE id = $3 AND tenant_id = $7), $8, $9)
 	`, invoiceUUID, invoiceNumber, primaryBookingID, cmd.CustomerID, primaryTripID,
 		dueDate.Format("2006-01-02 15:04:05"), tenantID, invoiceDate, invoiceDate)
 	if err != nil {

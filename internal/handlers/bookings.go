@@ -17,6 +17,7 @@ import (
 	"transport-app/internal/auth"
 	bookingapp "transport-app/internal/booking/application"
 	bookingagg "transport-app/internal/booking/domain/aggregate"
+	clientapp "transport-app/internal/client"
 	"transport-app/internal/domain"
 	entitlementApp "transport-app/internal/entitlement/application"
 	"transport-app/internal/httpx"
@@ -68,7 +69,8 @@ func (h *BookingHandlers) init() {
 		metering := entitlementApp.NewService(h.DB)
 		h.createUC = bookingapp.NewCreateBookingUseCase(uowImpl, idGenImpl, clockImpl).
 			WithOperationGate(metering).
-			WithUsageMeter(metering)
+			WithUsageMeter(metering).
+			WithClientContractGate(clientapp.NewService(h.DB))
 		h.confirmUC = bookingapp.NewConfirmBookingUseCase(uowImpl, clockImpl)
 		h.cancelUC = bookingapp.NewCancelBookingUseCase(uowImpl, clockImpl).
 			WithUsageMeter(metering)
@@ -144,10 +146,11 @@ func (h *BookingHandlers) New(w http.ResponseWriter, r *http.Request) {
 	session, _ := h.getUserFromContext(r)
 	customers, _, _ := h.Services.Customers.ListCustomers(r.Context(), "", 1000, 0)
 	routes, _, _ := h.Services.Routes.ListRoutes(r.Context(), "", 1000, 0)
+	clients, _, _ := clientapp.NewService(h.DB).List(r.Context(), string(shared.TenantIDFromContext(r.Context())), clientapp.Filter{Limit: 1000})
 	h.renderForm(w, r, "booking_edit.html", PageData{
 		Title: "New Booking",
 		User:  session,
-		Extra: map[string]interface{}{"Customers": customers, "Routes": routes, "IdempotencyKey": uuid.NewString()},
+		Extra: map[string]interface{}{"Customers": customers, "Routes": routes, "Clients": clients, "IdempotencyKey": uuid.NewString()},
 	})
 }
 
@@ -169,11 +172,12 @@ func (h *BookingHandlers) renderBookingCreateError(w http.ResponseWriter, r *htt
 	session, _ := h.getUserFromContext(r)
 	customers, _, _ := h.Services.Customers.ListCustomers(r.Context(), "", 1000, 0)
 	routes, _, _ := h.Services.Routes.ListRoutes(r.Context(), "", 1000, 0)
+	clients, _, _ := clientapp.NewService(h.DB).List(r.Context(), string(shared.TenantIDFromContext(r.Context())), clientapp.Filter{Limit: 1000})
 	h.renderForm(w, r, "booking_edit.html", PageData{
 		Title:      "New Booking",
 		User:       session,
 		FlashError: flash,
-		Extra:      map[string]interface{}{"Customers": customers, "Routes": routes, "IdempotencyKey": idemKey},
+		Extra:      map[string]interface{}{"Customers": customers, "Routes": routes, "Clients": clients, "IdempotencyKey": idemKey},
 	})
 }
 
@@ -204,6 +208,7 @@ func (h *BookingHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	_, err := h.createUC.Execute(r.Context(), bookingapp.CreateBookingCommand{
 		TenantID:       tenantID,
 		CustomerID:     customerID,
+		ClientID:       r.PostFormValue("client_id"),
 		RouteID:        routeID,
 		PickupDate:     r.PostFormValue("pickup_date"),
 		VehicleType:    r.PostFormValue("vehicle_type"),

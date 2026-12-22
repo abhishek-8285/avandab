@@ -28,6 +28,18 @@
                             </select>
                         </div>
 
+                        {{if .Clients}}
+                        <div>
+                            <label for="client_id" class="block text-eyebrow text-text-muted mb-1.5">3PL client (optional)</label>
+                            <select id="client_id" name="client_id" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition">
+                                <option value="">No client</option>
+                                {{range .Clients}}
+                                <option value="{{.ID}}">{{.Code}} · {{.Name}}</option>
+                                {{end}}
+                            </select>
+                        </div>
+                        {{end}}
+
                         <div>
                             <label for="route_id" class="block text-eyebrow text-text-muted mb-1.5">{{t "bk.label_route"}}</label>
                             <select id="route_id" name="route_id" required class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition">

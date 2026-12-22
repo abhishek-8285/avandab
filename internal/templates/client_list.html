@@ -1,0 +1,45 @@
+<div class="flex flex-col gap-5">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold text-on-surface">3PL Clients</h1>
+            <p class="text-sm text-secondary mt-1">Client hierarchy, agreements and white-label portal branding.</p>
+        </div>
+    </div>
+
+    <form method="get" action="/clients" class="flex flex-wrap items-center gap-2 bg-surface-container-lowest border border-border-subtle rounded-xl p-3">
+        <input type="search" name="q" value="{{.Query}}" placeholder="Search code or name" class="input input-sm w-64">
+        <select name="status" class="select select-sm">
+            <option value="" {{if eq .StatusFilter ""}}selected{{end}}>All</option>
+            <option value="active" {{if eq .StatusFilter "active"}}selected{{end}}>Active</option>
+            <option value="inactive" {{if eq .StatusFilter "inactive"}}selected{{end}}>Inactive</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+    </form>
+
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <table class="table table-zebra w-full">
+            <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>Name</th>
+                    <th>Billing cycle</th>
+                    <th>Credit limit</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Clients}}
+                <tr>
+                    <td class="font-mono text-xs">{{.Code}}</td>
+                    <td><a class="link link-hover font-medium" href="/clients/{{.ID}}">{{.Name}}</a></td>
+                    <td>{{.BillingProfile.BillingCycle}}</td>
+                    <td class="tabular-nums">{{printf "%.2f" .BillingProfile.CreditLimit}}</td>
+                    <td><span class="badge badge-sm">{{.Status}}</span></td>
+                </tr>
+                {{else}}
+                <tr><td colspan="5" class="text-center text-secondary py-8">No clients yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

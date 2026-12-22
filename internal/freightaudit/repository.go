@@ -97,11 +97,11 @@ func (r *Repository) GetTripAuditData(ctx context.Context, tenantID, tripID stri
 
 func (r *Repository) CreateRateCard(ctx context.Context, rc *RateCard) error {
 	query := `INSERT INTO freight_rate_cards (
-		id, tenant_id, contract_number, name, vendor_id, customer_id, route_id, vehicle_type,
+		id, tenant_id, contract_number, name, vendor_id, customer_id, client_id, route_id, vehicle_type,
 		billing_basis, rate, min_charge, free_detention_hours, detention_rate_per_hour,
 		effective_from, effective_to, is_active, created_at, updated_at
 	) VALUES (
-		$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
+		$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
 	)`
 
 	isActiveInt := 1
@@ -110,7 +110,7 @@ func (r *Repository) CreateRateCard(ctx context.Context, rc *RateCard) error {
 	}
 
 	_, err := r.db.ExecContext(ctx, query,
-		rc.ID, rc.TenantID, rc.ContractNumber, rc.Name, rc.VendorID, rc.CustomerID, rc.RouteID, rc.VehicleType,
+		rc.ID, rc.TenantID, rc.ContractNumber, rc.Name, rc.VendorID, rc.CustomerID, rc.ClientID, rc.RouteID, rc.VehicleType,
 		string(rc.BillingBasis), rc.Rate, rc.MinCharge, rc.FreeDetentionHours, rc.DetentionRatePerHour,
 		rc.EffectiveFrom, rc.EffectiveTo, isActiveInt, rc.CreatedAt, rc.UpdatedAt,
 	)
@@ -125,19 +125,19 @@ func (r *Repository) CreateRateCard(ctx context.Context, rc *RateCard) error {
 
 func (r *Repository) GetRateCardByID(ctx context.Context, tenantID, id string) (*RateCard, error) {
 	query := `SELECT 
-		id, tenant_id, contract_number, name, vendor_id, customer_id, route_id, vehicle_type,
+		id, tenant_id, contract_number, name, vendor_id, customer_id, client_id, route_id, vehicle_type,
 		billing_basis, rate, min_charge, free_detention_hours, detention_rate_per_hour,
 		effective_from, effective_to, is_active, created_at, updated_at
 	FROM freight_rate_cards
 	WHERE tenant_id = $1 AND id = $2`
 
 	var rc RateCard
-	var vendorID, customerID, routeID sql.NullString
+	var vendorID, customerID, clientID, routeID sql.NullString
 	var effectiveTo sql.NullTime
 	var isActiveInt int
 
 	err := r.db.QueryRowContext(ctx, query, tenantID, id).Scan(
-		&rc.ID, &rc.TenantID, &rc.ContractNumber, &rc.Name, &vendorID, &customerID, &routeID, &rc.VehicleType,
+		&rc.ID, &rc.TenantID, &rc.ContractNumber, &rc.Name, &vendorID, &customerID, &clientID, &routeID, &rc.VehicleType,
 		&rc.BillingBasis, &rc.Rate, &rc.MinCharge, &rc.FreeDetentionHours, &rc.DetentionRatePerHour,
 		&rc.EffectiveFrom, &effectiveTo, &isActiveInt, &rc.CreatedAt, &rc.UpdatedAt,
 	)
@@ -154,6 +154,9 @@ func (r *Repository) GetRateCardByID(ctx context.Context, tenantID, id string) (
 	if customerID.Valid {
 		rc.CustomerID = &customerID.String
 	}
+	if clientID.Valid {
+		rc.ClientID = &clientID.String
+	}
 	if routeID.Valid {
 		rc.RouteID = &routeID.String
 	}
@@ -167,7 +170,7 @@ func (r *Repository) GetRateCardByID(ctx context.Context, tenantID, id string) (
 
 func (r *Repository) FindMatchingRateCard(ctx context.Context, tenantID string, routeID, vehicleType string) (*RateCard, error) {
 	query := `SELECT 
-		id, tenant_id, contract_number, name, vendor_id, customer_id, route_id, vehicle_type,
+		id, tenant_id, contract_number, name, vendor_id, customer_id, client_id, route_id, vehicle_type,
 		billing_basis, rate, min_charge, free_detention_hours, detention_rate_per_hour,
 		effective_from, effective_to, is_active, created_at, updated_at
 	FROM freight_rate_cards
@@ -183,12 +186,12 @@ func (r *Repository) FindMatchingRateCard(ctx context.Context, tenantID string, 
 	LIMIT 1`
 
 	var rc RateCard
-	var vendorID, customerID, rID sql.NullString
+	var vendorID, customerID, clientID, rID sql.NullString
 	var effectiveTo sql.NullTime
 	var isActiveInt int
 
 	err := r.db.QueryRowContext(ctx, query, tenantID, routeID, vehicleType, time.Now().UTC()).Scan(
-		&rc.ID, &rc.TenantID, &rc.ContractNumber, &rc.Name, &vendorID, &customerID, &rID, &rc.VehicleType,
+		&rc.ID, &rc.TenantID, &rc.ContractNumber, &rc.Name, &vendorID, &customerID, &clientID, &rID, &rc.VehicleType,
 		&rc.BillingBasis, &rc.Rate, &rc.MinCharge, &rc.FreeDetentionHours, &rc.DetentionRatePerHour,
 		&rc.EffectiveFrom, &effectiveTo, &isActiveInt, &rc.CreatedAt, &rc.UpdatedAt,
 	)
@@ -204,6 +207,9 @@ func (r *Repository) FindMatchingRateCard(ctx context.Context, tenantID string, 
 	}
 	if customerID.Valid {
 		rc.CustomerID = &customerID.String
+	}
+	if clientID.Valid {
+		rc.ClientID = &clientID.String
 	}
 	if rID.Valid {
 		rc.RouteID = &rID.String
@@ -229,6 +235,11 @@ func (r *Repository) ListRateCards(ctx context.Context, tenantID string, filter 
 	if filter.VehicleType != "" {
 		conditions = append(conditions, fmt.Sprintf("vehicle_type = $%d", argIdx))
 		args = append(args, filter.VehicleType)
+		argIdx++
+	}
+	if filter.ClientID != "" {
+		conditions = append(conditions, fmt.Sprintf("client_id = $%d", argIdx))
+		args = append(args, filter.ClientID)
 		argIdx++
 	}
 	if filter.ActiveOnly {
@@ -258,7 +269,7 @@ func (r *Repository) ListRateCards(ctx context.Context, tenantID string, filter 
 	}
 
 	query := fmt.Sprintf(`SELECT 
-		id, tenant_id, contract_number, name, vendor_id, customer_id, route_id, vehicle_type,
+		id, tenant_id, contract_number, name, vendor_id, customer_id, client_id, route_id, vehicle_type,
 		billing_basis, rate, min_charge, free_detention_hours, detention_rate_per_hour,
 		effective_from, effective_to, is_active, created_at, updated_at
 	FROM freight_rate_cards
@@ -275,12 +286,12 @@ func (r *Repository) ListRateCards(ctx context.Context, tenantID string, filter 
 	var cards []RateCard
 	for rows.Next() {
 		var rc RateCard
-		var vendorID, customerID, routeID sql.NullString
+		var vendorID, customerID, clientID, routeID sql.NullString
 		var effectiveTo sql.NullTime
 		var isActiveInt int
 
 		if err := rows.Scan(
-			&rc.ID, &rc.TenantID, &rc.ContractNumber, &rc.Name, &vendorID, &customerID, &routeID, &rc.VehicleType,
+			&rc.ID, &rc.TenantID, &rc.ContractNumber, &rc.Name, &vendorID, &customerID, &clientID, &routeID, &rc.VehicleType,
 			&rc.BillingBasis, &rc.Rate, &rc.MinCharge, &rc.FreeDetentionHours, &rc.DetentionRatePerHour,
 			&rc.EffectiveFrom, &effectiveTo, &isActiveInt, &rc.CreatedAt, &rc.UpdatedAt,
 		); err != nil {
@@ -292,6 +303,9 @@ func (r *Repository) ListRateCards(ctx context.Context, tenantID string, filter 
 		}
 		if customerID.Valid {
 			rc.CustomerID = &customerID.String
+		}
+		if clientID.Valid {
+			rc.ClientID = &clientID.String
 		}
 		if routeID.Valid {
 			rc.RouteID = &routeID.String
@@ -312,8 +326,9 @@ func (r *Repository) ListRateCards(ctx context.Context, tenantID string, filter 
 func (r *Repository) UpdateRateCard(ctx context.Context, rc *RateCard) error {
 	query := `UPDATE freight_rate_cards SET
 		name = $1, rate = $2, min_charge = $3, free_detention_hours = $4,
-		detention_rate_per_hour = $5, effective_to = $6, is_active = $7, updated_at = $8
-	WHERE tenant_id = $9 AND id = $10`
+		detention_rate_per_hour = $5, effective_to = $6, is_active = $7, updated_at = $8,
+		client_id = $9
+	WHERE tenant_id = $10 AND id = $11`
 
 	isActiveInt := 1
 	if !rc.IsActive {
@@ -322,7 +337,7 @@ func (r *Repository) UpdateRateCard(ctx context.Context, rc *RateCard) error {
 
 	res, err := r.db.ExecContext(ctx, query,
 		rc.Name, rc.Rate, rc.MinCharge, rc.FreeDetentionHours,
-		rc.DetentionRatePerHour, rc.EffectiveTo, isActiveInt, rc.UpdatedAt,
+		rc.DetentionRatePerHour, rc.EffectiveTo, isActiveInt, rc.UpdatedAt, rc.ClientID,
 		rc.TenantID, rc.ID,
 	)
 	if err != nil {

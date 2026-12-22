@@ -450,6 +450,9 @@ func (h *FreightAuditHandlers) WebCreateRateCard(w http.ResponseWriter, r *http.
 		FreeDetentionHours:   freeDetention,
 		DetentionRatePerHour: detentionRate,
 	}
+	if clientID := strings.TrimSpace(r.FormValue("client_id")); clientID != "" {
+		in.ClientID = &clientID
+	}
 
 	if _, err := h.service().CreateRateCard(r.Context(), tenantID, in); err != nil {
 		h.renderError(w, http.StatusInternalServerError, "Failed to create rate card", err.Error(), user)
@@ -643,6 +646,7 @@ func (h *FreightAuditHandlers) APIListRateCards(w http.ResponseWriter, r *http.R
 	filter := freightaudit.RateCardFilter{
 		RouteID:     r.URL.Query().Get("route_id"),
 		VehicleType: r.URL.Query().Get("vehicle_type"),
+		ClientID:    r.URL.Query().Get("client_id"),
 		ActiveOnly:  r.URL.Query().Get("active_only") == "true",
 		Search:      r.URL.Query().Get("search"),
 		Limit:       limit,
