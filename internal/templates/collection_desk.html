@@ -4,13 +4,20 @@
             <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">Collections</h1>
             <p class="text-sm text-secondary mt-1">Dunning desk for overdue invoices: cases, promises and outcomes.</p>
         </div>
-        {{if can .User "settings" "update"}}
-        <form method="POST" action="/collections/sweep" class="shrink-0">
-            <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">
-                Run overdue sweep
-            </button>
-        </form>
-        {{end}}
+        <div class="flex items-center gap-2 shrink-0">
+            {{if can .User "invoices" "update"}}
+            <a href="/collections/links/new" class="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border-subtle bg-surface-container text-sm font-semibold text-on-surface hover:bg-surface-container-high transition">
+                New payment link
+            </a>
+            {{end}}
+            {{if can .User "settings" "update"}}
+            <form method="POST" action="/collections/sweep" class="shrink-0">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition cursor-pointer">
+                    Run overdue sweep
+                </button>
+            </form>
+            {{end}}
+        </div>
     </div>
 
     {{if .Error}}<div role="alert" class="rounded-xl border border-alert-line bg-alert-soft px-4 py-3 text-sm text-alert-strong">{{.Error}}</div>{{end}}

@@ -610,6 +610,50 @@ type CollectionOutcome struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type CollectionPaymentLink struct {
+	ID               string       `json:"id"`
+	TenantID         string       `json:"tenant_id"`
+	CustomerID       string       `json:"customer_id"`
+	LinkCode         string       `json:"link_code"`
+	Status           string       `json:"status"`
+	AllocationMode   string       `json:"allocation_mode"`
+	TotalMinor       int64        `json:"total_minor"`
+	PaidMinor        int64        `json:"paid_minor"`
+	TdsMinor         int64        `json:"tds_minor"`
+	OpenBalanceMinor int64        `json:"open_balance_minor"`
+	DisputeReason    string       `json:"dispute_reason"`
+	RejectionReason  string       `json:"rejection_reason"`
+	ExpiresAt        sql.NullTime `json:"expires_at"`
+	CreatedBy        string       `json:"created_by"`
+	CreatedAt        time.Time    `json:"created_at"`
+	UpdatedAt        time.Time    `json:"updated_at"`
+}
+
+type CollectionPaymentLinkAllocation struct {
+	ID          string    `json:"id"`
+	TenantID    string    `json:"tenant_id"`
+	LinkID      string    `json:"link_id"`
+	BillID      string    `json:"bill_id"`
+	InvoiceID   string    `json:"invoice_id"`
+	AmountMinor int64     `json:"amount_minor"`
+	TdsMinor    int64     `json:"tds_minor"`
+	CashMinor   int64     `json:"cash_minor"`
+	Mode        string    `json:"mode"`
+	Reference   string    `json:"reference"`
+	RecordedBy  string    `json:"recorded_by"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type CollectionPaymentLinkBill struct {
+	ID             string `json:"id"`
+	TenantID       string `json:"tenant_id"`
+	LinkID         string `json:"link_id"`
+	InvoiceID      string `json:"invoice_id"`
+	AmountDueMinor int64  `json:"amount_due_minor"`
+	AllocatedMinor int64  `json:"allocated_minor"`
+	Position       int64  `json:"position"`
+}
+
 type CollectionRun struct {
 	ID            string         `json:"id"`
 	TenantID      string         `json:"tenant_id"`
@@ -625,6 +669,20 @@ type CollectionRun struct {
 	TriggeredBy   string         `json:"triggered_by"`
 	LastError     sql.NullString `json:"last_error"`
 	CreatedAt     time.Time      `json:"created_at"`
+}
+
+type CollectionTdsReceivable struct {
+	ID          string         `json:"id"`
+	TenantID    string         `json:"tenant_id"`
+	CustomerID  string         `json:"customer_id"`
+	LinkID      sql.NullString `json:"link_id"`
+	InvoiceID   sql.NullString `json:"invoice_id"`
+	Section     string         `json:"section"`
+	AmountMinor int64          `json:"amount_minor"`
+	Status      string         `json:"status"`
+	Note        string         `json:"note"`
+	CreatedAt   time.Time      `json:"created_at"`
+	RealizedAt  sql.NullTime   `json:"realized_at"`
 }
 
 type CommOutbox struct {
