@@ -33,12 +33,18 @@ tar -czf - internal/templates internal/static | ssh "${TARGET_HOST}" "tar -xzf -
 # Material-symbols font stack removed same day (never rendered anything).
 ssh "${TARGET_HOST}" "rm -f ${REMOTE_DIR}/internal/static/js/router.js ${REMOTE_DIR}/internal/static/js/datastar.js ${REMOTE_DIR}/internal/static/css/material-symbols.css ${REMOTE_DIR}/internal/static/css/material-icons.css ${REMOTE_DIR}/internal/static/fonts/material-symbols-outlined.woff2 ${REMOTE_DIR}/internal/static/fonts/material-icons.woff2"
 
-echo "==> [5/6] Performing binary swap and service restart..."
-ssh "${TARGET_HOST}" "sudo systemctl stop avandab && mv -f ${REMOTE_DIR}/bin/server.new ${REMOTE_DIR}/bin/server && sudo systemctl start avandab && systemctl is-active avandab"
+echo "==> [5/6] Backing up the database and swapping the binary..."
+# Migrations run at startup, so a failed one leaves the service down
+# (2026-12-22: migration 191 could not apply and avandab.com served 502).
+# Take a DB backup and keep the previous binary before swapping.
+ssh "${TARGET_HOST}" "cd ${REMOTE_DIR} && if command -v sqlite3 >/dev/null && [ -f transport.db ]; then sqlite3 transport.db \".backup transport.db.pre-deploy-\$(date +%Y%m%d-%H%M%S)\"; fi; cp -f bin/server bin/server.prev 2>/dev/null || true"
+ssh "${TARGET_HOST}" "sudo systemctl stop avandab && mv -f ${REMOTE_DIR}/bin/server.new ${REMOTE_DIR}/bin/server && sudo systemctl start avandab"
 
 echo "==> [6/6] Verifying health status..."
-ssh "${TARGET_HOST}" '
-for i in {1..15}; do
+# Startup runs the migration chain; a slow migration is not a failure, so
+# wait up to two minutes before deciding.
+if ssh "${TARGET_HOST}" '
+for i in $(seq 1 120); do
   if curl -sf http://localhost:8080/health > /dev/null; then
     echo "Health check passed!"
     exit 0
@@ -47,6 +53,11 @@ for i in {1..15}; do
 done
 echo "Health check timed out!" >&2
 exit 1
-'
-
-echo "==> Deploy complete! Service active and health check passed."
+'; then
+  echo "==> Deploy complete! Service active and health check passed."
+else
+  echo "!! Health check failed - rolling back to the previous binary..." >&2
+  ssh "${TARGET_HOST}" "sudo systemctl stop avandab && mv -f ${REMOTE_DIR}/bin/server.prev ${REMOTE_DIR}/bin/server && sudo systemctl start avandab && systemctl is-active avandab" >&2 || true
+  echo "!! Rolled back. If the database was mid-migration, restore the newest ${REMOTE_DIR}/transport.db.pre-deploy-* backup before trusting it." >&2
+  exit 1
+fi
