@@ -26,7 +26,25 @@ read-only audit agents, one per product family.
 | ERP / money / accounting | 23 | 6 | 16 | 1 | 0 |
 | TMS / operations documents | 29 | 10 | 16 | 1 | 2 |
 | Video / coaching / tyres / lockdown | 30 | 9 | 15 | 4 | 2 |
-| **Total** | **129** | **56** | **63** | **6** | **4** |
+| **Total at audit** | **129** | **56** | **63** | **6** | **4** |
+
+### Progress since the audit (implementation waves)
+
+21 rows moved to COMPLETED: GSTR-1 file, evidence archive, TPMS, auto-coaching,
+30-day monitoring, AI ePOD agent, order intake, forged-document detection,
+HOS engine, GPS cornering, AI reports, route/truck P&L, driver payroll, TAT
+prediction, predictive maintenance, 3PL client hierarchy, LR document chain,
+Zoho sync, UPI/RTGS/bulk payouts, fill-rate optimizer, multi-bill collections
+with TDS.
+
+| Family | Rows | Completed | Partial | Seam-only | Absent |
+|---|---|---|---|---|---|
+| **Total now** | **129** | **77** | **48** | **3** | **1** |
+
+The remaining rows are hardware/credential-bound (camera detection models and
+talkback, live media server, telephony/TTS, IRNSS, certified devices) or deep
+product decisions (AI control-tower decisioning, truck routing profile,
+multi-network IoT). See `docs/STUB-INVENTORY.md` for the external boundary.
 
 ## Backlog: everything not COMPLETED (73 rows)
 
