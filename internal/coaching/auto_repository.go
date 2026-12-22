@@ -82,20 +82,23 @@ func (r *SQLRepository) CountRecentAutoAssignments(ctx context.Context, tenantID
 // CountEventTypeAssignmentsSince counts assignments already triggered by an
 // event of the same type, for the per-event-type cooldown.
 func (r *SQLRepository) CountEventTypeAssignmentsSince(ctx context.Context, tenantID, driverID, source, eventType string, since time.Time) (int, error) {
-	var sub string
+	var query string
 	switch source {
 	case RiskSourceVideo:
-		sub = `SELECT id FROM video_safety_events WHERE event_type = $4`
+		query = `
+		SELECT COUNT(*) FROM coaching_assignments a
+		WHERE a.tenant_id = $1 AND a.driver_id = $2 AND a.created_at >= $3
+		  AND a.trigger_event_id IN (SELECT id FROM video_safety_events WHERE event_type = $4)`
 	case RiskSourceBehaviour:
-		sub = `SELECT id FROM driver_behaviour_events WHERE UPPER(event_type) = $4`
+		query = `
+		SELECT COUNT(*) FROM coaching_assignments a
+		WHERE a.tenant_id = $1 AND a.driver_id = $2 AND a.created_at >= $3
+		  AND a.trigger_event_id IN (SELECT id FROM driver_behaviour_events WHERE UPPER(event_type) = $4)`
 	default:
 		return 0, nil
 	}
 	var n int
-	err := r.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM coaching_assignments a
-		WHERE a.tenant_id = $1 AND a.driver_id = $2 AND a.created_at >= $3
-		  AND a.trigger_event_id IN (`+sub+`)`,
+	err := r.db.QueryRowContext(ctx, query,
 		tenantID, driverID, dbTimestamp(since), eventType).Scan(&n)
 	return n, err
 }

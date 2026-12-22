@@ -209,7 +209,7 @@ func (s *Service) claimPosting(ctx context.Context, id string, now time.Time) (b
 func (s *Service) processClaimedPosting(ctx context.Context, id string, now time.Time) error {
 	var (
 		tenantID, sourceTable, sourceID, payload string
-		attempts                                int
+		attempts                                 int
 	)
 	err := s.db.QueryRowContext(ctx,
 		`SELECT tenant_id, source_table, source_id, payload, attempts

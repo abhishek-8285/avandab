@@ -360,8 +360,8 @@ func (s *AIService) decide(ctx context.Context, tenantID, id, admin, status, rea
 		UPDATE pnl_ai_reports
 		SET status = $1, approved_by = $2, rejected_reason = $3,
 		    approved_at = COALESCE($6, approved_at), updated_at = CURRENT_TIMESTAMP
-		WHERE id = $4 AND tenant_id = $5 AND status = '`+AIReportPending+`'`,
-		append(args, approvedAt)...)
+		WHERE id = $4 AND tenant_id = $5 AND status = $7`,
+		append(args, approvedAt, AIReportPending)...)
 	if err != nil {
 		return nil, err
 	}

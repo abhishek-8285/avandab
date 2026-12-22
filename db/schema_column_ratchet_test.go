@@ -33,10 +33,10 @@ var maxColumns = map[string]int{
 	// 27 -> 30 (00197/00200): preferred_language and the coaching consent
 	// flags are driver profile facts read on every assignment; a satellite
 	// would add a join to every driver lookup for three scalars.
-	"Driver":                30,
-	"TripStop":              29,
-	"Tyre":                  28,
-	"TelemetryPosition":     26,
+	"Driver":            30,
+	"TripStop":          29,
+	"Tyre":              28,
+	"TelemetryPosition": 26,
 	// 26 -> 27 (00244): client_id is the 3PL client link read on every
 	// invoice list/statement; a satellite would add a join to each of those
 	// reads for one nullable scalar.
