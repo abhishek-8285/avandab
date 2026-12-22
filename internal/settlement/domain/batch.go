@@ -38,6 +38,10 @@ var (
 	// ErrBatchPayoutExists blocks rejecting a failed batch whose payout was
 	// already dispatched: its source rows must stay locked until reconciled.
 	ErrBatchPayoutExists = errors.New("settlement batch already has a payout instruction")
+	// ErrBatchPayoutPartial reports a bulk approval where at least one item
+	// failed. Successful items are already paid and stay linked; the batch is
+	// retryable and retries converge per item by idempotency key.
+	ErrBatchPayoutPartial = errors.New("settlement bulk payout partially failed")
 )
 
 // CanTransitionTo enforces the batch state machine:
@@ -128,20 +132,37 @@ type SettlementBatch struct {
 	CreatedAt   time.Time             `json:"created_at"`
 	UpdatedAt   time.Time             `json:"updated_at"`
 	Lines       []SettlementBatchLine `json:"lines,omitempty"`
+	// Items carries the per-payee outcome of a bulk approval. It is a
+	// response view, not persisted.
+	Items []BatchItemResult `json:"items,omitempty"`
+}
+
+// BatchItemResult is the per-payee outcome of approving a bulk batch.
+type BatchItemResult struct {
+	LineID   string `json:"line_id"`
+	PayeeID  string `json:"payee_id"`
+	PayoutID string `json:"payout_id,omitempty"`
+	Mode     string `json:"mode,omitempty"`
+	Status   string `json:"status"`
+	Error    string `json:"error,omitempty"`
 }
 
 // SettlementBatchLine is an immutable snapshot of one source money movement.
 type SettlementBatchLine struct {
-	ID                  string    `json:"id"`
-	TenantID            string    `json:"tenant_id"`
-	BatchID             string    `json:"batch_id"`
-	PayoutInstructionID string    `json:"payout_instruction_id,omitempty"`
-	SourceType          string    `json:"source_type"`
-	SourceRef           string    `json:"source_ref"`
-	Description         string    `json:"description"`
-	AmountMinor         int64     `json:"amount_minor"`
-	Currency            string    `json:"currency"`
-	CreatedAt           time.Time `json:"created_at"`
+	ID                  string `json:"id"`
+	TenantID            string `json:"tenant_id"`
+	BatchID             string `json:"batch_id"`
+	PayoutInstructionID string `json:"payout_instruction_id,omitempty"`
+	SourceType          string `json:"source_type"`
+	SourceRef           string `json:"source_ref"`
+	Description         string `json:"description"`
+	AmountMinor         int64  `json:"amount_minor"`
+	Currency            string `json:"currency"`
+	// PayoutMode / PayoutVPA snapshot the per-payee rail choice of a bulk
+	// batch so a retry pays the same destination with the same mode.
+	PayoutMode string    `json:"payout_mode,omitempty"`
+	PayoutVPA  string    `json:"payout_vpa,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // BatchSource is one read-only money movement pulled into a batch.
@@ -167,6 +188,13 @@ const batchNumberSep = "|"
 func BuildBatchNumber(payeeID string, from, to time.Time) string {
 	return fmt.Sprintf("SB|%s|%s|%s", payeeID, from.Format("20060102"), to.Format("20060102"))
 }
+
+// BulkBatchPrefix marks a batch whose lines each pay one payee: one checker
+// approval, N payout instructions, per-item results.
+const BulkBatchPrefix = "BULK|"
+
+// IsBulkBatchNumber reports whether the batch is a multi-payee bulk batch.
+func IsBulkBatchNumber(number string) bool { return strings.HasPrefix(number, BulkBatchPrefix) }
 
 // ParseBatchNumber reverses BuildBatchNumber. ok is false for foreign formats.
 func ParseBatchNumber(number string) (payeeID string, from, to time.Time, ok bool) {
@@ -211,6 +239,9 @@ type SettlementBatchRepository interface {
 
 	// LinkPayoutInstruction stamps payout_instructions.settlement_batch_id.
 	LinkPayoutInstruction(ctx context.Context, tenantID, batchID, payoutID string) error
+	// LinkLinePayout stamps settlement_batch_lines.payout_instruction_id for
+	// one bulk item so a retry never pays it again.
+	LinkLinePayout(ctx context.Context, tenantID, lineID, payoutID string) error
 	// HasPayoutInstruction reports whether a payout was already created for
 	// the batch (money may have moved even when the local state says failed).
 	HasPayoutInstruction(ctx context.Context, tenantID, batchID string) (bool, error)

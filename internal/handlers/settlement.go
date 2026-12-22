@@ -67,6 +67,7 @@ func (h *SettlementHandlers) Mount(r chi.Router) {
 	batchRoutes := func(sub chi.Router) {
 		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "read")).Get("/", h.ListBatches)
 		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "write")).Post("/", h.CreateBatch)
+		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "write")).Post("/bulk", h.CreateBulkBatch)
 		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "read")).Get("/{id}", h.GetBatch)
 		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "approve")).Post("/{id}/approve", h.ApproveBatch)
 		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "approve")).Post("/{id}/reject", h.RejectBatch)

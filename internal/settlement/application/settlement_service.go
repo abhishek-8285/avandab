@@ -372,12 +372,17 @@ func (s *SettlementAppService) GetDriverWallet(ctx context.Context, tenantID, dr
 type InitiatePayoutRequest struct {
 	IdempotencyKey string  `json:"idempotency_key"`
 	Amount         float64 `json:"amount"`
+	// Mode selects the rail: IMPS (default), NEFT, RTGS or UPI. UPI pays to
+	// VPA; the other modes use the driver's verified bank account.
+	Mode string `json:"mode,omitempty"`
+	VPA  string `json:"vpa,omitempty"`
 }
 
 type PayoutResponse struct {
 	PayoutID       string              `json:"payout_id"`
 	DriverID       string              `json:"driver_id"`
 	Amount         float64             `json:"amount"`
+	Mode           string              `json:"mode,omitempty"`
 	Status         domain.PayoutStatus `json:"status"`
 	IdempotencyKey string              `json:"idempotency_key"`
 	IsDuplicate    bool                `json:"is_duplicate,omitempty"`
@@ -395,12 +400,20 @@ func (s *SettlementAppService) InitiatePayout(ctx context.Context, tenantID, dri
 	if req.IdempotencyKey == "" {
 		return nil, errors.New("idempotency_key is required")
 	}
+	mode := payout.NormalizeMode(payout.Mode(req.Mode))
+	if !mode.Valid() {
+		return nil, fmt.Errorf("%w: %q", payout.ErrInvalidMode, req.Mode)
+	}
+	if mode.IsUPI() && req.VPA == "" {
+		return nil, errors.New("vpa is required for UPI payouts")
+	}
 
 	duplicateOf := func(existing *domain.PayoutInstruction) *PayoutResponse {
 		return &PayoutResponse{
 			PayoutID:       existing.ID,
 			DriverID:       existing.DriverID,
 			Amount:         existing.Amount,
+			Mode:           string(mode),
 			Status:         existing.Status,
 			IdempotencyKey: existing.IdempotencyKey,
 			IsDuplicate:    true,
@@ -494,6 +507,7 @@ func (s *SettlementAppService) InitiatePayout(ctx context.Context, tenantID, dri
 			PayoutID:       payout.ID,
 			DriverID:       driverID,
 			Amount:         payout.Amount,
+			Mode:           string(mode),
 			Status:         payout.Status,
 			IdempotencyKey: payout.IdempotencyKey,
 			IsDuplicate:    false,
@@ -513,7 +527,7 @@ func (s *SettlementAppService) InitiatePayout(ctx context.Context, tenantID, dri
 	// already debited; a provider failure is compensated below (failed status +
 	// reversal credit), never silently retried.
 	if resp != nil && !resp.IsDuplicate {
-		if derr := s.dispatchPayout(ctx, tenantID, resp.PayoutID, driverID, payoutAccountID, req.Amount); derr != nil {
+		if derr := s.dispatchPayout(ctx, tenantID, resp.PayoutID, driverID, payoutAccountID, req.Amount, mode, req.VPA); derr != nil {
 			return resp, derr
 		}
 		// Reflect the rail outcome (processing/failed) in the API response.

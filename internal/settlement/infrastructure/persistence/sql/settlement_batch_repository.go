@@ -90,10 +90,12 @@ func (r *SQLSettlementBatchRepository) AddLine(ctx context.Context, tenantID str
 	_, err := r.q(ctx).ExecContext(ctx, `
 		INSERT INTO settlement_batch_lines (
 			id, tenant_id, batch_id, payout_instruction_id, source_type,
-			source_ref, description, amount_minor, currency, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			source_ref, description, amount_minor, currency, payout_mode,
+			payout_vpa, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		l.ID, tenantID, l.BatchID, payoutID, l.SourceType,
-		l.SourceRef, l.Description, l.AmountMinor, l.Currency, l.CreatedAt)
+		l.SourceRef, l.Description, l.AmountMinor, l.Currency,
+		l.PayoutMode, l.PayoutVPA, l.CreatedAt)
 	return err
 }
 
@@ -176,7 +178,8 @@ func (r *SQLSettlementBatchRepository) GetBatchByNumber(ctx context.Context, ten
 func (r *SQLSettlementBatchRepository) loadLines(ctx context.Context, tenantID string, b *domain.SettlementBatch) error {
 	rows, err := r.q(ctx).QueryContext(ctx, `
 		SELECT id, tenant_id, batch_id, payout_instruction_id, source_type,
-		       source_ref, description, amount_minor, currency, created_at
+		       source_ref, description, amount_minor, currency, payout_mode,
+		       payout_vpa, created_at
 		FROM settlement_batch_lines
 		WHERE tenant_id = $1 AND batch_id = $2
 		ORDER BY created_at, id`, tenantID, b.ID)
@@ -188,7 +191,8 @@ func (r *SQLSettlementBatchRepository) loadLines(ctx context.Context, tenantID s
 		var l domain.SettlementBatchLine
 		var payoutID sql.NullString
 		if err := rows.Scan(&l.ID, &l.TenantID, &l.BatchID, &payoutID, &l.SourceType,
-			&l.SourceRef, &l.Description, &l.AmountMinor, &l.Currency, &l.CreatedAt); err != nil {
+			&l.SourceRef, &l.Description, &l.AmountMinor, &l.Currency,
+			&l.PayoutMode, &l.PayoutVPA, &l.CreatedAt); err != nil {
 			return err
 		}
 		if payoutID.Valid {
@@ -375,6 +379,21 @@ func (r *SQLSettlementBatchRepository) HasPayoutInstruction(ctx context.Context,
 		return false, err
 	}
 	return n > 0, nil
+}
+
+func (r *SQLSettlementBatchRepository) LinkLinePayout(ctx context.Context, tenantID, lineID, payoutID string) error {
+	res, err := r.q(ctx).ExecContext(ctx, `
+		UPDATE settlement_batch_lines
+		SET payout_instruction_id = $1
+		WHERE tenant_id = $2 AND id = $3`,
+		payoutID, tenantID, lineID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("settlement batch line %s not found for tenant", lineID)
+	}
+	return nil
 }
 
 func (r *SQLSettlementBatchRepository) LinkPayoutInstruction(ctx context.Context, tenantID, batchID, payoutID string) error {

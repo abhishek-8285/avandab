@@ -127,6 +127,30 @@ func (h *SettlementHandlers) CreateBatch(w http.ResponseWriter, r *http.Request)
 	httpx.JSON(w, http.StatusCreated, batch)
 }
 
+// CreateBulkBatch serves POST /api/v1/settlement-batches/bulk (JSON): N payees
+// in one batch that is approved once and paid per item.
+func (h *SettlementHandlers) CreateBulkBatch(w http.ResponseWriter, r *http.Request) {
+	tenantID, userID, ok := h.batchIdentity(r)
+	if !ok {
+		httpx.JSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
+	if !h.batchServiceOrError(w) {
+		return
+	}
+	var req settlementApp.PrepareBulkRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.JSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	batch, err := h.batchSvc.PrepareBulkBatch(r.Context(), tenantID, userID, req)
+	if err != nil {
+		httpx.JSON(w, batchErrorStatus(err), map[string]string{"error": err.Error()})
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, batch)
+}
+
 // GetBatch serves GET /api/v1/settlement-batches/{id} (JSON).
 func (h *SettlementHandlers) GetBatch(w http.ResponseWriter, r *http.Request) {
 	tenantID := string(shared.TenantIDFromContext(r.Context()))
@@ -157,6 +181,12 @@ func (h *SettlementHandlers) ApproveBatch(w http.ResponseWriter, r *http.Request
 	}
 	batch, err := h.batchSvc.ApproveBatch(r.Context(), tenantID, chi.URLParam(r, "id"), userID)
 	if err != nil {
+		// A partial bulk approval still returns per-item results: the caller
+		// needs to see which payees were paid and which can be retried.
+		if errors.Is(err, settlementDomain.ErrBatchPayoutPartial) {
+			httpx.JSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "batch": batch})
+			return
+		}
 		httpx.JSON(w, batchErrorStatus(err), map[string]string{"error": err.Error()})
 		return
 	}

@@ -39,6 +39,7 @@ func setupBatchTestDB(t *testing.T) *sql.DB {
 			source_type TEXT NOT NULL DEFAULT 'payout_instruction' CHECK (source_type IN ('payout_instruction','invoice','expense','adjustment','other')),
 			source_ref TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
 			amount_minor INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'INR',
+			payout_mode TEXT NOT NULL DEFAULT 'IMPS', payout_vpa TEXT NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL DEFAULT (datetime('now')),
 			UNIQUE (batch_id, source_ref))`,
 		`CREATE TABLE driver_expenses (

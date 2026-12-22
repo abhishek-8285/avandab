@@ -194,6 +194,10 @@ func (s *SettlementBatchService) ApproveBatch(ctx context.Context, tenantID, bat
 	}
 
 	prior := batch.Status
+	// Bulk batches pay one instruction per line under this single approval.
+	if domain.IsBulkBatchNumber(batch.BatchNumber) {
+		return s.approveBulk(ctx, tenantID, batch, prior)
+	}
 	payoutID, err := s.payBatch(ctx, batch)
 	if err != nil {
 		// A disabled/unconfigured rail is a retryable config state: keep the

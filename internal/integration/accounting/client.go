@@ -17,6 +17,13 @@ type Config struct {
 	Enabled  bool
 	Provider string
 	UseMock  bool
+	// Zoho Books OAuth. Live Zoho push fails closed when any is empty;
+	// TokenURL and OrganizationID are optional (region / multi-org).
+	ClientID       string
+	ClientSecret   string
+	RefreshToken   string
+	TokenURL       string
+	OrganizationID string
 }
 
 // ErrNotImplemented is returned by provider adapters that have no real

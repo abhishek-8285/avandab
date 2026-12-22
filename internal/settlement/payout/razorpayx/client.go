@@ -1,6 +1,6 @@
-// Package razorpayx is the RazorpayX payout rail (IMPS/NEFT bank payouts and
-// penny-drop account validation). Plain HTTP so it runs without the Razorpay
-// SDK and is fully testable with httptest.
+// Package razorpayx is the RazorpayX payout rail (IMPS/NEFT/RTGS bank payouts,
+// UPI VPA payouts and penny-drop account validation). Plain HTTP so it runs
+// without the Razorpay SDK and is fully testable with httptest.
 package razorpayx
 
 import (
@@ -52,9 +52,16 @@ func New(cfg Config) (*Client, error) {
 }
 
 // CreatePayout POSTs /v1/payouts. Idempotent by reference_id (our payout id).
+// The fund_account shape follows the mode: UPI pays to a VPA, IMPS/NEFT/RTGS
+// to the bank account.
 func (c *Client) CreatePayout(ctx context.Context, req payout.CreateRequest) (*payout.CreateResult, error) {
-	if req.AccountNumber == "" || req.IFSC == "" || req.HolderName == "" {
-		return nil, errors.New("payout account details are incomplete")
+	mode := payout.NormalizeMode(req.Mode)
+	if !mode.Valid() {
+		return nil, fmt.Errorf("%w: %q", payout.ErrInvalidMode, req.Mode)
+	}
+	fundAccount, err := fundAccountFor(mode, req.HolderName, req.AccountNumber, req.IFSC, req.VPA)
+	if err != nil {
+		return nil, err
 	}
 	amountPaise := int64(req.AmountINR*100 + 0.5)
 	if amountPaise <= 0 {
@@ -68,19 +75,12 @@ func (c *Client) CreatePayout(ctx context.Context, req payout.CreateRequest) (*p
 		"account_number":       c.cfg.AccountNumber,
 		"amount":               amountPaise,
 		"currency":             "INR",
-		"mode":                 "IMPS",
+		"mode":                 string(mode),
 		"purpose":              "payout",
 		"reference_id":         req.PayoutID,
 		"narration":            truncate(narration, 30),
 		"queue_if_low_balance": true,
-		"fund_account": map[string]any{
-			"account_type": "bank_account",
-			"bank_account": map[string]any{
-				"name":           req.HolderName,
-				"ifsc":           req.IFSC,
-				"account_number": req.AccountNumber,
-			},
-		},
+		"fund_account":         fundAccount,
 	}
 	var raw struct {
 		ID          string `json:"id"`
@@ -102,6 +102,31 @@ func (c *Client) CreatePayout(ctx context.Context, req payout.CreateRequest) (*p
 		Status:           normalizeStatus(raw.Status),
 		UTR:              raw.UTR,
 		FailureReason:    raw.FailureDesc,
+	}, nil
+}
+
+// fundAccountFor builds the RazorpayX fund_account object for a mode. UPI
+// needs only the VPA; every bank mode needs holder, account and IFSC.
+func fundAccountFor(mode payout.Mode, holder, accountNumber, ifsc, vpa string) (map[string]any, error) {
+	if mode.IsUPI() {
+		if vpa == "" {
+			return nil, errors.New("payout VPA is required for UPI")
+		}
+		return map[string]any{
+			"account_type": "vpa",
+			"vpa":          map[string]any{"address": vpa},
+		}, nil
+	}
+	if accountNumber == "" || ifsc == "" || holder == "" {
+		return nil, errors.New("payout account details are incomplete")
+	}
+	return map[string]any{
+		"account_type": "bank_account",
+		"bank_account": map[string]any{
+			"name":           holder,
+			"ifsc":           ifsc,
+			"account_number": accountNumber,
+		},
 	}, nil
 }
 

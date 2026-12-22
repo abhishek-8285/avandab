@@ -3,8 +3,10 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -13,6 +15,7 @@ import (
 
 	"transport-app/internal/auth"
 	settlementApp "transport-app/internal/settlement/application"
+	settlementDomain "transport-app/internal/settlement/domain"
 	settlementSQL "transport-app/internal/settlement/infrastructure/persistence/sql"
 	"transport-app/internal/shared"
 )
@@ -79,6 +82,49 @@ func TestSettlementBatchHandler_RBACDeniedVsAllowed(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest("POST", "/settlement-batches/sbat-h1/approve", nil))
 		assert.Equal(t, http.StatusForbidden, w.Code)
+	})
+}
+
+// Bulk create needs settlements:write; bulk approve needs settlements:approve.
+func TestSettlementBatchHandler_BulkRBAC(t *testing.T) {
+	db := newSettlementUITestDB(t)
+	body := `{"items":[{"payee_id":"drv-1","amount":250,"mode":"NEFT"}]}`
+
+	t.Run("bulk create denied without settlements:write", func(t *testing.T) {
+		r := newBatchDeskRouter(t, db, map[string]bool{}, "1")
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/api/v1/settlement-batches/bulk", nil)
+		r.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusForbidden, w.Code)
+	})
+
+	var batchID string
+	t.Run("bulk create allowed with settlements:write", func(t *testing.T) {
+		r := newBatchDeskRouter(t, db, map[string]bool{"u-1:settlements:write": true}, "1")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/settlement-batches/bulk", strings.NewReader(body)))
+		require.Equal(t, http.StatusCreated, w.Code)
+		var batch settlementDomain.SettlementBatch
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &batch))
+		assert.True(t, settlementDomain.IsBulkBatchNumber(batch.BatchNumber))
+		batchID = batch.ID
+		// The desk user created it; a checker must be someone else.
+		_, err := db.Exec(`UPDATE settlement_batches SET created_by = 'u-maker' WHERE id = ?`, batchID)
+		require.NoError(t, err)
+	})
+
+	t.Run("bulk approve denied without settlements:approve", func(t *testing.T) {
+		r := newBatchDeskRouter(t, db, map[string]bool{"u-1:settlements:read": true}, "1")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/settlement-batches/"+batchID+"/approve", nil))
+		assert.Equal(t, http.StatusForbidden, w.Code)
+	})
+
+	t.Run("bulk approve allowed but rail disabled", func(t *testing.T) {
+		r := newBatchDeskRouter(t, db, map[string]bool{"u-1:settlements:approve": true}, "1")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/settlement-batches/"+batchID+"/approve", nil))
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code, "permission must pass the gate; rail is the blocker")
 	})
 }
 
