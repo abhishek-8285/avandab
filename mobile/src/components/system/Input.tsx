@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TextInput, StyleSheet, TextInputProps } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing, FontSize} from '../../constants/theme';
+import { Colors, Radius, FontSize} from '../../constants/theme';
 
 interface Props extends TextInputProps {
   label: string;

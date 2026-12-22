@@ -34,17 +34,23 @@ export class UploadQueue {
     this.isProcessing = true;
 
     try {
-      const tasks = await localDocumentStore.getTasks();
-      const pendingTask = tasks.find(
-        (t) => t.state === 'QUEUED' || (t.state === 'RETRY_WAIT' && t.retryCount < t.maxRetries)
-      );
+      // Drain everything queued in this pass. `attempted` keeps a failed task
+      // from being retried immediately in the same loop (RETRY_WAIT is meant
+      // to wait for the next network/enqueue trigger).
+      const attempted = new Set<string>();
+      for (;;) {
+        const tasks = await localDocumentStore.getTasks();
+        const pendingTask = tasks.find(
+          (t) =>
+            !attempted.has(t.id) &&
+            (t.state === 'QUEUED' || (t.state === 'RETRY_WAIT' && t.retryCount < t.maxRetries))
+        );
 
-      if (!pendingTask) {
-        this.isProcessing = false;
-        return;
+        if (!pendingTask) break;
+
+        attempted.add(pendingTask.id);
+        await this.executeTask(pendingTask, token);
       }
-
-      await this.executeTask(pendingTask, token);
     } finally {
       this.isProcessing = false;
     }

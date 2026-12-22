@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Colors } from '../constants/theme';
-import { Linking, Platform, Alert } from 'react-native';
+import { Platform, Alert } from 'react-native';
 import { VoiceAnnouncement } from './voiceAnnouncement';
 import { getApiBaseURL } from '../constants/network';
 import { useAuthStore } from '../stores/authStore';

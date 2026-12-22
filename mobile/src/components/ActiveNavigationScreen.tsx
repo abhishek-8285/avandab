@@ -20,7 +20,7 @@ import { SOSButton } from './SOSButton';
 import { LiveDriverTrackingMap } from './LiveDriverTrackingMap';
 import { resolvePlaceCoords } from '../utils/geocode';
 import { Telemetry } from '../services/telemetry';
-import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
+import { Colors, Font, FontSize} from '../constants/theme';
 import { Trip } from '../types/api';
 
 

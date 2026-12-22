@@ -72,6 +72,7 @@ export function ManagerFleetScreen() {
         <View style={styles.searchBox}>
           <MaterialCommunityIcons name="magnify" size={20} color="#64748b" />
           <TextInput
+            accessibilityLabel="Search vehicles"
             style={styles.searchInput}
             placeholder="Search vehicle number or type..."
             placeholderTextColor="#94a3b8"
@@ -80,7 +81,7 @@ export function ManagerFleetScreen() {
             testID="fleet-search-input"
           />
           {search ? (
-            <TouchableOpacity onPress={() => setSearch('')}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setSearch('')}>
               <MaterialCommunityIcons name="close-circle" size={18} color="#94a3b8" />
             </TouchableOpacity>
           ) : null}
@@ -89,7 +90,7 @@ export function ManagerFleetScreen() {
         {/* Filter Pills */}
         <View style={styles.filterRow}>
           {(['all', 'available', 'in_transit', 'maintenance'] as const).map((filter) => (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               key={filter}
               style={[styles.filterPill, statusFilter === filter && styles.activeFilterPill]}
               onPress={() => setStatusFilter(filter)}

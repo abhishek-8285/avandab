@@ -3,12 +3,6 @@ import { StyleSheet, View, Text, TouchableOpacity, Linking } from 'react-native'
 import { WebView } from 'react-native-webview';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Font, Radius, FontSize} from '../constants/theme';
-import {
-  DEFAULT_DESTINATION_LATITUDE,
-  DEFAULT_DESTINATION_LONGITUDE,
-  DEFAULT_LATITUDE,
-  DEFAULT_LONGITUDE,
-} from '../constants/network';
 
 interface LiveDriverTrackingMapProps {
   driverLatitude: number;

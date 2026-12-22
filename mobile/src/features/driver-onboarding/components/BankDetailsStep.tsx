@@ -58,6 +58,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Account Holder Name (As per Bank)</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Account holder name"
         value={holder}
         onChangeText={setHolder}
         placeholder="e.g. Rajesh Kumar"
@@ -67,6 +68,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Bank Account Number</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Bank account number"
         value={accNum}
         onChangeText={setAccNum}
         placeholder="Enter bank account number"
@@ -78,6 +80,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Confirm Account Number</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Confirm bank account number"
         value={confirmAcc}
         onChangeText={setConfirmAcc}
         placeholder="Re-enter bank account number"
@@ -88,6 +91,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Bank IFSC Code</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="IFSC code"
         value={ifsc}
         onChangeText={(t) => setIfsc(t.toUpperCase())}
         placeholder="e.g. SBIN0001234"
@@ -98,6 +102,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Bank Name</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Bank name"
         value={bankName}
         onChangeText={setBankName}
         placeholder="e.g. State Bank of India"
@@ -105,10 +110,10 @@ export const BankDetailsStep: React.FC<Props> = ({
       />
 
       <View style={styles.btnRow}>
-        <TouchableOpacity style={styles.btnSecondary} onPress={onBack}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnSecondary} onPress={onBack}>
           <Text style={styles.btnSecondaryText}>← Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.btnPrimary} onPress={handleSave}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnPrimary} onPress={handleSave}>
           <Text style={styles.btnPrimaryText}>Review Application →</Text>
         </TouchableOpacity>
       </View>

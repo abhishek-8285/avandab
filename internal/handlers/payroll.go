@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -593,11 +594,11 @@ func (h *PayrollHandlers) WebMarkAttendance(w http.ResponseWriter, r *http.Reque
 			DriverID: driverID, Date: date, Status: payroll.AttendanceStatus(status),
 			Source: payroll.AttendanceSourceManual, RecordedBy: userID,
 		}); err != nil {
-			http.Redirect(w, r, "/payroll?period="+period+"&driver_id="+driverID+"&error="+urlQuery(err.Error()), http.StatusSeeOther)
+			http.Redirect(w, r, "/payroll?period="+url.QueryEscape(period)+"&driver_id="+url.QueryEscape(driverID)+"&error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
 	}
-	http.Redirect(w, r, "/payroll?period="+period+"&driver_id="+driverID+"&success="+urlQuery("attendance saved"), http.StatusSeeOther)
+	http.Redirect(w, r, "/payroll?period="+url.QueryEscape(period)+"&driver_id="+url.QueryEscape(driverID)+"&success="+url.QueryEscape("attendance saved"), http.StatusSeeOther)
 }
 
 // WebAddAdjustment adds a tripsheet bonus/deduction line.
@@ -611,10 +612,10 @@ func (h *PayrollHandlers) WebAddAdjustment(w http.ResponseWriter, r *http.Reques
 	amount, _ := parsePayrollFloat(r.FormValue("amount"))
 	if _, err := h.svc.AddTripsheetAdjustment(r.Context(), tenantID, driverID, period,
 		r.FormValue("kind"), r.FormValue("reason"), amount, userID); err != nil {
-		http.Redirect(w, r, "/payroll?period="+period+"&driver_id="+driverID+"&error="+urlQuery(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/payroll?period="+url.QueryEscape(period)+"&driver_id="+url.QueryEscape(driverID)+"&error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/payroll?period="+period+"&driver_id="+driverID+"&success="+urlQuery("adjustment added"), http.StatusSeeOther)
+	http.Redirect(w, r, "/payroll?period="+url.QueryEscape(period)+"&driver_id="+url.QueryEscape(driverID)+"&success="+url.QueryEscape("adjustment added"), http.StatusSeeOther)
 }
 
 // WebUpsertBudget saves one budget line.
@@ -627,10 +628,10 @@ func (h *PayrollHandlers) WebUpsertBudget(w http.ResponseWriter, r *http.Request
 	period := r.FormValue("period")
 	amount, _ := parsePayrollFloat(r.FormValue("amount"))
 	if _, err := h.svc.UpsertBudget(r.Context(), tenantID, period, r.FormValue("category"), amount, r.FormValue("notes"), userID); err != nil {
-		http.Redirect(w, r, "/payroll?period="+period+"&error="+urlQuery(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/payroll?period="+url.QueryEscape(period)+"&error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/payroll?period="+period+"&success="+urlQuery("budget saved"), http.StatusSeeOther)
+	http.Redirect(w, r, "/payroll?period="+url.QueryEscape(period)+"&success="+url.QueryEscape("budget saved"), http.StatusSeeOther)
 }
 
 // WebUpsertStructure saves the driver's salary structure.
@@ -647,10 +648,10 @@ func (h *PayrollHandlers) WebUpsertStructure(w http.ResponseWriter, r *http.Requ
 	if _, err := h.svc.UpsertStructure(r.Context(), tenantID, driverID, payroll.SalaryStructureInput{
 		BaseMonthly: base, PerDay: perDay, PerKm: perKm, EffectiveFrom: r.FormValue("effective_from"),
 	}, userID); err != nil {
-		http.Redirect(w, r, "/payroll?driver_id="+driverID+"&error="+urlQuery(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/payroll?driver_id="+url.QueryEscape(driverID)+"&error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/payroll?driver_id="+driverID+"&success="+urlQuery("structure saved"), http.StatusSeeOther)
+	http.Redirect(w, r, "/payroll?driver_id="+url.QueryEscape(driverID)+"&success="+url.QueryEscape("structure saved"), http.StatusSeeOther)
 }
 
 // WebCreateRun computes a salary run for one driver and period.
@@ -663,10 +664,10 @@ func (h *PayrollHandlers) WebCreateRun(w http.ResponseWriter, r *http.Request) {
 	period, driverID := r.FormValue("period"), r.FormValue("driver_id")
 	run, err := h.svc.CreateSalaryRun(r.Context(), tenantID, driverID, period, userID)
 	if err != nil {
-		http.Redirect(w, r, "/payroll?period="+period+"&driver_id="+driverID+"&error="+urlQuery(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/payroll?period="+url.QueryEscape(period)+"&driver_id="+url.QueryEscape(driverID)+"&error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/payroll/runs/"+run.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/payroll/runs/"+url.PathEscape(run.ID), http.StatusSeeOther)
 }
 
 // WebRunView renders one salary run with its payslip.
@@ -699,10 +700,10 @@ func (h *PayrollHandlers) runActionWeb(action func(tenantID, userID, runID strin
 			return
 		}
 		if _, err := action(tenantID, userID, runID); err != nil {
-			http.Redirect(w, r, "/payroll/runs/"+runID+"?error="+urlQuery(err.Error()), http.StatusSeeOther)
+			http.Redirect(w, r, "/payroll/runs/"+url.PathEscape(runID)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
-		http.Redirect(w, r, "/payroll/runs/"+runID+"?success=1", http.StatusSeeOther)
+		http.Redirect(w, r, "/payroll/runs/"+url.PathEscape(runID)+"?success=1", http.StatusSeeOther)
 	}
 }
 

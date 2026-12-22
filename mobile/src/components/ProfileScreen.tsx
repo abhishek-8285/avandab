@@ -2,12 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Modal, TextInput, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { Colors, Radius, Spacing, FontSize} from '../constants/theme';
 import { getApiBaseURL } from '../constants/network';
 import { useAuthStore } from '../stores/authStore';
 import { useLanguageStore } from '../stores/languageStore';
-import { MQTT } from '../services/mqtt';
 import { BackgroundGPS } from '../services/backgroundLocation';
 import { VoiceAnnouncement } from '../services/voiceAnnouncement';
 import { NotificationService } from '../services/notificationService';
@@ -23,6 +21,8 @@ interface DriverProfile {
 
 interface ProfileScreenProps {
   onBack: () => void;
+  onSignOut: () => void;
+  onOpenDocumentVault: () => void;
 }
 
 const LANGUAGES: { code: SupportedLocale; label: string; native: string }[] = [
@@ -35,14 +35,14 @@ const LANGUAGES: { code: SupportedLocale; label: string; native: string }[] = [
   { code: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
 ];
 
-export function ProfileScreen({ onBack }: ProfileScreenProps) {
-  const { token, user, logout } = useAuthStore();
+export function ProfileScreen({ onBack, onSignOut, onOpenDocumentVault }: ProfileScreenProps) {
+  const { token, user } = useAuthStore();
   const { locale, setLanguage } = useLanguageStore();
   const intlTag = `${locale}-IN`;
   const intlDate = (y: number, m: number) =>
     new Intl.DateTimeFormat(intlTag, { month: 'short', year: 'numeric' }).format(new Date(y, m, 1));
   const [profile, setProfile] = useState<DriverProfile | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [bgGpsOn, setBgGpsOn] = useState(true);
   const [voiceOn, setVoiceOn] = useState(VoiceAnnouncement.isEnabled());
   const [dutyStatus, setDutyStatus] = useState<'available' | 'break' | 'inactive'>('available');
@@ -138,39 +138,13 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
     }, 800);
   };
 
-  const handleDocumentReupload = async (docId: string, docTitle: string) => {
-    try {
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.7,
-        allowsEditing: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        setDocuments((prev) =>
-          prev.map((d) => (d.id === docId ? { ...d, status: 'UNDER_REVIEW', expiry: t('docs.under_review', 'Under Verification', locale), warning: false } : d))
-        );
-        Alert.alert('Document Received', `${docTitle} uploaded successfully.`);
-      }
-    } catch {
-      // Fallback
-      setDocuments((prev) =>
-        prev.map((d) => (d.id === docId ? { ...d, status: 'UNDER_REVIEW', expiry: t('docs.under_review', 'Under Verification', locale), warning: false } : d))
-      );
-      Alert.alert('Document Received', `${docTitle} uploaded successfully.`);
-    }
-  };
-
   const handleSignOut = () => {
     Alert.alert(t('profile.sign_out', 'Sign Out', locale), 'End session on this device?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign Out',
         style: 'destructive',
-        onPress: () => {
-          MQTT.disconnect();
-          BackgroundGPS.stop();
-          logout();
-        },
+        onPress: () => onSignOut(),
       },
     ]);
   };
@@ -318,7 +292,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                       </View>
                       <TouchableOpacity 
                         style={[styles.renewBtn, doc.warning ? styles.renewBtnWarning : styles.renewBtnOutline]}
-                        onPress={() => handleDocumentReupload(doc.id, docTitle)}
+                        onPress={() => onOpenDocumentVault()}
                         activeOpacity={0.8}
                         accessibilityRole="button"
                         accessibilityLabel={`${docTitle}: ${doc.warning ? t('docs.renew', 'RENEW', locale) : t('docs.update', 'UPDATE', locale)}`}

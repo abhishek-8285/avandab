@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { onboardingApi } from '../api/onboardingApi';
 import {
   OnboardingState,
-  OnboardingStepName,
   LicenseFormData,
   VehicleClaimFormData,
   BankAccountFormData,

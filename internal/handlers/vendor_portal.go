@@ -149,7 +149,7 @@ func (h *VendorPortalHandlers) CreateVendor(w http.ResponseWriter, r *http.Reque
 		h.renderPage(w, r, "vendor_edit.html", PageData{Title: "New Vendor", User: session, FlashError: err.Error(), Extra: map[string]interface{}{"Vendor": in}})
 		return
 	}
-	http.Redirect(w, r, "/vendors/"+v.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/vendors/"+url.PathEscape(v.ID), http.StatusSeeOther)
 }
 
 func (h *VendorPortalHandlers) ViewVendor(w http.ResponseWriter, r *http.Request) {
@@ -210,7 +210,7 @@ func (h *VendorPortalHandlers) UpdateVendor(w http.ResponseWriter, r *http.Reque
 		h.vendorError(w, r, err, "Failed to update vendor")
 		return
 	}
-	http.Redirect(w, r, "/vendors/"+vendorID, http.StatusSeeOther)
+	http.Redirect(w, r, "/vendors/"+url.PathEscape(vendorID), http.StatusSeeOther)
 }
 
 func (h *VendorPortalHandlers) UpdateVendorStatus(w http.ResponseWriter, r *http.Request) {
@@ -230,7 +230,7 @@ func (h *VendorPortalHandlers) UpdateVendorStatus(w http.ResponseWriter, r *http
 		h.vendorError(w, r, err, "Failed to update vendor status")
 		return
 	}
-	http.Redirect(w, r, "/vendors/"+vendorID, http.StatusSeeOther)
+	http.Redirect(w, r, "/vendors/"+url.PathEscape(vendorID), http.StatusSeeOther)
 }
 
 // InviteVendorUser creates (or reuses) the login, links it to the vendor and
@@ -370,7 +370,7 @@ func (h *VendorPortalHandlers) ReviewVendorDocument(w http.ResponseWriter, r *ht
 		h.vendorError(w, r, err, "Failed to review document")
 		return
 	}
-	http.Redirect(w, r, "/vendors/"+vendorID, http.StatusSeeOther)
+	http.Redirect(w, r, "/vendors/"+url.PathEscape(vendorID), http.StatusSeeOther)
 }
 
 // ── external portal ────────────────────────────────────────────────────────

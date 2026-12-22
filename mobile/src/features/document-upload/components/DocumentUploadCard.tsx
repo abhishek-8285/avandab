@@ -65,7 +65,7 @@ export const DocumentUploadCard: React.FC<Props> = ({
 
       {/* Action Buttons */}
       <View style={styles.btnRow}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[styles.actionBtn, isBusy && styles.btnDisabled]}
           onPress={() => onCapture('camera')}
           disabled={isBusy}
@@ -77,7 +77,7 @@ export const DocumentUploadCard: React.FC<Props> = ({
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[styles.actionBtnSecondary, isBusy && styles.btnDisabled]}
           onPress={() => onCapture('gallery')}
           disabled={isBusy}

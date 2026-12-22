@@ -59,7 +59,12 @@ func (h *SimTrackingHandlers) RegisterAPIRoutes(r chi.Router) {
 // Page renders the SIM registry, latest fallback positions and stale list.
 func (h *SimTrackingHandlers) Page(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	tenant := string(shared.MustTenantID(ctx))
+	tid, terr := shared.TenantRequired(ctx)
+	if terr != nil {
+		http.Error(w, "tenant required", http.StatusUnauthorized)
+		return
+	}
+	tenant := string(tid)
 	session, _ := h.getUserFromContext(r)
 	flash := readFlashCookies(r, w)
 
@@ -114,7 +119,12 @@ func (h *SimTrackingHandlers) Page(w http.ResponseWriter, r *http.Request) {
 
 // CreateDevice registers a device from the web form.
 func (h *SimTrackingHandlers) CreateDevice(w http.ResponseWriter, r *http.Request) {
-	tenant := string(shared.MustTenantID(r.Context()))
+	tid, terr := shared.TenantRequired(r.Context())
+	if terr != nil {
+		http.Error(w, "tenant required", http.StatusUnauthorized)
+		return
+	}
+	tenant := string(tid)
 	if _, err := h.svc.CreateDevice(r.Context(), tenant, deviceInputFromForm(r)); err != nil {
 		http.SetCookie(w, flashCookie("flash_error", simFlash(err)))
 	} else {
@@ -125,7 +135,12 @@ func (h *SimTrackingHandlers) CreateDevice(w http.ResponseWriter, r *http.Reques
 
 // UpdateDevice rebinds/updates a registry row from the web form.
 func (h *SimTrackingHandlers) UpdateDevice(w http.ResponseWriter, r *http.Request) {
-	tenant := string(shared.MustTenantID(r.Context()))
+	tid, terr := shared.TenantRequired(r.Context())
+	if terr != nil {
+		http.Error(w, "tenant required", http.StatusUnauthorized)
+		return
+	}
+	tenant := string(tid)
 	if _, err := h.svc.UpdateDevice(r.Context(), tenant, chi.URLParam(r, "id"), deviceInputFromForm(r)); err != nil {
 		http.SetCookie(w, flashCookie("flash_error", simFlash(err)))
 	} else {
@@ -136,7 +151,12 @@ func (h *SimTrackingHandlers) UpdateDevice(w http.ResponseWriter, r *http.Reques
 
 // DeleteDevice removes a registry row.
 func (h *SimTrackingHandlers) DeleteDevice(w http.ResponseWriter, r *http.Request) {
-	tenant := string(shared.MustTenantID(r.Context()))
+	tid, terr := shared.TenantRequired(r.Context())
+	if terr != nil {
+		http.Error(w, "tenant required", http.StatusUnauthorized)
+		return
+	}
+	tenant := string(tid)
 	if err := h.svc.DeleteDevice(r.Context(), tenant, chi.URLParam(r, "id")); err != nil {
 		http.SetCookie(w, flashCookie("flash_error", simFlash(err)))
 	} else {

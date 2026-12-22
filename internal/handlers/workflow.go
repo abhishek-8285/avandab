@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -142,7 +143,7 @@ func (h *WorkflowHandlers) decideForm(w http.ResponseWriter, r *http.Request, ki
 	} else {
 		flash(w, "flash_success", strings.ToLower(string(kind))+" recorded")
 	}
-	http.Redirect(w, r, "/workflows/inbox/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/workflows/inbox/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 func flash(w http.ResponseWriter, name, value string) {

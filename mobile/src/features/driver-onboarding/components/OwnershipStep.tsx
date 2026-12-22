@@ -15,7 +15,7 @@ export const OwnershipStep: React.FC<Props> = ({ onSelect }) => {
       <Text style={styles.title}>Fleet Engagement Type</Text>
       <Text style={styles.subtitle}>Select how you will operate commercial freight with Avandab.</Text>
 
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.optionCard, selected === 'owner_operator' && styles.optionCardActive]}
         onPress={() => setSelected('owner_operator')}
       >
@@ -32,7 +32,7 @@ export const OwnershipStep: React.FC<Props> = ({ onSelect }) => {
         </View>
       </TouchableOpacity>
 
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.optionCard, selected === 'company_driver' && styles.optionCardActive]}
         onPress={() => setSelected('company_driver')}
       >
@@ -49,7 +49,7 @@ export const OwnershipStep: React.FC<Props> = ({ onSelect }) => {
         </View>
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.btn} onPress={() => onSelect(selected)}>
+      <TouchableOpacity accessibilityRole="button" style={styles.btn} onPress={() => onSelect(selected)}>
         <Text style={styles.btnText}>Proceed with {selected === 'owner_operator' ? 'Vehicle Claim' : 'Company Fleet'} →</Text>
       </TouchableOpacity>
     </View>

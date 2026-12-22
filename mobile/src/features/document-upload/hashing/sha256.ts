@@ -66,7 +66,6 @@ function sha256Sync(ascii: string): string {
     hash = hash.slice(0, 8);
 
     for (i = 0; i < 64; i++) {
-      const i2 = i + j;
       const w15 = w[i - 15],
         w2 = w[i - 2];
 
@@ -114,7 +113,7 @@ export async function computeFileSha256(uri: string): Promise<string> {
       encoding: FileSystem.EncodingType.Base64,
     });
     return sha256Sync(content);
-  } catch (err) {
+  } catch {
     // Fallback hash based on uri + timestamp if read fails in tests
     return sha256Sync(`${uri}_${Date.now()}`);
   }

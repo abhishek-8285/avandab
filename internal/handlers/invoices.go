@@ -727,7 +727,7 @@ func (h *InvoiceHandlers) AddLineItem(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to determine tax configuration", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/invoices/"+invoiceID+"/line-items", http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+url.PathEscape(invoiceID)+"/line-items", http.StatusSeeOther)
 }
 
 func (h *InvoiceHandlers) EditLineItem(w http.ResponseWriter, r *http.Request) {
@@ -775,7 +775,7 @@ func (h *InvoiceHandlers) EditLineItem(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to determine tax configuration", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/invoices/"+invoiceID+"/line-items", http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+url.PathEscape(invoiceID)+"/line-items", http.StatusSeeOther)
 }
 
 func (h *InvoiceHandlers) DeleteLineItem(w http.ResponseWriter, r *http.Request) {
@@ -805,7 +805,7 @@ func (h *InvoiceHandlers) DeleteLineItem(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Failed to delete line item", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/invoices/"+invoiceID+"/line-items", http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+url.PathEscape(invoiceID)+"/line-items", http.StatusSeeOther)
 }
 
 // writeLineItemFailure maps a line-item write failure to a legacy HTTP status.

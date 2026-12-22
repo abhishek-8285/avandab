@@ -22,7 +22,7 @@ export function ManagerShell() {
 
       {/* Manager Bottom Tabs */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={styles.tabItem}
           onPress={() => setActiveTab('dashboard')}
           testID="tab-manager-dashboard"
@@ -37,7 +37,7 @@ export function ManagerShell() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={styles.tabItem}
           onPress={() => setActiveTab('fleet')}
           testID="tab-manager-fleet"
@@ -52,7 +52,7 @@ export function ManagerShell() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={styles.tabItem}
           onPress={() => setActiveTab('trips')}
           testID="tab-manager-trips"
@@ -67,7 +67,7 @@ export function ManagerShell() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={styles.tabItem}
           onPress={() => setActiveTab('approvals')}
           testID="tab-manager-approvals"

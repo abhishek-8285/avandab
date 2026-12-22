@@ -61,7 +61,12 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 		Constraints: req.Constraints,
 	}
 
-	tenantID := string(shared.MustTenantID(r.Context()))
+	tid, terr := shared.TenantRequired(r.Context())
+	if terr != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "tenant required"})
+		return
+	}
+	tenantID := string(tid)
 	svc := routeapp.NewRouteOptimizationService(h.DB)
 	var master *routeapp.OptimizationVehicle
 	if req.VehicleID != "" {

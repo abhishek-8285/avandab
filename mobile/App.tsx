@@ -10,7 +10,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Location from 'expo-location';
 import { Colors, Font, Radius, Spacing } from './src/constants/theme';
 import { getApiBaseURL } from './src/constants/network';
 import { TripCard, SkeletonLoader } from './src/components/TripCard';
@@ -48,9 +47,11 @@ import { useAuthStore } from './src/stores/authStore';
 import { useSyncStore } from './src/stores/syncStore';
 import { DriverOnboardingScreen } from './src/features/driver-onboarding/screens/DriverOnboardingScreen';
 import { VoiceKharchaSheet } from './src/components/VoiceKharchaSheet';
+import { DocumentVaultScreen } from './src/features/document-upload/screens/DocumentVaultScreen';
+import { useDispatchOffers } from './src/features/dispatch/hooks/useDispatchOffers';
+import { DispatchOfferCard } from './src/features/dispatch/components/DispatchOfferCard';
 import { Trip } from './src/types/api';
 import { mapTripStatus, RawTrip } from './src/utils/tripMapper';
-import { BottomTabs } from './src/features/shell/components/BottomTabs';
 import { FlashList } from '@shopify/flash-list';
 
 const queryClient = new QueryClient();
@@ -73,6 +74,7 @@ type DriverStackParamList = {
   DeliveryVerification: { tripId: string } | undefined;
   Expenses: { tripId?: string } | undefined;
   Profile: undefined;
+  DocumentVault: undefined;
   Issues: { tripId?: string } | undefined;
 };
 
@@ -200,7 +202,16 @@ function DriverStack() {
         )}
       </NativeStack.Screen>
       <NativeStack.Screen name="Profile">
-        {({ navigation }) => <ProfileScreen onBack={() => navigation.goBack()} />}
+        {({ navigation }) => (
+          <ProfileScreen
+            onBack={() => navigation.goBack()}
+            onSignOut={signOutAndTearDown}
+            onOpenDocumentVault={() => navigation.navigate('DocumentVault')}
+          />
+        )}
+      </NativeStack.Screen>
+      <NativeStack.Screen name="DocumentVault">
+        {({ navigation }) => <DocumentVaultScreen onBack={() => navigation.goBack()} />}
       </NativeStack.Screen>
       <NativeStack.Screen name="Expenses">
         {({ navigation, route }) => (
@@ -241,6 +252,19 @@ const navTheme = {
   },
 };
 
+// Single sign-out path: every live listener/GPS task is torn down before the
+// session is cleared, so nothing keeps tracking after logout.
+function signOutAndTearDown() {
+  TripPoller.stop();
+  MQTT.disconnect();
+  Telemetry.stopSessionTracking();
+  SyncEngine.stopAutoSync();
+  stopNetworkWatcher();
+  useSyncStore.getState().markSynced();
+  useSyncStore.getState().setPendingCount(0);
+  useAuthStore.getState().logout();
+}
+
 export default function App() {
   const { isAuthenticated, isLoading, loadSession, activeMode } = useAuthStore();
   const [fontsLoaded, fontError] = useFonts({
@@ -248,6 +272,7 @@ export default function App() {
     ...Ionicons.font,
   });
   const [splashDone, setSplashDone] = useState(false);
+  const handleSplashFinish = useCallback(() => setSplashDone(true), []);
 
   useEffect(() => {
     CrashReporter.init();
@@ -257,7 +282,7 @@ export default function App() {
     OfflineQueue.init().catch(() => {});
     ConsentManager.init().catch(() => {});
     NotificationService.init().catch(() => {});
-  }, []);
+  }, [loadSession]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -269,7 +294,7 @@ export default function App() {
   }, [isAuthenticated]);
 
   if (isLoading || (!fontsLoaded && !fontError && !splashDone)) {
-    return <SplashScreen onFinish={() => setSplashDone(true)} />;
+    return <SplashScreen onFinish={handleSplashFinish} />;
   }
 
   return (
@@ -319,7 +344,7 @@ function MainScreen({ onOpenSetup, onStartNav, onOpenExpenses, onOpenProfile, on
     }, [])
   );
 
-  const [locationState, setLocationState] = useState<{
+  const [, setLocationState] = useState<{
     granted: boolean;
     latitude: number | null;
     longitude: number | null;
@@ -334,8 +359,19 @@ function MainScreen({ onOpenSetup, onStartNav, onOpenExpenses, onOpenProfile, on
     error: null,
   });
 
-  const { token, user, logout, loadSession } = useAuthStore();
+  const { token, user, loadSession } = useAuthStore();
   const driverIdentifier = user?.driverId || user?.id || '';
+  const { offers, loading: offersLoading, acceptOffer, rejectOffer } = useDispatchOffers(token ?? undefined);
+
+  const handleOfferAction = async (action: 'accept' | 'reject', offerId: string) => {
+    try {
+      if (action === 'accept') await acceptOffer(offerId);
+      else await rejectOffer(offerId);
+      queryClient.invalidateQueries({ queryKey: ['trips'] });
+    } catch (e) {
+      Alert.alert('Offer update failed', e instanceof Error ? e.message : 'Please try again');
+    }
+  };
 
   useEffect(() => {
     Analytics.init();
@@ -377,7 +413,7 @@ function MainScreen({ onOpenSetup, onStartNav, onOpenExpenses, onOpenProfile, on
       unsubscribeTripAccepted();
       SyncEngine.stopAutoSync();
     };
-  }, [user?.id, user?.driverId]);
+  }, [user?.id, user?.driverId, driverIdentifier, loadSession, locale, token]);
 
   // Auto-activate location tracking on screen focus and on dispatch tab
   useEffect(() => {
@@ -429,19 +465,6 @@ function MainScreen({ onOpenSetup, onStartNav, onOpenExpenses, onOpenProfile, on
 
 
 
-
-  const handleSignOut = () => {
-    // Full teardown: no live listeners may survive a logout. The background GPS
-    // task is session-scoped, so it stops here and only here.
-    TripPoller.stop();
-    MQTT.disconnect();
-    Telemetry.stopSessionTracking();
-    SyncEngine.stopAutoSync();
-    stopNetworkWatcher();
-    useSyncStore.getState().markSynced();
-    useSyncStore.getState().setPendingCount(0);
-    logout();
-  };
 
   // Stable per-trip callback: FlashList rows render memoized TripCards, which
   // only skip re-renders when callback identities survive parent state changes.
@@ -698,17 +721,30 @@ function MainScreen({ onOpenSetup, onStartNav, onOpenExpenses, onOpenProfile, on
               </Text>
             </View>
 
-            {/* No offers feed on the backend yet: honest empty state.
-            Demo loads with fake ACCEPT buttons used to fabricate trips. */}
-            <View style={styles.emptyInfoCard}>
-              <View style={styles.emptyStateIconBox}>
-                <MaterialCommunityIcons name="briefcase-search-outline" size={32} color="#008069" />
+            {offers.map((offer) => (
+              <DispatchOfferCard
+                key={offer.id}
+                offer={offer}
+                onAccept={(id) => void handleOfferAction('accept', id)}
+                onReject={(id) => void handleOfferAction('reject', id)}
+              />
+            ))}
+
+            {offers.length === 0 && (
+              <View style={styles.emptyInfoCard}>
+                <View style={styles.emptyStateIconBox}>
+                  <MaterialCommunityIcons name="briefcase-search-outline" size={32} color="#008069" />
+                </View>
+                <Text style={styles.infoTitle}>
+                  {offersLoading
+                    ? t('common.loading', 'Loading', locale)
+                    : t('dispatch.empty', 'No Loads Right Now', locale)}
+                </Text>
+                <Text style={styles.emptyInfoBody}>
+                  {t('dispatch.emptyBody', 'New verified loads assigned to you will appear here.', locale)}
+                </Text>
               </View>
-              <Text style={styles.infoTitle}>{t('dispatch.empty', 'No Loads Right Now', locale)}</Text>
-              <Text style={styles.emptyInfoBody}>
-                {t('dispatch.emptyBody', 'New verified loads assigned to you will appear here.', locale)}
-              </Text>
-            </View>
+            )}
 
           </View>
       </ScrollView>

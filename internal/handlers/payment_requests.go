@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -166,7 +167,7 @@ func (h *InvoiceHandlers) SendPaymentRequest(w http.ResponseWriter, r *http.Requ
 		writeCollectionJSON(w, status, res)
 		return
 	}
-	http.Redirect(w, r, "/invoices/"+invoiceID+"#payment-requests", http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+url.PathEscape(invoiceID)+"#payment-requests", http.StatusSeeOther)
 }
 
 // PayRequestSettings returns the tenant cadence configuration as JSON.

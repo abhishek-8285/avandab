@@ -2,12 +2,14 @@ import * as Location from 'expo-location';
 import { Camera } from 'expo-camera';
 import { DB } from './storage';
 import { BackgroundGPS } from './backgroundLocation';
+import { filterLocationFrame } from '../features/telemetry/location/locationFilter';
 
 // readBatteryPct returns the phone battery as 0-100, or null when the
 // platform refuses (expo-battery absence/emulator quirk must never break a
 // GPS fix — every caller treats null as "unknown").
 export async function readBatteryPct(): Promise<number | null> {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional native module; a static import would break builds without it
     const Battery = require('expo-battery');
     if (Battery && typeof Battery.getBatteryLevelAsync === 'function') {
       const lvl = await Battery.getBatteryLevelAsync();
@@ -224,6 +226,17 @@ class TelemetryService {
       },
       async (loc) => {
         const { latitude, longitude } = loc.coords;
+        // Same guard as the background task: never persist or surface a
+        // garbage fix (0,0 island, NaN, >100m accuracy, impossible speed).
+        const { accepted } = filterLocationFrame({
+          latitude,
+          longitude,
+          accuracy: loc.coords.accuracy ?? null,
+          speed: typeof loc.coords.speed === 'number' ? loc.coords.speed : null,
+          heading: typeof loc.coords.heading === 'number' ? loc.coords.heading : null,
+          timestamp: typeof loc.timestamp === 'number' ? loc.timestamp : Date.now(),
+        });
+        if (!accepted) return;
         const speedKmh =
           typeof loc.coords.speed === 'number' && loc.coords.speed >= 0
             ? Math.round(loc.coords.speed * 3.6)

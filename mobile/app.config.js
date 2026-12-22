@@ -32,6 +32,8 @@ module.exports = {
       },
     },
     android: {
+      // android/ folder is committed: AndroidManifest.xml and native config are
+      // the source of truth for Android; these fields only feed iOS/prebuild.
       package: 'com.avandab.mobile',
       // Cleartext only for http dev servers; release builds (https default) stay locked down.
       usesCleartextTraffic: (process.env.EXPO_PUBLIC_API_SCHEME || 'https') === 'http',

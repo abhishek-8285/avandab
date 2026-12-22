@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, Text, View, ActivityIndicator, TouchableOpacity, Linking, Alert } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, Linking, Alert } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
+import { Colors, Font, FontSize} from '../constants/theme';
 import { useLanguageStore } from '../stores/languageStore';
 import { NotificationService } from '../services/notificationService';
 import { t } from '../i18n';

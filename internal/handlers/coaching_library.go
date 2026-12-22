@@ -8,7 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -189,7 +189,7 @@ func (h *CoachingHandlers) ModuleCreate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Coaching module created"))
-	http.Redirect(w, r, "/coaching/library/modules/"+m.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(m.ID), http.StatusSeeOther)
 }
 
 // POST /coaching/library/modules/{id}
@@ -201,15 +201,15 @@ func (h *CoachingHandlers) ModuleUpdate(w http.ResponseWriter, r *http.Request) 
 	id := chi.URLParam(r, "id")
 	in, err := moduleInputFromForm(r)
 	if err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	if _, err := h.service().UpdateModule(r.Context(), tenant, id, in); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Coaching module saved"))
-	http.Redirect(w, r, "/coaching/library/modules/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // POST /coaching/library/modules/{id}/status
@@ -220,15 +220,15 @@ func (h *CoachingHandlers) ModuleStatus(w http.ResponseWriter, r *http.Request) 
 	}
 	id := chi.URLParam(r, "id")
 	if err := r.ParseForm(); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	if _, err := h.service().SetModuleStatus(r.Context(), tenant, id, r.FormValue("status")); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Module status updated"))
-	http.Redirect(w, r, "/coaching/library/modules/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // GET /coaching/library/modules/{id}/localizations
@@ -272,7 +272,7 @@ func (h *CoachingHandlers) LocalizationUpsert(w http.ResponseWriter, r *http.Req
 	}
 	id := chi.URLParam(r, "id")
 	if err := r.ParseForm(); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id+"/localizations", err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id)+"/localizations", err)
 		return
 	}
 	_, err := h.service().UpsertLocalization(r.Context(), tenant, id, coaching.LocalizationInput{
@@ -280,11 +280,11 @@ func (h *CoachingHandlers) LocalizationUpsert(w http.ResponseWriter, r *http.Req
 		Description: r.FormValue("description"), ContentJSON: r.FormValue("content_json"),
 	})
 	if err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id+"/localizations", err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id)+"/localizations", err)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Localization saved"))
-	http.Redirect(w, r, "/coaching/library/modules/"+id+"/localizations", http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id)+"/localizations", http.StatusSeeOther)
 }
 
 // POST /coaching/library/modules/{id}/localizations/delete
@@ -295,15 +295,15 @@ func (h *CoachingHandlers) LocalizationDelete(w http.ResponseWriter, r *http.Req
 	}
 	id := chi.URLParam(r, "id")
 	if err := r.ParseForm(); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id+"/localizations", err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id)+"/localizations", err)
 		return
 	}
 	if err := h.service().DeleteLocalization(r.Context(), tenant, id, r.FormValue("locale")); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id+"/localizations", err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id)+"/localizations", err)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Localization removed"))
-	http.Redirect(w, r, "/coaching/library/modules/"+id+"/localizations", http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id)+"/localizations", http.StatusSeeOther)
 }
 
 // POST /coaching/library/modules/{id}/risk-events
@@ -314,12 +314,12 @@ func (h *CoachingHandlers) RiskEventMap(w http.ResponseWriter, r *http.Request) 
 	}
 	id := chi.URLParam(r, "id")
 	if err := r.ParseForm(); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	inserted, err := h.service().MapRiskEvent(r.Context(), tenant, id, r.FormValue("event_source"), r.FormValue("event_type"))
 	if err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	msg := "Risk event mapped"
@@ -327,7 +327,7 @@ func (h *CoachingHandlers) RiskEventMap(w http.ResponseWriter, r *http.Request) 
 		msg = "Risk event already mapped"
 	}
 	http.SetCookie(w, flashCookie("flash_success", msg))
-	http.Redirect(w, r, "/coaching/library/modules/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // POST /coaching/library/modules/{id}/risk-events/delete
@@ -338,15 +338,15 @@ func (h *CoachingHandlers) RiskEventUnmap(w http.ResponseWriter, r *http.Request
 	}
 	id := chi.URLParam(r, "id")
 	if err := r.ParseForm(); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	if err := h.service().UnmapRiskEvent(r.Context(), tenant, id, r.FormValue("event_source"), r.FormValue("event_type")); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Risk event unmapped"))
-	http.Redirect(w, r, "/coaching/library/modules/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // POST /coaching/library/modules/{id}/assets
@@ -359,7 +359,7 @@ func (h *CoachingHandlers) AssetUpload(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	r.Body = http.MaxBytesReader(w, r.Body, maxCoachingAssetBytes+1<<20)
 	if err := r.ParseMultipartForm(maxCoachingAssetBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, fmt.Errorf("%w: multipart form", coaching.ErrInvalidInput))
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), fmt.Errorf("%w: multipart form", coaching.ErrInvalidInput))
 		return
 	}
 	in := coaching.AssetInput{
@@ -375,7 +375,7 @@ func (h *CoachingHandlers) AssetUpload(w http.ResponseWriter, r *http.Request) {
 		defer func() { _ = file.Close() }()
 		key, mime, size, saveErr := h.saveCoachingAsset(r, tenant, id, in.AssetType, file, header)
 		if saveErr != nil {
-			h.redirectFormError(w, r, "/coaching/library/modules/"+id, saveErr)
+			h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), saveErr)
 			return
 		}
 		in.StorageKey, in.MimeType, in.SizeBytes = key, mime, size
@@ -384,11 +384,11 @@ func (h *CoachingHandlers) AssetUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, err := h.service().RegisterAsset(r.Context(), tenant, id, in); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Asset registered"))
-	http.Redirect(w, r, "/coaching/library/modules/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // POST /coaching/library/modules/{id}/assets/{assetID}/delete
@@ -399,11 +399,11 @@ func (h *CoachingHandlers) AssetDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	if err := h.service().DeleteAsset(r.Context(), tenant, id, chi.URLParam(r, "assetID")); err != nil {
-		h.redirectFormError(w, r, "/coaching/library/modules/"+id, err)
+		h.redirectFormError(w, r, "/coaching/library/modules/"+url.PathEscape(id), err)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Asset removed"))
-	http.Redirect(w, r, "/coaching/library/modules/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/library/modules/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 func (h *CoachingHandlers) redirectFormError(w http.ResponseWriter, r *http.Request, back string, err error) {
@@ -496,28 +496,33 @@ func (h *CoachingHandlers) saveCoachingAsset(r *http.Request, tenantID, moduleID
 		root = h.Config.UploadDir
 	}
 	segment := safeUploadSegment(moduleID)
-	dir := filepath.Join(root, "coaching", segment)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	uploadRoot, err := openUploadRoot(root)
+	if err != nil {
+		return "", "", 0, err
+	}
+	defer func() { _ = uploadRoot.Close() }()
+	dir := filepath.Join("coaching", segment)
+	if err := uploadRoot.MkdirAll(dir, 0o750); err != nil {
 		return "", "", 0, err
 	}
 	name := uuid.NewString() + ext
 	target := filepath.Join(dir, name)
-	dest, err := os.Create(target)
+	dest, err := uploadRoot.Create(target)
 	if err != nil {
 		return "", "", 0, err
 	}
 	if _, err := io.Copy(dest, io.MultiReader(bytes.NewReader(buf[:n]), file)); err != nil {
 		_ = dest.Close()
-		_ = os.Remove(target)
+		_ = uploadRoot.Remove(target)
 		return "", "", 0, err
 	}
 	if err := dest.Close(); err != nil {
-		_ = os.Remove(target)
+		_ = uploadRoot.Remove(target)
 		return "", "", 0, err
 	}
 	rel := filepath.ToSlash(filepath.Join("coaching", segment, name))
 	if err := h.service().RegisterUploadedFile(r.Context(), tenantID, moduleID, name, header.Filename, rel, detected, header.Size); err != nil {
-		_ = os.Remove(target)
+		_ = uploadRoot.Remove(target)
 		return "", "", 0, err
 	}
 	return rel, detected, header.Size, nil

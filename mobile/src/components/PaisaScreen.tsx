@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
@@ -10,7 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing, Font, FontSize} from '../constants/theme';
+import { Colors, Spacing, Font, FontSize} from '../constants/theme';
 import {
   AdvanceRequest,
   DriverBalance,
@@ -199,7 +198,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
 
             {/* Quick Action Buttons */}
             <View style={styles.walletActionRow}>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.walletActionBtnPrimary}
                 activeOpacity={0.85}
                 onPress={() => setShowAdvanceForm(!showAdvanceForm)}
@@ -212,7 +211,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.walletActionBtnSecondary}
                 activeOpacity={0.85}
                 onPress={onOpenExpenses}
@@ -236,7 +235,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
               {/* Quick Amount Chips */}
               <View style={styles.chipsRow}>
                 {quickAmounts.map((q) => (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={q}
                     style={[styles.quickChip, amount === String(q) && styles.quickChipActive]}
                     onPress={() => setAmount(String(q))}
@@ -249,6 +248,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
               </View>
 
               <TextInput
+                accessibilityLabel={t('paisa.amount', 'Amount', locale)}
                 placeholder={t('paisa.amount_placeholder', 'Amount in ₹ (e.g. 1500)', locale)}
                 placeholderTextColor={Colors.textMuted}
                 keyboardType="numeric"
@@ -257,6 +257,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
                 style={styles.input}
               />
               <TextInput
+                accessibilityLabel={t('paisa.reason', 'Reason', locale)}
                 placeholder={t('paisa.reason_placeholder', 'Reason (e.g. Diesel / Toll / Food)', locale)}
                 placeholderTextColor={Colors.textMuted}
                 value={reason}
@@ -264,7 +265,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
                 style={styles.input}
               />
 
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
                 onPress={submitAdvance}
                 disabled={submitting}
@@ -315,7 +316,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
           )}
 
           {payouts?.account && accountStatus !== 'verified' && payouts.rail_enabled && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[styles.submitBtn, verifying && { opacity: 0.6 }]}
               onPress={startVerification}
               disabled={verifying}

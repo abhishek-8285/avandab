@@ -52,6 +52,7 @@ export const VehicleBindingStep: React.FC<Props> = ({
         <View>
           <Text style={styles.label}>Vehicle Registration Number (RC Plate)</Text>
           <TextInput
+            accessibilityLabel="Vehicle number"
             style={styles.input}
             value={plate}
             onChangeText={(t) => setPlate(t.toUpperCase())}
@@ -73,10 +74,10 @@ export const VehicleBindingStep: React.FC<Props> = ({
       )}
 
       <View style={styles.btnRow}>
-        <TouchableOpacity style={styles.btnSecondary} onPress={onBack}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnSecondary} onPress={onBack}>
           <Text style={styles.btnSecondaryText}>← Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.btnPrimary} onPress={handleClaim}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnPrimary} onPress={handleClaim}>
           <Text style={styles.btnPrimaryText}>Continue to KYC →</Text>
         </TouchableOpacity>
       </View>

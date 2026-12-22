@@ -23,7 +23,6 @@ describe('Mobile SOS Full Lifecycle & Kill-Restart Simulation', () => {
       throw new Error('Network request failed: unreachable');
     });
 
-    const appInstance1_Queue = new CommandQueue();
     const appInstance1_SOS = new SOSService();
 
     // Driver presses emergency SOS button

@@ -73,7 +73,7 @@ export const PendingApprovalStep: React.FC<Props> = ({
           <Text style={styles.checkIcon}>{state?.license_status === 'verified' ? '🟢' : state?.license_status === 'pending' ? '🟡' : '⚪'}</Text>
           <Text style={styles.checkText}>Driving License: {state?.license_status || 'Pending'}</Text>
           {state?.license_status !== 'verified' && (
-            <TouchableOpacity onPress={() => onEditStep('kyc_documents')}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => onEditStep('kyc_documents')}>
               <Text style={styles.editBtn}>Edit</Text>
             </TouchableOpacity>
           )}
@@ -83,7 +83,7 @@ export const PendingApprovalStep: React.FC<Props> = ({
           <Text style={styles.checkIcon}>{state?.vehicle_status === 'approved' ? '🟢' : state?.vehicle_status === 'pending_claim_review' ? '🟡' : '⚪'}</Text>
           <Text style={styles.checkText}>Vehicle Registration / RC: {state?.vehicle_status || 'Pending'}</Text>
           {state?.vehicle_status !== 'approved' && (
-            <TouchableOpacity onPress={() => onEditStep('vehicle_binding')}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => onEditStep('vehicle_binding')}>
               <Text style={styles.editBtn}>Edit</Text>
             </TouchableOpacity>
           )}
@@ -93,7 +93,7 @@ export const PendingApprovalStep: React.FC<Props> = ({
           <Text style={styles.checkIcon}>{state?.bank_status === 'verified' ? '🟢' : state?.bank_status === 'pending' ? '🟡' : '⚪'}</Text>
           <Text style={styles.checkText}>Direct Payout Account: {state?.bank_status || 'Pending'}</Text>
           {state?.bank_status !== 'verified' && (
-            <TouchableOpacity onPress={() => onEditStep('bank_details')}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => onEditStep('bank_details')}>
               <Text style={styles.editBtn}>Edit</Text>
             </TouchableOpacity>
           )}
@@ -102,11 +102,11 @@ export const PendingApprovalStep: React.FC<Props> = ({
 
       {/* Action Buttons */}
       {isApproved ? (
-        <TouchableOpacity style={styles.btnLaunch} onPress={onEnterFleet}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnLaunch} onPress={onEnterFleet}>
           <Text style={styles.btnLaunchText}>Launch Fleet Dispatch Console 🚀</Text>
         </TouchableOpacity>
       ) : isSubmitted ? (
-        <TouchableOpacity style={styles.btnRefresh} onPress={onRefresh} disabled={submitting}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnRefresh} onPress={onRefresh} disabled={submitting}>
           {submitting ? (
             <ActivityIndicator color={Colors.textOnPrimary} />
           ) : (
@@ -114,7 +114,7 @@ export const PendingApprovalStep: React.FC<Props> = ({
           )}
         </TouchableOpacity>
       ) : (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={styles.btnSubmit}
           onPress={onSubmitForVerification}
           disabled={submitting}
