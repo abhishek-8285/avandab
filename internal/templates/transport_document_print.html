@@ -1,0 +1,38 @@
+<div class="max-w-3xl mx-auto bg-white text-gray-900 rounded-xl border border-border-subtle shadow-sm p-8 print:shadow-none print:border-0 print:max-w-none">
+    <div class="flex items-start justify-between gap-4 border-b border-gray-300 pb-4 mb-4">
+        <div>
+            <div class="text-xl font-semibold uppercase tracking-wide">{{.TypeLabel}}</div>
+            <div class="text-sm text-gray-600 mt-1">Avandab Logistics</div>
+        </div>
+        <div class="text-right">
+            <div class="text-base font-semibold">{{.Number}}</div>
+            <div class="text-xs text-gray-600">{{.Date}}</div>
+            <div class="text-xs text-gray-600 uppercase">{{.Status}}</div>
+        </div>
+    </div>
+
+    <table class="w-full text-sm">
+        <tbody>
+            {{range .Fields}}
+            <tr class="border-b border-gray-200">
+                <td class="py-1.5 pr-3 text-xs uppercase tracking-wide text-gray-500 w-1/3">{{.Label}}</td>
+                <td class="py-1.5 font-medium">{{if .Value}}{{.Value}}{{else}}-{{end}}</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+
+    <div class="grid grid-cols-3 gap-6 mt-12 text-xs text-gray-600">
+        <div class="border-t border-gray-400 pt-2 text-center">Consignor / Broker</div>
+        <div class="border-t border-gray-400 pt-2 text-center">Driver / Carrier</div>
+        <div class="border-t border-gray-400 pt-2 text-center">Consignee / Receiver</div>
+    </div>
+
+    <div class="mt-6 flex items-center justify-between print:hidden">
+        <a href="/documents/{{.KindSlug}}/{{.Doc.ID}}" class="text-xs font-semibold text-primary hover:underline">Back to document</a>
+        <div class="flex gap-2">
+            <a href="/documents/{{.KindSlug}}/{{.Doc.ID}}/pdf" class="px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-semibold">PDF</a>
+            <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface text-xs font-semibold">Print</button>
+        </div>
+    </div>
+</div>

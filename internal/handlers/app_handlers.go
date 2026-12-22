@@ -83,6 +83,9 @@ type handlerGroups struct {
 	Yard       *YardHandlers
 	// Backhaul powers the return-corridor matching engine and dispatch offers (B7).
 	Backhaul *BackhaulHandlers
+	// LRDocs powers the transport document chain (LR, hire slip, loading
+	// challan, lorry arrival) over the documents RBAC.
+	LRDocs *LRDocHandlers
 	// AddressBook is the reusable pickup/drop/contact directory (customers RBAC).
 	AddressBook *AddressBookHandlers
 	// CallJobs is the AI dispatch caller queue (dispatch RBAC).
@@ -160,4 +163,5 @@ func (a *App) initWaveHandlers() {
 	a.LoadPlan = NewLoadPlanHandlers(a)
 	a.HOS = NewHOSHandlers(a)
 	a.CoachingReports = NewCoachingReportHandlers(a)
+	a.LRDocs = NewLRDocHandlers(a)
 }

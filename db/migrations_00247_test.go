@@ -11,10 +11,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// TestMigration00246MultiBillCollectionsTDS proves the payment-link tables
+// TestMigration00247MultiBillCollectionsTDS proves the payment-link tables
 // apply, enforce tenant/link identity and roll back cleanly.
-func TestMigration00246MultiBillCollectionsTDS(t *testing.T) {
-	name := fmt.Sprintf("test_mig_00246_%d", time.Now().UnixNano())
+func TestMigration00247MultiBillCollectionsTDS(t *testing.T) {
+	name := fmt.Sprintf("test_mig_00247_%d", time.Now().UnixNano())
 	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
 	require.NoError(t, err)
 	defer db.Close()

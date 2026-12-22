@@ -1,6 +1,6 @@
--- PG port of 00246_multibill_collections_tds.sql
+-- PG port of 00247_multibill_collections_tds.sql
 -- +goose Up
--- 00246: multi-bill collections with TDS. Tenant FKs are real REFERENCES here;
+-- 00247: multi-bill collections with TDS. Tenant FKs are real REFERENCES here;
 -- SQLite uses the 00103 trigger convention. Money is INTEGER minor units.
 CREATE TABLE IF NOT EXISTS collection_payment_links (
     id                 TEXT PRIMARY KEY,

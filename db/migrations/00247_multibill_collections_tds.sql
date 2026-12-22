@@ -1,5 +1,5 @@
 -- +goose Up
--- 00246: multi-bill collections with TDS.
+-- 00247: multi-bill collections with TDS.
 -- One payment link covers N unpaid invoices of a customer. A payment is
 -- allocated across the bills FIFO or manually; the customer-entered TDS
 -- deduction is netted out of the tendered amount and parked in a TDS

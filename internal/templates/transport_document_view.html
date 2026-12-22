@@ -1,0 +1,96 @@
+{{template "page_header.html" (dict "Title" .Number "Subtitle" .TypeLabel)}}
+
+<div class="flex flex-wrap items-center gap-2 mb-5">
+    <a href="/documents/{{.KindSlug}}" class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface text-xs font-semibold hover:bg-surface-container-high transition">Back to list</a>
+    <a href="/documents/{{.KindSlug}}/{{.Doc.ID}}/print" class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface text-xs font-semibold hover:bg-surface-container-high transition">Print view</a>
+    <a href="/documents/{{.KindSlug}}/{{.Doc.ID}}/pdf" class="px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition">Download PDF</a>
+    <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-surface-container text-on-surface uppercase tracking-wider">{{.Status}}</span>
+</div>
+
+{{if .Error}}<div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300">{{.Error}}</div>{{end}}
+{{if .Success}}<div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">{{.Success}}</div>{{end}}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <div class="lg:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-border-subtle bg-surface-container-low">
+            <h3 class="text-sm font-semibold text-on-surface">Document details</h3>
+        </div>
+        <dl class="divide-y divide-border-subtle">
+            {{range .Fields}}
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 px-5 py-2.5">
+                <dt class="text-xs font-semibold text-text-muted uppercase tracking-wide">{{.Label}}</dt>
+                <dd class="sm:col-span-2 text-sm text-on-surface break-words">{{if .Value}}{{.Value}}{{else}}<span class="text-text-muted">-</span>{{end}}</dd>
+            </div>
+            {{end}}
+        </dl>
+    </div>
+
+    <div class="space-y-5">
+        {{if .Next}}
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h3 class="text-sm font-semibold text-on-surface mb-3">Lifecycle</h3>
+            <div class="flex flex-wrap gap-2">
+                {{range .Next}}
+                <form method="POST" action="/documents/{{$.KindSlug}}/{{$.Doc.ID}}/status" class="inline">
+                    <input type="hidden" name="status" value="{{.}}">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface text-xs font-semibold hover:bg-surface-container-high transition">{{.}}</button>
+                </form>
+                {{end}}
+            </div>
+        </div>
+        {{end}}
+
+        {{if .CanLinkTrip}}
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h3 class="text-sm font-semibold text-on-surface mb-3">Link to trip</h3>
+            <form method="POST" action="/documents/{{.KindSlug}}/{{.Doc.ID}}/link-trip" class="flex items-center gap-2">
+                <input name="trip_id" placeholder="Trip ID" class="flex-1 px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+                <button type="submit" class="px-3 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90">Link</button>
+            </form>
+        </div>
+        {{end}}
+
+        {{if .CanHandover}}
+        <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h3 class="text-sm font-semibold text-on-surface mb-3">Physical handover</h3>
+            <form method="POST" action="/documents/{{.KindSlug}}/{{.Doc.ID}}/handover" class="space-y-2">
+                <input name="handed_over_to" placeholder="Handed over to" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+                <input name="received_by" placeholder="Received by" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm">
+                <button type="submit" class="w-full px-3 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90">Confirm handover</button>
+            </form>
+        </div>
+        {{end}}
+    </div>
+</div>
+
+{{if eq .KindStr "LOADING_CHALLAN"}}
+<div class="mt-5 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-border-subtle bg-surface-container-low"><h3 class="text-sm font-semibold text-on-surface">Loaded LRs</h3></div>
+    <div class="overflow-x-auto">
+        <table class="rtable min-w-full divide-y divide-border-subtle">
+            <thead class="bg-surface-container-low"><tr>
+                <th class="px-4 py-2 text-left text-eyebrow text-text-muted">LR</th>
+                <th class="px-4 py-2 text-left text-eyebrow text-text-muted">Consignee</th>
+                <th class="px-4 py-2 text-left text-eyebrow text-text-muted">Material</th>
+                <th class="px-4 py-2 text-right text-eyebrow text-text-muted">Pkgs</th>
+                <th class="px-4 py-2 text-right text-eyebrow text-text-muted">Weight</th>
+                <th class="px-4 py-2 text-right text-eyebrow text-text-muted">Freight</th>
+            </tr></thead>
+            <tbody class="divide-y divide-border-subtle text-sm">
+                {{range .ChallanLRs}}
+                <tr>
+                    <td class="px-4 py-2 font-mono text-primary">{{.LRNumber}}</td>
+                    <td class="px-4 py-2">{{.ConsigneeName}}</td>
+                    <td class="px-4 py-2 text-text-muted">{{.MaterialDescription}}</td>
+                    <td class="px-4 py-2 text-right">{{.Packages}}</td>
+                    <td class="px-4 py-2 text-right">{{.WeightKg}}</td>
+                    <td class="px-4 py-2 text-right font-mono">{{.FreightAmount}}</td>
+                </tr>
+                {{else}}
+                <tr><td colspan="6" class="px-4 py-8 text-center text-text-muted">No LRs on this challan.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+{{end}}
