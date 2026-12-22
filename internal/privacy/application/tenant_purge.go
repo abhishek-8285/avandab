@@ -72,6 +72,7 @@ var purgeTenantTables = []string{
 	"telemetry_sessions", "telemetry_installations",
 	"vehicle_latest_position", "engine_state",
 	"geofence_events", "vehicle_geofences",
+	"lr_trip_links", "lrs", "loading_challans", "hire_slips", "lorry_arrivals",
 	"trips", "customer_booking_details", "bookings", "customer_quotes",
 	"fastag_tags", "maintenance_records",
 	"driver_vehicle_assignments", "driver_onboarding", "driver_identities",

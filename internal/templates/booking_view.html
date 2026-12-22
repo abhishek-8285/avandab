@@ -22,6 +22,7 @@
                     {{if or (eq .Booking.Status "pending") (eq .Booking.Status "confirmed")}}
                     {{template "btn.html" (dict "Label" (t "bk.edit") "Href" (printf "/bookings/%s/edit" .Booking.ID) "Variant" "secondary" "Size" "sm" "Icon" "edit")}}
                     {{end}}
+                    <a href="/documents/lr?booking_id={{.Booking.ID}}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold text-on-surface hover:bg-surface-container-low hover:border-primary/20 hover:shadow-sm transition text-decoration-none">LRs</a>
                     <span class="status-badge {{statusBadge .Booking.Status}}">{{.Booking.Status}}</span>
                 </div>
             </div>

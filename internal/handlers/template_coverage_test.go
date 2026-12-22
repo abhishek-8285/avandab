@@ -39,6 +39,7 @@ import (
 	"transport-app/internal/inventory"
 	invoiceapp "transport-app/internal/invoice/application"
 	"transport-app/internal/loadplan"
+	"transport-app/internal/lrdoc"
 	maintenancedomain "transport-app/internal/maintenance/domain"
 	opserrors "transport-app/internal/operations/errors"
 	"transport-app/internal/orderintake"
@@ -1262,6 +1263,49 @@ func TestAllTemplatesRender(t *testing.T) {
 			"Total":      1,
 			"Query":      "",
 			"TypeFilter": "",
+		}},
+		{"transport_documents", "transport_documents.html", map[string]interface{}{
+			"Title":         "Lorry Receipts",
+			"User":          user,
+			"KindStr":       "LR",
+			"KindSlug":      "lr",
+			"TypeLabel":     "Lorry Receipt / Consignment Note",
+			"StatusFilter":  "",
+			"BookingFilter": "",
+			"TripFilter":    "",
+			"Total":         1,
+			"Rows": []docRow{{
+				ID: "lr-1", Number: "LR/2026-27/0001", Status: "ISSUED",
+				Date: "01 Nov 2026", Party: "Acme Receiver", Detail: "Steel coils", Amount: "Rs. 1000.00",
+			}},
+			"IssuedLRs": []lrdoc.LR{{
+				ID: "lr-1", LRNumber: "LR/2026-27/0001", MaterialDescription: "Steel coils", Packages: 2, WeightKg: 100,
+			}},
+		}},
+		{"transport_document_view", "transport_document_view.html", map[string]interface{}{
+			"Title":     "LR/2026-27/0001",
+			"User":      user,
+			"KindStr":   "LR",
+			"KindSlug":  "lr",
+			"TypeLabel": "Lorry Receipt / Consignment Note",
+			"Doc":       lrdoc.LR{ID: "lr-1", LRNumber: "LR/2026-27/0001", Status: "ISSUED"},
+			"Number":    "LR/2026-27/0001",
+			"Status":    "ISSUED",
+			"Fields":    []transportDocField{{Label: "Consignor", Value: "Acme Shipper"}},
+			"Next":      []string{"IN_TRANSIT"},
+			"CanLinkTrip": true, "CanHandover": false,
+		}},
+		{"transport_document_print", "transport_document_print.html", map[string]interface{}{
+			"Title":     "Print LR/2026-27/0001",
+			"User":      user,
+			"KindStr":   "LR",
+			"KindSlug":  "lr",
+			"TypeLabel": "Lorry Receipt / Consignment Note",
+			"Doc":       lrdoc.LR{ID: "lr-1", LRNumber: "LR/2026-27/0001", Status: "ISSUED"},
+			"Number":    "LR/2026-27/0001",
+			"Status":    "ISSUED",
+			"Date":      "01 Nov 2026",
+			"Fields":    []transportDocField{{Label: "Consignor", Value: "Acme Shipper"}},
 		}},
 		{"sto_list", "sto_list.html", map[string]interface{}{
 			"Title": "Stock Transfer Orders",

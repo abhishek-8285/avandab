@@ -1418,6 +1418,8 @@ func run() error {
 		app.Backhaul.RegisterAPIRoutes(r)
 		// STO portal and load board syndication (B8) JSON API — tenant-scoped, STO/loadboard RBAC.
 		app.STO.RegisterAPIRoutes(r)
+		// Transport document chain JSON API (LR, hire slip, challan, arrival) — documents RBAC.
+		app.LRDocs.RegisterAPIRoutes(r)
 		// Fuel cards and accounting reconciliation (B10) JSON API — tenant-scoped, fuel RBAC.
 		app.FuelCards.RegisterAPIRoutes(r)
 		// ESG carbon snapshots and BRSR reporting (B11) JSON API — tenant-scoped, esg RBAC.
@@ -2041,6 +2043,8 @@ func run() error {
 			r.Route("/yard", app.Yard.Routes)
 			r.Route("/sto", app.STO.Routes)
 			r.Route("/loadboard", app.STO.LoadBoardRoutes)
+			// Transport document chain: LR, hire slip, loading challan, arrival.
+			r.Route("/documents", app.LRDocs.Routes)
 			r.Route("/esg", app.ESG.Routes)
 			r.Route("/fuel-cards", app.FuelCards.Routes)
 			r.Route("/backhaul", app.Backhaul.Routes)

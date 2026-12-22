@@ -2034,6 +2034,28 @@ CREATE TABLE geofences (
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE hire_slips (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    hire_slip_number TEXT NOT NULL,
+    trip_id          TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    vehicle_id       TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    broker_name      TEXT NOT NULL DEFAULT '',
+    broker_gstin     TEXT NOT NULL DEFAULT '',
+    broker_contact   TEXT NOT NULL DEFAULT '',
+    hire_rate        REAL NOT NULL DEFAULT 0 CHECK (hire_rate >= 0),
+    advance_amount   REAL NOT NULL DEFAULT 0 CHECK (advance_amount >= 0),
+    tds_rate         REAL NOT NULL DEFAULT 0 CHECK (tds_rate >= 0 AND tds_rate <= 100),
+    tds_amount       REAL NOT NULL DEFAULT 0 CHECK (tds_amount >= 0),
+    balance_amount   REAL NOT NULL DEFAULT 0,
+    status           TEXT NOT NULL DEFAULT 'DRAFT'
+                     CHECK (status IN ('DRAFT','ISSUED','SETTLED','CANCELLED')),
+    remarks          TEXT NOT NULL DEFAULT '',
+    created_by       TEXT NOT NULL DEFAULT '',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, hire_slip_number)
+);
 CREATE TABLE hos_violations (
     id           TEXT PRIMARY KEY,
     tenant_id    TEXT NOT NULL,
@@ -2395,11 +2417,56 @@ CREATE TABLE load_plans (
     updated_at         DATETIME NOT NULL DEFAULT (datetime('now')),
     UNIQUE (tenant_id, plan_number)
 );
+CREATE TABLE loading_challans (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    challan_number  TEXT NOT NULL,
+    trip_id         TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    vehicle_id      TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    driver_id       TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    facility_id     TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    loaded_at       DATETIME,
+    handed_over_at  DATETIME,
+    handed_over_to  TEXT NOT NULL DEFAULT '',
+    received_by     TEXT NOT NULL DEFAULT '',
+    total_packages  INTEGER NOT NULL DEFAULT 0 CHECK (total_packages >= 0),
+    total_weight_kg REAL NOT NULL DEFAULT 0 CHECK (total_weight_kg >= 0),
+    status          TEXT NOT NULL DEFAULT 'DRAFT'
+                    CHECK (status IN ('DRAFT','LOADED','HANDED_OVER','CANCELLED')),
+    remarks         TEXT NOT NULL DEFAULT '',
+    created_by      TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, challan_number)
+);
 CREATE TABLE login_throttle (
     email_key    TEXT PRIMARY KEY,
     failures     INTEGER NOT NULL DEFAULT 0,
     locked_until DATETIME,
     updated_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE lorry_arrivals (
+    id                TEXT PRIMARY KEY,
+    tenant_id         TEXT NOT NULL,
+    arrival_number    TEXT NOT NULL,
+    trip_id           TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    vehicle_id        TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    facility_id       TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    yard_visit_id     TEXT REFERENCES yard_visits(id) ON DELETE SET NULL,
+    gate_pass_number  TEXT NOT NULL DEFAULT '',
+    reported_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    detention_start_at DATETIME,
+    expected_packages INTEGER NOT NULL DEFAULT 0 CHECK (expected_packages >= 0),
+    received_packages INTEGER NOT NULL DEFAULT 0 CHECK (received_packages >= 0),
+    shortage_packages INTEGER NOT NULL DEFAULT 0 CHECK (shortage_packages >= 0),
+    damaged_packages  INTEGER NOT NULL DEFAULT 0 CHECK (damaged_packages >= 0),
+    status            TEXT NOT NULL DEFAULT 'REPORTED'
+                      CHECK (status IN ('REPORTED','DETAINED','CLOSED','CANCELLED')),
+    remarks           TEXT NOT NULL DEFAULT '',
+    created_by        TEXT NOT NULL DEFAULT '',
+    created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, arrival_number)
 );
 CREATE TABLE low_fuel_alert_events (
     id                   TEXT PRIMARY KEY,
@@ -2436,6 +2503,46 @@ CREATE TABLE low_fuel_alert_states (
     active_alert_id    TEXT UNIQUE REFERENCES alerts(id) ON DELETE SET NULL,
     last_evaluated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE lr_trip_links (
+    tenant_id TEXT NOT NULL,
+    lr_id     TEXT NOT NULL REFERENCES lrs(id) ON DELETE CASCADE,
+    trip_id   TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    linked_by TEXT NOT NULL DEFAULT '',
+    linked_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (lr_id, trip_id)
+);
+CREATE TABLE lrs (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    lr_number           TEXT NOT NULL,
+    booking_id          TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+    loading_challan_id  TEXT REFERENCES loading_challans(id) ON DELETE SET NULL,
+    consignor_name      TEXT NOT NULL DEFAULT '',
+    consignor_gstin     TEXT NOT NULL DEFAULT '',
+    consignor_address   TEXT NOT NULL DEFAULT '',
+    consignee_name      TEXT NOT NULL DEFAULT '',
+    consignee_gstin     TEXT NOT NULL DEFAULT '',
+    consignee_address   TEXT NOT NULL DEFAULT '',
+    material_code       TEXT NOT NULL DEFAULT '',
+    material_description TEXT NOT NULL DEFAULT '',
+    packages            INTEGER NOT NULL DEFAULT 0 CHECK (packages >= 0),
+    weight_kg           REAL NOT NULL DEFAULT 0 CHECK (weight_kg >= 0),
+    declared_value      REAL NOT NULL DEFAULT 0 CHECK (declared_value >= 0),
+    freight_amount      REAL NOT NULL DEFAULT 0 CHECK (freight_amount >= 0),
+    freight_paid_by     TEXT NOT NULL DEFAULT 'TO_PAY'
+                        CHECK (freight_paid_by IN ('CONSIGNOR','CONSIGNEE','TO_PAY')),
+    eway_bill_number    TEXT NOT NULL DEFAULT '',
+    invoice_number      TEXT NOT NULL DEFAULT '',
+    vehicle_id          TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    driver_id           TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    status              TEXT NOT NULL DEFAULT 'DRAFT'
+                        CHECK (status IN ('DRAFT','ISSUED','IN_TRANSIT','DELIVERED','CANCELLED')),
+    remarks             TEXT NOT NULL DEFAULT '',
+    created_by          TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, lr_number)
 );
 CREATE TABLE maintenance_plans (
     id                    TEXT PRIMARY KEY,
@@ -5002,6 +5109,10 @@ CREATE INDEX idx_geofence_suggestions_geofence
 CREATE INDEX idx_geofence_suggestions_tenant_status
     ON geofence_suggestions (tenant_id, status, created_at DESC);
 CREATE INDEX idx_geofences_tenant_active ON geofences(tenant_id, is_active);
+CREATE INDEX idx_hire_slips_tenant_status
+    ON hire_slips(tenant_id, status, created_at DESC);
+CREATE INDEX idx_hire_slips_trip
+    ON hire_slips(tenant_id, trip_id) WHERE trip_id IS NOT NULL;
 CREATE INDEX idx_hos_violations_driver
     ON hos_violations (tenant_id, driver_id, detected_at DESC);
 CREATE INDEX idx_hos_violations_status
@@ -5069,8 +5180,16 @@ CREATE INDEX idx_loadboard_bids_listing
     ON load_board_bids(tenant_id, listing_id, status);
 CREATE INDEX idx_loadboard_tenant_status
     ON load_board_listings(tenant_id, status, expires_at);
+CREATE INDEX idx_loading_challans_tenant_status
+    ON loading_challans(tenant_id, status, created_at DESC);
+CREATE INDEX idx_loading_challans_trip
+    ON loading_challans(tenant_id, trip_id) WHERE trip_id IS NOT NULL;
 CREATE INDEX idx_login_throttle_updated
     ON login_throttle(updated_at);
+CREATE INDEX idx_lorry_arrivals_tenant_status
+    ON lorry_arrivals(tenant_id, status, reported_at DESC);
+CREATE INDEX idx_lorry_arrivals_trip
+    ON lorry_arrivals(tenant_id, trip_id) WHERE trip_id IS NOT NULL;
 CREATE INDEX idx_low_fuel_events_alert
     ON low_fuel_alert_events (alert_id);
 CREATE INDEX idx_low_fuel_events_tenant_time
@@ -5081,6 +5200,14 @@ CREATE INDEX idx_low_fuel_state_active
     ON low_fuel_alert_states (tenant_id, state) WHERE state = 'warning';
 CREATE INDEX idx_low_fuel_state_sweep
     ON low_fuel_alert_states (state, last_evaluated_at);
+CREATE INDEX idx_lr_trip_links_tenant_trip
+    ON lr_trip_links(tenant_id, trip_id);
+CREATE INDEX idx_lrs_booking
+    ON lrs(tenant_id, booking_id) WHERE booking_id IS NOT NULL;
+CREATE INDEX idx_lrs_challan
+    ON lrs(tenant_id, loading_challan_id) WHERE loading_challan_id IS NOT NULL;
+CREATE INDEX idx_lrs_tenant_status
+    ON lrs(tenant_id, status, created_at DESC);
 CREATE INDEX idx_maint_plans_tenant_status  ON maintenance_plans(tenant_id, status);
 CREATE INDEX idx_maint_plans_tenant_vehicle ON maintenance_plans(tenant_id, vehicle_id);
 CREATE INDEX idx_maint_rec_vehicle ON maintenance_records(vehicle_id, performed_at);
@@ -6814,6 +6941,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for geofences.tenant_id') END;
 END;
+CREATE TRIGGER trg_hire_slips_tenant_fk_insert
+BEFORE INSERT ON hire_slips
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for hire_slips.tenant_id') END;
+END;
+CREATE TRIGGER trg_hire_slips_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON hire_slips
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for hire_slips.tenant_id') END;
+END;
 CREATE TRIGGER trg_hos_violations_tenant_fk_insert
 BEFORE INSERT ON hos_violations
 WHEN NEW.tenant_id IS NOT NULL
@@ -7094,6 +7235,34 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for load_board_listings.tenant_id') END;
 END;
+CREATE TRIGGER trg_loading_challans_tenant_fk_insert
+BEFORE INSERT ON loading_challans
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for loading_challans.tenant_id') END;
+END;
+CREATE TRIGGER trg_loading_challans_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON loading_challans
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for loading_challans.tenant_id') END;
+END;
+CREATE TRIGGER trg_lorry_arrivals_tenant_fk_insert
+BEFORE INSERT ON lorry_arrivals
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lorry_arrivals.tenant_id') END;
+END;
+CREATE TRIGGER trg_lorry_arrivals_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON lorry_arrivals
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lorry_arrivals.tenant_id') END;
+END;
 CREATE TRIGGER trg_low_fuel_alert_events_tenant_fk_insert
 BEFORE INSERT ON low_fuel_alert_events
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -7121,6 +7290,34 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_states.tenant_id') END;
+END;
+CREATE TRIGGER trg_lr_trip_links_tenant_fk_insert
+BEFORE INSERT ON lr_trip_links
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lr_trip_links.tenant_id') END;
+END;
+CREATE TRIGGER trg_lr_trip_links_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON lr_trip_links
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lr_trip_links.tenant_id') END;
+END;
+CREATE TRIGGER trg_lrs_tenant_fk_insert
+BEFORE INSERT ON lrs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lrs.tenant_id') END;
+END;
+CREATE TRIGGER trg_lrs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON lrs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lrs.tenant_id') END;
 END;
 CREATE TRIGGER trg_maint_plans_tenant_fk_insert
 BEFORE INSERT ON maintenance_plans

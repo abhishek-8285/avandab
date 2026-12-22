@@ -1,0 +1,140 @@
+{{template "page_header.html" (dict "Title" .TypeLabel "Subtitle" "Transport document chain: booking to LR to challan to trip to arrival to gate pass")}}
+
+<div class="flex flex-wrap items-center gap-2 mb-5">
+    <a href="/documents/lr" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{if eq .KindStr "LR"}}bg-primary text-on-primary{{else}}bg-surface-container text-on-surface hover:bg-surface-container-high{{end}} transition">Lorry Receipts</a>
+    <a href="/documents/hire-slips" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{if eq .KindStr "HIRE_SLIP"}}bg-primary text-on-primary{{else}}bg-surface-container text-on-surface hover:bg-surface-container-high{{end}} transition">Hire Slips</a>
+    <a href="/documents/challans" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{if eq .KindStr "LOADING_CHALLAN"}}bg-primary text-on-primary{{else}}bg-surface-container text-on-surface hover:bg-surface-container-high{{end}} transition">Loading Challans</a>
+    <a href="/documents/arrivals" class="px-3 py-1.5 rounded-lg text-xs font-semibold {{if eq .KindStr "ARRIVAL"}}bg-primary text-on-primary{{else}}bg-surface-container text-on-surface hover:bg-surface-container-high{{end}} transition">Lorry Arrivals</a>
+</div>
+
+{{if .Error}}<div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:border-red-800 dark:text-red-300">{{.Error}}</div>{{end}}
+{{if .Success}}<div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">{{.Success}}</div>{{end}}
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3">
+        <form method="GET" class="flex items-center gap-2">
+            <input type="hidden" name="booking_id" value="{{.BookingFilter}}">
+            <input type="hidden" name="trip_id" value="{{.TripFilter}}">
+            <input type="text" name="status" value="{{.StatusFilter}}" placeholder="Filter status (e.g. ISSUED)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/20">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface text-xs font-semibold hover:bg-surface-container-high transition">Filter</button>
+            <span class="text-xs text-text-muted">{{.Total}} document(s)</span>
+        </form>
+        {{if can .User "documents" "upload"}}
+        <button type="button" onclick="document.getElementById('doc-create').classList.remove('hidden')" class="px-4 py-1.5 bg-primary text-on-primary rounded-lg text-sm font-medium hover:bg-primary/90 transition">Create {{.TypeLabel}}</button>
+        {{end}}
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="rtable min-w-full divide-y divide-border-subtle">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Number</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Status</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Party</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Detail</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Date</th>
+                    <th class="px-4 py-3 text-right text-eyebrow text-text-muted">Amount</th>
+                    <th class="px-4 py-3 text-right text-eyebrow text-text-muted">Open</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle text-sm text-on-surface">
+                {{range .Rows}}
+                <tr class="hover:bg-surface-container-low/50 transition">
+                    <td class="px-4 py-3 font-mono font-semibold text-primary">{{.Number}}</td>
+                    <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-surface-container text-on-surface uppercase tracking-wider">{{.Status}}</span></td>
+                    <td class="px-4 py-3">{{.Party}}</td>
+                    <td class="px-4 py-3 text-text-muted">{{.Detail}}</td>
+                    <td class="px-4 py-3 text-text-muted text-xs">{{.Date}}</td>
+                    <td class="px-4 py-3 text-right font-mono">{{.Amount}}</td>
+                    <td class="px-4 py-3 text-right"><a href="/documents/{{$.KindSlug}}/{{.ID}}" class="text-xs font-semibold text-primary hover:underline">View</a></td>
+                </tr>
+                {{else}}
+                <tr><td colspan="7" class="px-4 py-12 text-center text-text-muted text-sm">No documents yet. Create one to start the chain.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="doc-create" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <div class="px-6 py-4 border-b border-border-subtle flex items-center justify-between bg-surface-container-low">
+            <h3 class="text-base font-semibold text-on-surface">Create {{.TypeLabel}}</h3>
+            <button type="button" onclick="document.getElementById('doc-create').classList.add('hidden')" class="text-text-muted hover:text-on-surface">&times;</button>
+        </div>
+        <form method="POST" action="/documents/{{.KindSlug}}" class="p-6 space-y-4">
+            {{if eq .KindStr "LR"}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Booking ID (prefills blanks)</label><input name="booking_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Vehicle ID</label><input name="vehicle_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Consignor *</label><input name="consignor_name" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Consignor GSTIN</label><input name="consignor_gstin" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Consignee *</label><input name="consignee_name" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Consignee GSTIN</label><input name="consignee_gstin" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div class="sm:col-span-2"><label class="block text-xs font-semibold text-text-muted mb-1">Consignor Address</label><input name="consignor_address" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div class="sm:col-span-2"><label class="block text-xs font-semibold text-text-muted mb-1">Consignee Address</label><input name="consignee_address" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div class="sm:col-span-2"><label class="block text-xs font-semibold text-text-muted mb-1">Material Description *</label><input name="material_description" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Material Code</label><input name="material_code" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Packages</label><input type="number" min="0" name="packages" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Weight (kg)</label><input type="number" step="any" min="0" name="weight_kg" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Declared Value</label><input type="number" step="any" min="0" name="declared_value" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Freight Amount</label><input type="number" step="any" min="0" name="freight_amount" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Freight Paid By</label><select name="freight_paid_by" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"><option value="TO_PAY">To Pay</option><option value="CONSIGNOR">Consignor</option><option value="CONSIGNEE">Consignee</option></select></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">E-Way Bill No.</label><input name="eway_bill_number" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Invoice No.</label><input name="invoice_number" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Driver ID</label><input name="driver_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div class="sm:col-span-2"><label class="block text-xs font-semibold text-text-muted mb-1">Remarks</label><textarea name="remarks" rows="2" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></textarea></div>
+            </div>
+            {{else if eq .KindStr "HIRE_SLIP"}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Trip ID</label><input name="trip_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Vehicle ID</label><input name="vehicle_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Broker Name *</label><input name="broker_name" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Broker GSTIN</label><input name="broker_gstin" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Broker Contact</label><input name="broker_contact" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Hire Rate *</label><input type="number" step="any" min="0" name="hire_rate" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Advance</label><input type="number" step="any" min="0" name="advance_amount" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">TDS Rate (%)</label><input type="number" step="any" min="0" max="100" name="tds_rate" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div class="sm:col-span-2"><label class="block text-xs font-semibold text-text-muted mb-1">Remarks</label><textarea name="remarks" rows="2" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></textarea></div>
+            </div>
+            {{else if eq .KindStr "LOADING_CHALLAN"}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Vehicle ID *</label><input name="vehicle_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Trip ID</label><input name="trip_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Driver ID</label><input name="driver_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Facility ID</label><input name="facility_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Handed Over To</label><input name="handed_over_to" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Received By</label><input name="received_by" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-text-muted mb-1">Issued LRs to load *</label>
+                    <div class="max-h-48 overflow-y-auto rounded-lg border border-border-subtle bg-surface-container-low p-2 space-y-1">
+                        {{range .IssuedLRs}}
+                        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="lr_ids" value="{{.ID}}"> <span class="font-mono">{{.LRNumber}}</span> <span class="text-text-muted">{{.MaterialDescription}} ({{.Packages}} pkgs, {{.WeightKg}} kg)</span></label>
+                        {{else}}
+                        <span class="text-xs text-text-muted">No ISSUED LRs available.</span>
+                        {{end}}
+                    </div>
+                </div>
+                <div class="sm:col-span-2"><label class="block text-xs font-semibold text-text-muted mb-1">Remarks</label><textarea name="remarks" rows="2" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></textarea></div>
+            </div>
+            {{else if eq .KindStr "ARRIVAL"}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Vehicle ID *</label><input name="vehicle_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Trip ID</label><input name="trip_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Facility ID</label><input name="facility_id" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Gate Pass No. (inherited from open yard visit)</label><input name="gate_pass_number" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Reported At</label><input type="datetime-local" name="reported_at" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Detention Start</label><input type="datetime-local" name="detention_start_at" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Expected Packages</label><input type="number" min="0" name="expected_packages" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Received Packages</label><input type="number" min="0" name="received_packages" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div><label class="block text-xs font-semibold text-text-muted mb-1">Damaged Packages</label><input type="number" min="0" name="damaged_packages" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></div>
+                <div class="sm:col-span-2"><label class="block text-xs font-semibold text-text-muted mb-1">Remarks</label><textarea name="remarks" rows="2" class="w-full px-3 py-2 rounded-lg border border-border-subtle bg-surface-container-low text-sm"></textarea></div>
+            </div>
+            {{end}}
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('doc-create').classList.add('hidden')" class="px-4 py-2 rounded-lg bg-surface-container text-on-surface text-sm font-semibold">Cancel</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90">Create</button>
+            </div>
+        </form>
+    </div>
+</div>
