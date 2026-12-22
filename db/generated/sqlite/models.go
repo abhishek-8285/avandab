@@ -2157,6 +2157,27 @@ type GeofenceSuggestion struct {
 	UpdatedAt        time.Time      `json:"updated_at"`
 }
 
+type HireSlip struct {
+	ID             string         `json:"id"`
+	TenantID       string         `json:"tenant_id"`
+	HireSlipNumber string         `json:"hire_slip_number"`
+	TripID         sql.NullString `json:"trip_id"`
+	VehicleID      sql.NullString `json:"vehicle_id"`
+	BrokerName     string         `json:"broker_name"`
+	BrokerGstin    string         `json:"broker_gstin"`
+	BrokerContact  string         `json:"broker_contact"`
+	HireRate       float64        `json:"hire_rate"`
+	AdvanceAmount  float64        `json:"advance_amount"`
+	TdsRate        float64        `json:"tds_rate"`
+	TdsAmount      float64        `json:"tds_amount"`
+	BalanceAmount  float64        `json:"balance_amount"`
+	Status         string         `json:"status"`
+	Remarks        string         `json:"remarks"`
+	CreatedBy      string         `json:"created_by"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+
 type HosViolation struct {
 	ID          string    `json:"id"`
 	TenantID    string    `json:"tenant_id"`
@@ -2531,11 +2552,54 @@ type LoadPlanItem struct {
 	CreatedAt        time.Time      `json:"created_at"`
 }
 
+type LoadingChallan struct {
+	ID            string         `json:"id"`
+	TenantID      string         `json:"tenant_id"`
+	ChallanNumber string         `json:"challan_number"`
+	TripID        sql.NullString `json:"trip_id"`
+	VehicleID     sql.NullString `json:"vehicle_id"`
+	DriverID      sql.NullString `json:"driver_id"`
+	FacilityID    sql.NullString `json:"facility_id"`
+	LoadedAt      sql.NullTime   `json:"loaded_at"`
+	HandedOverAt  sql.NullTime   `json:"handed_over_at"`
+	HandedOverTo  string         `json:"handed_over_to"`
+	ReceivedBy    string         `json:"received_by"`
+	TotalPackages int64          `json:"total_packages"`
+	TotalWeightKg float64        `json:"total_weight_kg"`
+	Status        string         `json:"status"`
+	Remarks       string         `json:"remarks"`
+	CreatedBy     string         `json:"created_by"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
 type LoginThrottle struct {
 	EmailKey    string       `json:"email_key"`
 	Failures    int64        `json:"failures"`
 	LockedUntil sql.NullTime `json:"locked_until"`
 	UpdatedAt   time.Time    `json:"updated_at"`
+}
+
+type LorryArrival struct {
+	ID               string         `json:"id"`
+	TenantID         string         `json:"tenant_id"`
+	ArrivalNumber    string         `json:"arrival_number"`
+	TripID           sql.NullString `json:"trip_id"`
+	VehicleID        sql.NullString `json:"vehicle_id"`
+	FacilityID       sql.NullString `json:"facility_id"`
+	YardVisitID      sql.NullString `json:"yard_visit_id"`
+	GatePassNumber   string         `json:"gate_pass_number"`
+	ReportedAt       time.Time      `json:"reported_at"`
+	DetentionStartAt sql.NullTime   `json:"detention_start_at"`
+	ExpectedPackages int64          `json:"expected_packages"`
+	ReceivedPackages int64          `json:"received_packages"`
+	ShortagePackages int64          `json:"shortage_packages"`
+	DamagedPackages  int64          `json:"damaged_packages"`
+	Status           string         `json:"status"`
+	Remarks          string         `json:"remarks"`
+	CreatedBy        string         `json:"created_by"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
 }
 
 type LowFuelAlertEvent struct {
@@ -2574,6 +2638,44 @@ type LowFuelAlertState struct {
 	ActiveAlertID    sql.NullString  `json:"active_alert_id"`
 	LastEvaluatedAt  time.Time       `json:"last_evaluated_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
+}
+
+type Lr struct {
+	ID                  string         `json:"id"`
+	TenantID            string         `json:"tenant_id"`
+	LrNumber            string         `json:"lr_number"`
+	BookingID           sql.NullString `json:"booking_id"`
+	LoadingChallanID    sql.NullString `json:"loading_challan_id"`
+	ConsignorName       string         `json:"consignor_name"`
+	ConsignorGstin      string         `json:"consignor_gstin"`
+	ConsignorAddress    string         `json:"consignor_address"`
+	ConsigneeName       string         `json:"consignee_name"`
+	ConsigneeGstin      string         `json:"consignee_gstin"`
+	ConsigneeAddress    string         `json:"consignee_address"`
+	MaterialCode        string         `json:"material_code"`
+	MaterialDescription string         `json:"material_description"`
+	Packages            int64          `json:"packages"`
+	WeightKg            float64        `json:"weight_kg"`
+	DeclaredValue       float64        `json:"declared_value"`
+	FreightAmount       float64        `json:"freight_amount"`
+	FreightPaidBy       string         `json:"freight_paid_by"`
+	EwayBillNumber      string         `json:"eway_bill_number"`
+	InvoiceNumber       string         `json:"invoice_number"`
+	VehicleID           sql.NullString `json:"vehicle_id"`
+	DriverID            sql.NullString `json:"driver_id"`
+	Status              string         `json:"status"`
+	Remarks             string         `json:"remarks"`
+	CreatedBy           string         `json:"created_by"`
+	CreatedAt           time.Time      `json:"created_at"`
+	UpdatedAt           time.Time      `json:"updated_at"`
+}
+
+type LrTripLink struct {
+	TenantID string    `json:"tenant_id"`
+	LrID     string    `json:"lr_id"`
+	TripID   string    `json:"trip_id"`
+	LinkedBy string    `json:"linked_by"`
+	LinkedAt time.Time `json:"linked_at"`
 }
 
 type MaintenancePlan struct {
@@ -3384,6 +3486,8 @@ type SettlementBatchLine struct {
 	AmountMinor         int64          `json:"amount_minor"`
 	Currency            string         `json:"currency"`
 	CreatedAt           time.Time      `json:"created_at"`
+	PayoutMode          string         `json:"payout_mode"`
+	PayoutVpa           string         `json:"payout_vpa"`
 }
 
 type SettlementLine struct {

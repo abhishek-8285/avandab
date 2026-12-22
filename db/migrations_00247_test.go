@@ -20,7 +20,7 @@ func TestMigration00247MultiBillCollectionsTDS(t *testing.T) {
 	defer db.Close()
 
 	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.UpTo(db, "migrations", 246))
+	require.NoError(t, goose.UpTo(db, "migrations", 247))
 
 	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('t-mb', 'Multi Bill', 't-mb')`)
 	require.NoError(t, err)
@@ -70,7 +70,7 @@ func TestMigration00247MultiBillCollectionsTDS(t *testing.T) {
 		(id, tenant_id, customer_id, link_code) VALUES ('link-bad', 'missing', 'cust-mb', 'PL-BAD')`)
 	require.Error(t, err, "tenant trigger rejects an unknown tenant")
 
-	require.NoError(t, goose.DownTo(db, "migrations", 245))
+	require.NoError(t, goose.DownTo(db, "migrations", 246))
 
 	_, err = db.Exec(`SELECT COUNT(*) FROM collection_payment_links`)
 	require.Error(t, err, "expected payment links gone after rollback")

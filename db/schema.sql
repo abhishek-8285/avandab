@@ -3388,7 +3388,7 @@ CREATE TABLE settlement_batch_lines (
     description            TEXT NOT NULL DEFAULT '',
     amount_minor           INTEGER NOT NULL,
     currency               TEXT NOT NULL DEFAULT 'INR',
-    created_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    created_at             DATETIME NOT NULL DEFAULT (datetime('now')), payout_mode TEXT NOT NULL DEFAULT 'IMPS', payout_vpa TEXT NOT NULL DEFAULT '',
     UNIQUE (batch_id, source_ref)
 );
 CREATE TABLE settlement_batches (

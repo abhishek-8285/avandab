@@ -24,7 +24,7 @@ func TestMigration00248TransportDocumentChain(t *testing.T) {
 	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migFS)
 	require.NoError(t, err)
 
-	_, err = provider.UpTo(ctx, 246)
+	_, err = provider.UpTo(ctx, 248)
 	require.NoError(t, err)
 	assertForeignKeyCheckClean(t, database, "after 00248 up")
 
@@ -46,7 +46,7 @@ func TestMigration00248TransportDocumentChain(t *testing.T) {
 	require.NoError(t, err)
 
 	// Down rollback removes the whole chain.
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 247)
 	require.NoError(t, err)
 	for _, table := range []string{"lrs", "lr_trip_links", "hire_slips", "loading_challans", "lorry_arrivals"} {
 		var n int
