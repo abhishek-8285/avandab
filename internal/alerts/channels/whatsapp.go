@@ -23,6 +23,12 @@ type whatsappSender interface {
 	send(ctx context.Context, phone, text string) error
 }
 
+// whatsappTemplateSender is optionally implemented by transports that can
+// submit a provider-side template. handled=false means "fall back to text".
+type whatsappTemplateSender interface {
+	sendTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (handled bool, err error)
+}
+
 // unconfiguredWASender fails loud when WhatsApp delivery is unconfigured or unknown.
 type unconfiguredWASender struct{}
 
@@ -89,6 +95,15 @@ func (p *WhatsAppProvider) Send(ctx context.Context, msg Message) error {
 // SendWhatsApp sends a direct WhatsApp message without alert rank filtering.
 func (p *WhatsAppProvider) SendWhatsApp(ctx context.Context, phone, text string) error {
 	return p.sender.send(ctx, phone, text)
+}
+
+// SendWhatsAppTemplate submits a provider-side template when the configured
+// transport supports one. handled=false tells the caller to send text instead.
+func (p *WhatsAppProvider) SendWhatsAppTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (bool, error) {
+	if ts, ok := p.sender.(whatsappTemplateSender); ok {
+		return ts.sendTemplate(ctx, phone, template, params, order)
+	}
+	return false, nil
 }
 
 // mockWASender logs the delivery — the S10 exit gate's "mock send logged".

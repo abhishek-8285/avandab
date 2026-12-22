@@ -47,6 +47,14 @@ type WhatsAppSender interface {
 	SendWhatsApp(ctx context.Context, phone, text string) error
 }
 
+// WhatsAppTemplateSender is optionally implemented by transports that can
+// submit a provider-side template. handled=false means "no template support,
+// fall back to the rendered text"; handled=true with an error is a real send
+// failure and is never masked by a text fallback.
+type WhatsAppTemplateSender interface {
+	SendWhatsAppTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (handled bool, err error)
+}
+
 // LogWhatsAppSender logs WhatsApp messages without sending (for dev/test).
 type LogWhatsAppSender struct {
 	logger *slog.Logger
@@ -74,11 +82,12 @@ type EmailPayload struct {
 
 // WhatsAppPayload represents the serialized JSON payload for a WhatsApp message in comm_outbox.
 type WhatsAppPayload struct {
-	Body     string            `json:"body,omitempty"`
-	Text     string            `json:"text,omitempty"`
-	Template string            `json:"template,omitempty"`
-	Params   map[string]string `json:"params,omitempty"`
-	MediaURL string            `json:"media_url,omitempty"`
+	Body       string            `json:"body,omitempty"`
+	Text       string            `json:"text,omitempty"`
+	Template   string            `json:"template,omitempty"`
+	Params     map[string]string `json:"params,omitempty"`
+	ParamOrder []string          `json:"param_order,omitempty"`
+	MediaURL   string            `json:"media_url,omitempty"`
 }
 
 // SMSPayload is the serialized JSON payload for an SMS row in comm_outbox.
@@ -685,6 +694,12 @@ func (w *Worker) sendWhatsApp(ctx context.Context, to, template, payload string)
 	}
 	if w.whatsapp == nil {
 		return fmt.Errorf("whatsapp sender not wired (set WHATSAPP_PROVIDER)")
+	}
+	if ts, ok := w.whatsapp.(WhatsAppTemplateSender); ok && p.Template != "" {
+		handled, terr := ts.SendWhatsAppTemplate(ctx, to, p.Template, p.Params, p.ParamOrder)
+		if handled {
+			return terr
+		}
 	}
 	return w.whatsapp.SendWhatsApp(ctx, to, text)
 }

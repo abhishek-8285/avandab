@@ -43,6 +43,7 @@ import (
 	maintenancedomain "transport-app/internal/maintenance/domain"
 	opserrors "transport-app/internal/operations/errors"
 	"transport-app/internal/orderintake"
+	"transport-app/internal/payrequest"
 	"transport-app/internal/pnl"
 	"transport-app/internal/reconciliation"
 	"transport-app/internal/reportbuilder"
@@ -1326,16 +1327,16 @@ func TestAllTemplatesRender(t *testing.T) {
 			}},
 		}},
 		{"transport_document_view", "transport_document_view.html", map[string]interface{}{
-			"Title":     "LR/2026-27/0001",
-			"User":      user,
-			"KindStr":   "LR",
-			"KindSlug":  "lr",
-			"TypeLabel": "Lorry Receipt / Consignment Note",
-			"Doc":       lrdoc.LR{ID: "lr-1", LRNumber: "LR/2026-27/0001", Status: "ISSUED"},
-			"Number":    "LR/2026-27/0001",
-			"Status":    "ISSUED",
-			"Fields":    []transportDocField{{Label: "Consignor", Value: "Acme Shipper"}},
-			"Next":      []string{"IN_TRANSIT"},
+			"Title":       "LR/2026-27/0001",
+			"User":        user,
+			"KindStr":     "LR",
+			"KindSlug":    "lr",
+			"TypeLabel":   "Lorry Receipt / Consignment Note",
+			"Doc":         lrdoc.LR{ID: "lr-1", LRNumber: "LR/2026-27/0001", Status: "ISSUED"},
+			"Number":      "LR/2026-27/0001",
+			"Status":      "ISSUED",
+			"Fields":      []transportDocField{{Label: "Consignor", Value: "Acme Shipper"}},
+			"Next":        []string{"IN_TRANSIT"},
 			"CanLinkTrip": true, "CanHandover": false,
 		}},
 		{"transport_document_print", "transport_document_print.html", map[string]interface{}{
@@ -2185,6 +2186,16 @@ func TestAllTemplatesRender(t *testing.T) {
 				JobCount: 2, CompletedCount: 1, DistanceKM: 120.5,
 				ExpenseMinor: 150000, TollMinor: 25000, SettlementMinor: 90000, MarginMinor: 40000,
 			}),
+		}},
+		{"payment_requests_panel", "payment_requests_panel.html", map[string]interface{}{
+			"InvoiceID": "inv-1",
+			"Requests": []payrequest.Request{{
+				ID: "pr-1", InvoiceID: "inv-1", Channel: "email", Trigger: "manual",
+				Recipient: "billing@acme.test", Status: "sent", ProviderState: "sent",
+				AmountMinor: 100000, CreatedAt: now,
+			}},
+			"Settings":       payrequest.DefaultSettings(),
+			"ChannelOptions": payRequestChannelOptions(payrequest.DefaultSettings()),
 		}},
 	}
 

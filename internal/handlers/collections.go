@@ -14,6 +14,7 @@ import (
 
 	"transport-app/internal/collection"
 	"transport-app/internal/middleware"
+	"transport-app/internal/payrequest"
 	"transport-app/internal/shared"
 )
 
@@ -22,14 +23,19 @@ import (
 // settings:update (admin-only in 00012_rbac.sql) for the sweep trigger.
 type CollectionHandlers struct {
 	*App
-	svc *collection.Service
+	svc    *collection.Service
+	payReq *payrequest.Service
 }
 
 func NewCollectionHandlers(app *App, svc *collection.Service) *CollectionHandlers {
 	if svc == nil && app != nil {
 		svc = collection.NewService(app.DB)
 	}
-	return &CollectionHandlers{App: app, svc: svc}
+	h := &CollectionHandlers{App: app, svc: svc}
+	if app != nil && app.DB != nil {
+		h.payReq = payrequest.NewService(app.DB)
+	}
+	return h
 }
 
 func (h *CollectionHandlers) Routes(r chi.Router) {
@@ -242,13 +248,23 @@ func (h *CollectionHandlers) Sweep(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/collections?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
+	// Payment-request cadence rides the same sweep (config-gated per tenant;
+	// disabled tenants return Enabled=false and nothing is queued).
+	cad := payrequest.CadenceResult{}
+	if h.payReq != nil {
+		cad, _ = h.payReq.RunCadence(r.Context(), h.publicBaseURL(r), time.Now().UTC())
+	}
 	if strings.Contains(r.Header.Get("Accept"), "application/json") {
-		writeCollectionJSON(w, http.StatusOK, res)
+		writeCollectionJSON(w, http.StatusOK, map[string]any{"sweep": res, "payment_requests": cad})
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/collections?ok=%s",
-		url.QueryEscape(fmt.Sprintf("Sweep %s: scanned %d, opened %d, messaged %d, escalated %d",
-			res.RunID, res.Scanned, res.Opened, res.Messaged, res.Escalated))), http.StatusSeeOther)
+	msg := fmt.Sprintf("Sweep %s: scanned %d, opened %d, messaged %d, escalated %d",
+		res.RunID, res.Scanned, res.Opened, res.Messaged, res.Escalated)
+	if cad.Enabled {
+		msg += fmt.Sprintf("; payment requests queued %d, duplicates %d, resolved %d, errors %d",
+			cad.Queued, cad.Duplicates, cad.Resolved, cad.Errors)
+	}
+	http.Redirect(w, r, fmt.Sprintf("/collections?ok=%s", url.QueryEscape(msg)), http.StatusSeeOther)
 }
 
 func (h *CollectionHandlers) backToCase(w http.ResponseWriter, r *http.Request, caseID, errMsg, okMsg string) {

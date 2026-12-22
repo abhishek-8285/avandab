@@ -21,6 +21,7 @@ import (
 	invoiceapp "transport-app/internal/invoice/application"
 	invoiceagg "transport-app/internal/invoice/domain/aggregate"
 	"transport-app/internal/middleware"
+	"transport-app/internal/payrequest"
 	pdfgen "transport-app/internal/pdf"
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
@@ -41,6 +42,7 @@ type InvoiceHandlers struct {
 	docQ       *invoiceapp.InvoiceDocumentQueries
 	lineItems  *invoiceapp.LineItemService
 	irnUC      *invoiceapp.GenerateIRNUseCase
+	payReq     *payrequest.Service
 }
 
 func (h *InvoiceHandlers) init() {
@@ -65,6 +67,8 @@ func (h *InvoiceHandlers) init() {
 }
 
 func (h *InvoiceHandlers) Routes(r chi.Router) {
+	// Payment-request history/actions/settings (static paths beat /{id}).
+	h.payRequestRoutes(r)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/", h.List)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/{id}/pdf", h.DownloadPDF)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/{id}", h.View)
@@ -241,20 +245,28 @@ func (h *InvoiceHandlers) invoiceViewExtra(r *http.Request, invoiceID string, in
 
 	prof := h.loadCompanyProfile(r.Context())
 
+	if invoice.PaymentStatus == "paid" {
+		_ = h.payRequestService().ResolvePaid(r.Context(), invoiceID)
+	}
+	payReqHistory, payReqSettings, payReqChannels := h.payRequestPanelData(r, invoiceID)
+
 	return map[string]interface{}{
-		"Invoice":             invoice,
-		"Payments":            payments,
-		"Balance":             balance,
-		"Locked":              locked,
-		"Notes":               notes,
-		"CustomerPhone":       custPhone,
-		"PublicPayURL":        payURL,
-		"PublicPayPath":       fmt.Sprintf("/pay/%s", invoiceID),
-		"WhatsAppShareURL":    waShareURL,
-		"WhatsAppInvoiceText": waText,
-		"Company":             prof,
-		"TaxTier":             prof.TaxTier(),
-		"LegalTitle":          prof.LegalTitle(),
+		"Invoice":                invoice,
+		"Payments":               payments,
+		"Balance":                balance,
+		"Locked":                 locked,
+		"Notes":                  notes,
+		"CustomerPhone":          custPhone,
+		"PublicPayURL":           payURL,
+		"PublicPayPath":          fmt.Sprintf("/pay/%s", invoiceID),
+		"WhatsAppShareURL":       waShareURL,
+		"WhatsAppInvoiceText":    waText,
+		"Company":                prof,
+		"TaxTier":                prof.TaxTier(),
+		"LegalTitle":             prof.LegalTitle(),
+		"PaymentRequests":        payReqHistory,
+		"PaymentRequestSettings": payReqSettings,
+		"PaymentRequestChannels": payReqChannels,
 	}
 }
 
