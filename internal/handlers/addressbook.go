@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -205,7 +206,7 @@ func (h *AddressBookHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		h.entryError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/address-book/"+entry.ID+"/edit", http.StatusSeeOther)
+	http.Redirect(w, r, "/address-book/"+url.PathEscape(entry.ID)+"/edit", http.StatusSeeOther)
 }
 
 // Update edits an entry's mutable fields.
@@ -229,7 +230,7 @@ func (h *AddressBookHandlers) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to update address book entry", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/address-book/"+entry.ID+"/edit", http.StatusSeeOther)
+	http.Redirect(w, r, "/address-book/"+url.PathEscape(entry.ID)+"/edit", http.StatusSeeOther)
 }
 
 // Archive soft-deletes an entry.
@@ -249,7 +250,7 @@ func (h *AddressBookHandlers) SetTags(w http.ResponseWriter, r *http.Request) {
 		h.entryError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/address-book/"+id+"/edit", http.StatusSeeOther)
+	http.Redirect(w, r, "/address-book/"+url.PathEscape(id)+"/edit", http.StatusSeeOther)
 }
 
 func (h *AddressBookHandlers) entryError(w http.ResponseWriter, r *http.Request, err error) {

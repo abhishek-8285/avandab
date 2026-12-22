@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -125,7 +126,7 @@ func (h *ClientHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusCreated, c)
 		return
 	}
-	http.Redirect(w, r, "/clients/"+c.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/clients/"+url.PathEscape(c.ID), http.StatusSeeOther)
 }
 
 // View handles GET /clients/{id}.
@@ -213,7 +214,7 @@ func (h *ClientHandlers) CreateContract(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusCreated, c)
 		return
 	}
-	http.Redirect(w, r, "/clients/"+c.ClientID, http.StatusSeeOther)
+	http.Redirect(w, r, "/clients/"+url.PathEscape(c.ClientID), http.StatusSeeOther)
 }
 
 // CreateContact handles POST /clients/{id}/contacts.
@@ -250,7 +251,7 @@ func (h *ClientHandlers) CreateContact(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusCreated, c)
 		return
 	}
-	http.Redirect(w, r, "/clients/"+c.ClientID, http.StatusSeeOther)
+	http.Redirect(w, r, "/clients/"+url.PathEscape(c.ClientID), http.StatusSeeOther)
 }
 
 // LinkPortalUser handles POST /clients/{id}/portal-users: pins an existing
@@ -286,7 +287,7 @@ func (h *ClientHandlers) LinkPortalUser(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusOK, map[string]string{"status": "linked"})
 		return
 	}
-	http.Redirect(w, r, "/clients/"+chi.URLParam(r, "id"), http.StatusSeeOther)
+	http.Redirect(w, r, "/clients/"+url.PathEscape(chi.URLParam(r, "id")), http.StatusSeeOther)
 }
 
 func parseClientFloat(s string) (float64, bool) {

@@ -264,15 +264,15 @@ func (h *SettlementHandlers) CreateBatchWeb(w http.ResponseWriter, r *http.Reque
 	}
 	from, to, err := parseBatchPeriod(r.FormValue("from"), r.FormValue("to"))
 	if err != nil {
-		http.Redirect(w, r, "/settlement-batches?error="+urlQuery(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/settlement-batches?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 	batch, err := h.batchSvc.PrepareBatch(r.Context(), tenantID, userID, settlementApp.PrepareBatchRequest{PayeeID: r.FormValue("payee_id"), From: from, To: to})
 	if err != nil {
-		http.Redirect(w, r, "/settlement-batches?error="+urlQuery(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/settlement-batches?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/settlement-batches/"+batch.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/settlement-batches/"+url.PathEscape(batch.ID), http.StatusSeeOther)
 }
 
 // BatchViewPage renders GET /settlement-batches/{id} (HTML detail).
@@ -310,10 +310,10 @@ func (h *SettlementHandlers) batchActionWeb(action func(tenantID, userID, batchI
 			return
 		}
 		if err := action(tenantID, userID, batchID); err != nil {
-			http.Redirect(w, r, "/settlement-batches/"+batchID+"?error="+urlQuery(err.Error()), http.StatusSeeOther)
+			http.Redirect(w, r, "/settlement-batches/"+url.PathEscape(batchID)+"?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
-		http.Redirect(w, r, "/settlement-batches/"+batchID+"?success=1", http.StatusSeeOther)
+		http.Redirect(w, r, "/settlement-batches/"+url.PathEscape(batchID)+"?success=1", http.StatusSeeOther)
 	}
 }
 
@@ -339,9 +339,4 @@ func (h *SettlementHandlers) MarkBatchPaidWeb(w http.ResponseWriter, r *http.Req
 		_, err := h.batchSvc.MarkPaid(r.Context(), tenantID, batchID)
 		return err
 	})(w, r)
-}
-
-// urlQuery escapes a value for a redirect query string.
-func urlQuery(s string) string {
-	return url.QueryEscape(s)
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -272,5 +273,5 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	http.Redirect(w, r, "/pay/"+canonicalID+"?paid=true", http.StatusSeeOther)
+	http.Redirect(w, r, "/pay/"+url.PathEscape(canonicalID)+"?paid=true", http.StatusSeeOther)
 }

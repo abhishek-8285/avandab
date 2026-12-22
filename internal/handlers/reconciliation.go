@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -252,7 +253,7 @@ func (h *ReconciliationHandlers) afterDecision(w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusOK, map[string]interface{}{"proposal": p})
 		return
 	}
-	http.Redirect(w, r, "/reconciliation/"+chi.URLParam(r, "id"), http.StatusSeeOther)
+	http.Redirect(w, r, "/reconciliation/"+url.PathEscape(chi.URLParam(r, "id")), http.StatusSeeOther)
 }
 
 func (h *ReconciliationHandlers) failReconciliation(w http.ResponseWriter, r *http.Request, err error) {

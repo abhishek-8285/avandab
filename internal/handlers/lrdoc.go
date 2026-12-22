@@ -355,12 +355,12 @@ func (h *LRDocHandlers) WebNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *LRDocHandlers) redirectDoc(w http.ResponseWriter, r *http.Request, kind lrdoc.Kind, id, key, msg string) {
-	path := "/documents/" + docKindSlug(kind)
+	path := "/documents/" + url.PathEscape(docKindSlug(kind))
 	if id != "" {
-		path += "/" + id
+		path += "/" + url.PathEscape(id)
 	}
 	if msg != "" {
-		path += "?" + key + "=" + url.QueryEscape(msg)
+		path += "?" + url.QueryEscape(key) + "=" + url.QueryEscape(msg)
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"transport-app/internal/auth"
+	"transport-app/internal/pnl"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
 )
@@ -51,6 +52,14 @@ func TestPhase12TemplatesRender(t *testing.T) {
 		},
 		"From": "2026-07-20",
 		"To":   "2026-08-20",
+		"Summary": pnl.DimensionPnL{
+			Revenue: 1000, DirectCost: 800, Margin: 200, TripCount: 5,
+		},
+		"Tab":                  "route",
+		"RouteRollups":         []pnl.DimensionPnL{},
+		"VehicleRollups":       []pnl.DimensionPnL{},
+		"AIReports":            []interface{}{},
+		"AISummaryUnavailable": false,
 		"Experiments": []service.Experiment{
 			{ID: "e1", TenantID: string(shared.DefaultTenant), Name: "exp1", Status: service.ExperimentStatusRunning, TrafficSplit: 50, MetricName: "conv", CreatedAt: now},
 		},

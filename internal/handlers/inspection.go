@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -138,7 +139,7 @@ func (h *InspectionHandlers) Start(w http.ResponseWriter, r *http.Request) {
 		h.renderInspectionError(w, r, err, user)
 		return
 	}
-	http.Redirect(w, r, "/inspections/"+insp.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/inspections/"+url.PathEscape(insp.ID), http.StatusSeeOther)
 }
 
 // Show renders one inspection: item form, evidence and signature pads.
@@ -184,7 +185,7 @@ func (h *InspectionHandlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Draft saved"))
-	http.Redirect(w, r, "/inspections/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/inspections/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // Submit finalizes the run after enforcement and result computation.
@@ -201,7 +202,7 @@ func (h *InspectionHandlers) Submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Inspection submitted"))
-	http.Redirect(w, r, "/inspections/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/inspections/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // UploadMedia stores one photo/file against a draft inspection.
@@ -230,7 +231,7 @@ func (h *InspectionHandlers) UploadMedia(w http.ResponseWriter, r *http.Request)
 		}
 		if !known {
 			http.SetCookie(w, flashCookie("flash_error", "Unknown checklist item"))
-			http.Redirect(w, r, "/inspections/"+id, http.StatusSeeOther)
+			http.Redirect(w, r, "/inspections/"+url.PathEscape(id), http.StatusSeeOther)
 			return
 		}
 	}
@@ -246,7 +247,7 @@ func (h *InspectionHandlers) UploadMedia(w http.ResponseWriter, r *http.Request)
 	}
 	if fileURL == "" {
 		http.SetCookie(w, flashCookie("flash_error", "Choose a file or provide a file URL"))
-		http.Redirect(w, r, "/inspections/"+id, http.StatusSeeOther)
+		http.Redirect(w, r, "/inspections/"+url.PathEscape(id), http.StatusSeeOther)
 		return
 	}
 	if _, err := h.service().AddMedia(r.Context(), tenantID, id, inspection.MediaInput{
@@ -258,7 +259,7 @@ func (h *InspectionHandlers) UploadMedia(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Evidence attached"))
-	http.Redirect(w, r, "/inspections/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/inspections/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // ReviewQueue lists submitted inspections awaiting a decision.
@@ -302,7 +303,7 @@ func (h *InspectionHandlers) Review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Review recorded"))
-	http.Redirect(w, r, "/inspections/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/inspections/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // TemplateList shows every template version of the tenant.
@@ -349,7 +350,7 @@ func (h *InspectionHandlers) TemplateCreate(w http.ResponseWriter, r *http.Reque
 		http.Redirect(w, r, "/inspections/templates/new", http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/inspections/templates/"+tpl.ID+"/edit", http.StatusSeeOther)
+	http.Redirect(w, r, "/inspections/templates/"+url.PathEscape(tpl.ID)+"/edit", http.StatusSeeOther)
 }
 
 // TemplateEdit renders the editor for one template.
@@ -379,7 +380,7 @@ func (h *InspectionHandlers) TemplateUpdate(w http.ResponseWriter, r *http.Reque
 	}
 	if _, err := h.service().UpdateTemplate(r.Context(), tenantID, id, templateInputFromForm(r)); err != nil {
 		http.SetCookie(w, flashCookie("flash_error", err.Error()))
-		http.Redirect(w, r, "/inspections/templates/"+id+"/edit", http.StatusSeeOther)
+		http.Redirect(w, r, "/inspections/templates/"+url.PathEscape(id)+"/edit", http.StatusSeeOther)
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Template saved"))
@@ -734,14 +735,14 @@ func (h *InspectionHandlers) answersFromForm(r *http.Request, inspectionID strin
 }
 
 func (h *InspectionHandlers) resolveSignature(r *http.Request, prefix, inspectionID string) string {
-	url := strings.TrimSpace(r.FormValue(prefix + "_signature_url"))
+	sigURL := strings.TrimSpace(r.FormValue(prefix + "_signature_url"))
 	data := r.FormValue(prefix + "_signature_data")
 	if strings.HasPrefix(data, "data:image/") {
 		if saved, err := saveInspectionDataURL(data, h.uploadRoot(), inspectionID); err == nil {
-			url = saved
+			sigURL = saved
 		}
 	}
-	return url
+	return sigURL
 }
 
 func (h *InspectionHandlers) uploadRoot() string {
@@ -766,7 +767,7 @@ func (h *InspectionHandlers) renderInspectionError(w http.ResponseWriter, r *htt
 
 func (h *InspectionHandlers) flashInspectionError(w http.ResponseWriter, r *http.Request, err error, id string) {
 	http.SetCookie(w, flashCookie("flash_error", err.Error()))
-	http.Redirect(w, r, "/inspections/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/inspections/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 func parseOptFloat(s string) *float64 {
@@ -849,23 +850,28 @@ func saveInspectionUpload(file multipart.File, header *multipart.FileHeader, roo
 	}
 	ext := inspectionFileExt(http.DetectContentType(buf[:n]), header.Filename)
 	segment := safeUploadSegment(inspectionID)
-	dir := filepath.Join(root, "inspections", segment)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	uploadRoot, err := openUploadRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = uploadRoot.Close() }()
+	dir := filepath.Join("inspections", segment)
+	if err := uploadRoot.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
 	name := uuid.NewString() + ext
 	target := filepath.Join(dir, name)
-	dest, err := os.Create(target)
+	dest, err := uploadRoot.Create(target)
 	if err != nil {
 		return "", err
 	}
 	if _, err := io.Copy(dest, io.MultiReader(bytes.NewReader(buf[:n]), file)); err != nil {
 		_ = dest.Close()
-		_ = os.Remove(target)
+		_ = uploadRoot.Remove(target)
 		return "", err
 	}
 	if err := dest.Close(); err != nil {
-		_ = os.Remove(target)
+		_ = uploadRoot.Remove(target)
 		return "", err
 	}
 	return "/uploads/inspections/" + segment + "/" + name, nil
@@ -891,12 +897,18 @@ func saveInspectionDataURL(dataURI, root, inspectionID string) (string, error) {
 		return "", errors.New("signature must be an image")
 	}
 	segment := safeUploadSegment(inspectionID)
-	dir := filepath.Join(root, "inspections", segment)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	uploadRoot, err := openUploadRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = uploadRoot.Close() }()
+	dir := filepath.Join("inspections", segment)
+	if err := uploadRoot.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
 	name := uuid.NewString() + ext
-	out, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	target := filepath.Join(dir, name)
+	out, err := uploadRoot.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err
 	}
@@ -942,4 +954,26 @@ func safeUploadSegment(id string) string {
 		return uuid.NewString()
 	}
 	return segment
+}
+
+// openUploadRoot resolves dir once and confines every later file operation to
+// it via os.Root, so a hostile id or filename can never escape the uploads
+// tree. The configured root is created when it does not exist yet.
+func openUploadRoot(dir string) (*os.Root, error) {
+	root, err := os.OpenRoot(dir)
+	if err == nil {
+		return root, nil
+	}
+	if !os.IsNotExist(err) {
+		return nil, err
+	}
+	parent, perr := os.OpenRoot(filepath.Dir(dir))
+	if perr != nil {
+		return nil, err
+	}
+	defer func() { _ = parent.Close() }()
+	if merr := parent.MkdirAll(filepath.Base(dir), 0o750); merr != nil {
+		return nil, merr
+	}
+	return parent.OpenRoot(filepath.Base(dir))
 }

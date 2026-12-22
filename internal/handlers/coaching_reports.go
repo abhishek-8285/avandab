@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -199,7 +200,7 @@ func (h *CoachingReportHandlers) RetryDelivery(w http.ResponseWriter, r *http.Re
 		h.renderError(w, http.StatusInternalServerError, "Retry Error", err.Error(), session)
 		return
 	}
-	http.Redirect(w, r, "/coaching-reports/reports/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching-reports/reports/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // ---- JSON API ----

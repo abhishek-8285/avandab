@@ -461,25 +461,30 @@ func saveUploadedPODFile(header *multipart.FileHeader, baseDir string) (string, 
 	detected := http.DetectContentType(buf[:n])
 	ext := safePODExtension(header.Filename, detected)
 
-	podDir := filepath.Join(baseDir, "pod")
-	if err := os.MkdirAll(podDir, 0o750); err != nil {
+	podDir := "pod"
+	uploadRoot, err := openUploadRoot(baseDir)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = uploadRoot.Close() }()
+	if err := uploadRoot.MkdirAll(podDir, 0o750); err != nil {
 		return "", err
 	}
 
 	filename := uuid.NewString() + ext
 	targetPath := filepath.Join(podDir, filename)
 
-	dest, err := os.Create(targetPath)
+	dest, err := uploadRoot.Create(targetPath)
 	if err != nil {
 		return "", err
 	}
 	if _, err := io.Copy(dest, io.MultiReader(bytes.NewReader(buf[:n]), file)); err != nil {
 		_ = dest.Close()
-		_ = os.Remove(targetPath)
+		_ = uploadRoot.Remove(targetPath)
 		return "", err
 	}
 	if err := dest.Close(); err != nil {
-		_ = os.Remove(targetPath)
+		_ = uploadRoot.Remove(targetPath)
 		return "", err
 	}
 
@@ -506,14 +511,19 @@ func saveBase64PODImage(dataURI, baseDir string) (string, error) {
 		return "", err
 	}
 
-	podDir := filepath.Join(baseDir, "pod")
-	if err := os.MkdirAll(podDir, 0o750); err != nil {
+	podDir := "pod"
+	uploadRoot, err := openUploadRoot(baseDir)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = uploadRoot.Close() }()
+	if err := uploadRoot.MkdirAll(podDir, 0o750); err != nil {
 		return "", err
 	}
 
 	filename := uuid.NewString() + ext
 	targetPath := filepath.Join(podDir, filename)
-	out, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	out, err := uploadRoot.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err
 	}

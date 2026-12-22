@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -74,10 +75,10 @@ func (h *PTTHandlers) redirectFlash(w http.ResponseWriter, r *http.Request, flas
 	target := "/ptt"
 	q := []string{}
 	if flash != "" {
-		q = append(q, "flash="+flash)
+		q = append(q, "flash="+url.QueryEscape(flash))
 	}
 	if errMsg != "" {
-		q = append(q, "error="+errMsg)
+		q = append(q, "error="+url.QueryEscape(errMsg))
 	}
 	if len(q) > 0 {
 		target += "?" + strings.Join(q, "&")

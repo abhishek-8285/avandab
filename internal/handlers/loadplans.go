@@ -126,7 +126,7 @@ func (h *LoadPlanHandlers) CreateFromTrip(w http.ResponseWriter, r *http.Request
 		h.failTo(w, r, "/load-plans", err)
 		return
 	}
-	http.Redirect(w, r, "/load-plans/"+plan.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/load-plans/"+url.PathEscape(plan.ID), http.StatusSeeOther)
 }
 
 // View renders the planner/editor page.
@@ -183,30 +183,30 @@ func (h *LoadPlanHandlers) planPage(w http.ResponseWriter, r *http.Request, id s
 func (h *LoadPlanHandlers) AddItem(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if _, err := h.svc().AddItem(r.Context(), loadPlanTenant(r), id, loadPlanItemInput(r)); err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return
 	}
-	http.Redirect(w, r, "/load-plans/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/load-plans/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // PlaceItem moves/rotates/re-levels an item.
 func (h *LoadPlanHandlers) PlaceItem(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if _, err := h.svc().PlaceItem(r.Context(), loadPlanTenant(r), id, chi.URLParam(r, "itemID"), loadPlanPlacement(r)); err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return
 	}
-	http.Redirect(w, r, "/load-plans/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/load-plans/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // RemoveItem deletes an item from the plan.
 func (h *LoadPlanHandlers) RemoveItem(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := h.svc().RemoveItem(r.Context(), loadPlanTenant(r), id, chi.URLParam(r, "itemID")); err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return
 	}
-	http.Redirect(w, r, "/load-plans/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/load-plans/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // Transition advances the lifecycle from the form's status value.
@@ -217,20 +217,20 @@ func (h *LoadPlanHandlers) Transition(w http.ResponseWriter, r *http.Request) {
 		_, err = h.svc().Transition(r.Context(), loadPlanTenant(r), id, to)
 	}
 	if err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return
 	}
-	http.Redirect(w, r, "/load-plans/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/load-plans/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // RecomputeSequence persists the stop-ordered unload sequence.
 func (h *LoadPlanHandlers) RecomputeSequence(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if _, err := h.svc().Sequence(r.Context(), loadPlanTenant(r), id); err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return
 	}
-	http.Redirect(w, r, "/load-plans/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/load-plans/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // optimizeForm builds the optimizer request from the plan page form: selected
@@ -238,7 +238,7 @@ func (h *LoadPlanHandlers) RecomputeSequence(w http.ResponseWriter, r *http.Requ
 func (h *LoadPlanHandlers) optimizeForm(w http.ResponseWriter, r *http.Request, id string) (loadplan.OptimizeRequest, string, map[string]bool, map[string]bool, bool) {
 	tenantID := loadPlanTenant(r)
 	if err := r.ParseForm(); err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return loadplan.OptimizeRequest{}, "", nil, nil, false
 	}
 	plan, err := h.svc().GetPlan(r.Context(), tenantID, id)
@@ -277,7 +277,7 @@ func (h *LoadPlanHandlers) OptimizePreview(w http.ResponseWriter, r *http.Reques
 	}
 	res, err := h.svc().Optimize(r.Context(), loadPlanTenant(r), req)
 	if err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return
 	}
 	h.planPage(w, r, id, map[string]interface{}{
@@ -296,10 +296,10 @@ func (h *LoadPlanHandlers) OptimizeApply(w http.ResponseWriter, r *http.Request)
 	}
 	plan, err := h.svc().ApplyOptimization(r.Context(), loadPlanTenant(r), req, vehicleID)
 	if err != nil {
-		h.failTo(w, r, "/load-plans/"+id, err)
+		h.failTo(w, r, "/load-plans/"+url.PathEscape(id), err)
 		return
 	}
-	http.Redirect(w, r, "/load-plans/"+plan.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/load-plans/"+url.PathEscape(plan.ID), http.StatusSeeOther)
 }
 
 // OptimizeJSON is the stateless optimizer endpoint.

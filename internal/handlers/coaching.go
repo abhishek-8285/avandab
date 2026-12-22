@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -198,7 +199,7 @@ func (h *CoachingHandlers) CreateAssignment(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Coaching module assigned"))
-	http.Redirect(w, r, "/coaching/assignments/"+a.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/assignments/"+url.PathEscape(a.ID), http.StatusSeeOther)
 }
 
 // POST /coaching/assignments/{id}/invitations
@@ -223,7 +224,7 @@ func (h *CoachingHandlers) SendInvitation(w http.ResponseWriter, r *http.Request
 		msg = "Invitation created but delivery failed: " + inv.LastError
 	}
 	http.SetCookie(w, flashCookie("flash_success", msg))
-	http.Redirect(w, r, "/coaching/assignments/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/assignments/"+url.PathEscape(id), http.StatusSeeOther)
 }
 
 // POST /coaching/invitations/{id}/revoke
@@ -243,7 +244,7 @@ func (h *CoachingHandlers) RevokeInvitation(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	http.SetCookie(w, flashCookie("flash_success", "Invitation revoked"))
-	http.Redirect(w, r, "/coaching/assignments/"+assignmentID, http.StatusSeeOther)
+	http.Redirect(w, r, "/coaching/assignments/"+url.PathEscape(assignmentID), http.StatusSeeOther)
 }
 
 // POST /coaching/drivers/{id}/consent
@@ -572,7 +573,7 @@ func (h *CoachingHandlers) PublicQuiz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Success = fmt.Sprintf("Quiz passed with %d%%.", res.Score)
-	http.Redirect(w, r, "/coach/"+token, http.StatusSeeOther)
+	http.Redirect(w, r, "/coach/"+url.PathEscape(token), http.StatusSeeOther)
 }
 
 // POST /coach/{token}/ack
@@ -582,7 +583,7 @@ func (h *CoachingHandlers) PublicAcknowledge(w http.ResponseWriter, r *http.Requ
 		h.renderPublicError(w, r, token, err)
 		return
 	}
-	http.Redirect(w, r, "/coach/"+token, http.StatusSeeOther)
+	http.Redirect(w, r, "/coach/"+url.PathEscape(token), http.StatusSeeOther)
 }
 
 // POST /coach/{token}/opt-out

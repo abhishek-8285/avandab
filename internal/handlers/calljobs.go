@@ -216,11 +216,13 @@ func (h *CallJobsHandlers) TwilioWebhook(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Content-Type", "text/xml")
 	hasInput := params["Digits"] != "" || params["SpeechResult"] != ""
 	purpose, _ := h.svc().PurposeForProviderCall(r.Context(), params["CallSid"])
-	_, _ = fmt.Fprint(w, twimlResponse(h.webhookURL(r), hasInput, purpose))
+	_, _ = fmt.Fprint(w, twimlResponse(html.EscapeString(h.webhookURL(r)), hasInput, purpose))
 }
 
 // twimlResponse serves the IVR script: a first request gets the Gather prompt
 // for the job's purpose, a DTMF/speech answer gets the closing thanks.
+// twimlResponse builds the TwiML document. actionURL must already be
+// HTML/XML-escaped by the caller: it is embedded verbatim in an attribute.
 func twimlResponse(actionURL string, hasInput bool, purpose string) string {
 	if hasInput {
 		return `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Thank you. Goodbye.</Say></Response>`
@@ -230,7 +232,7 @@ func twimlResponse(actionURL string, hasInput bool, purpose string) string {
 		prompt = `<Say>Operational alert. Press 1 to acknowledge, 2 to escalate now, or 3 for a callback.</Say>`
 	}
 	return `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="dtmf speech" numDigits="1" timeout="8" action="` +
-		html.EscapeString(actionURL) + `" method="POST">` + prompt +
+		actionURL + `" method="POST">` + prompt +
 		`</Gather><Say>No answer received. Goodbye.</Say></Response>`
 }
 
