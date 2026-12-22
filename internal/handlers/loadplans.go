@@ -53,6 +53,8 @@ func (h *LoadPlanHandlers) Routes(r chi.Router) {
 	r.With(update).Post("/{id}/status", h.Transition)
 	r.With(read).Get("/{id}/sequence", h.SequenceJSON)
 	r.With(update).Post("/{id}/sequence", h.RecomputeSequence)
+	r.With(read).Post("/{id}/optimize", h.OptimizePreview)
+	r.With(update).Post("/{id}/optimize/apply", h.OptimizeApply)
 
 	r.With(apiRead).Get("/api/plans", h.ListJSON)
 	r.With(apiUpdate).Post("/api/plans/from-trip", h.CreateFromTripJSON)
@@ -62,6 +64,9 @@ func (h *LoadPlanHandlers) Routes(r chi.Router) {
 	r.With(apiUpdate).Delete("/api/plans/{id}/items/{itemID}", h.RemoveItemJSON)
 	r.With(apiUpdate).Post("/api/plans/{id}/status", h.TransitionJSON)
 	r.With(apiRead).Get("/api/plans/{id}/sequence", h.SequenceJSON)
+	r.With(apiRead).Post("/api/optimize", h.OptimizeJSON)
+	r.With(apiRead).Post("/api/plans/{id}/optimize", h.OptimizePlanJSON)
+	r.With(apiUpdate).Post("/api/optimize/apply", h.ApplyOptimizationJSON)
 }
 
 func loadPlanTenant(r *http.Request) string {
@@ -126,8 +131,12 @@ func (h *LoadPlanHandlers) CreateFromTrip(w http.ResponseWriter, r *http.Request
 
 // View renders the planner/editor page.
 func (h *LoadPlanHandlers) View(w http.ResponseWriter, r *http.Request) {
+	h.planPage(w, r, chi.URLParam(r, "id"), nil)
+}
+
+// planPage renders the planner page with optional extra template data.
+func (h *LoadPlanHandlers) planPage(w http.ResponseWriter, r *http.Request, id string, extra map[string]interface{}) {
 	tenantID := loadPlanTenant(r)
-	id := chi.URLParam(r, "id")
 	plan, err := h.svc().GetPlan(r.Context(), tenantID, id)
 	if err != nil {
 		h.planError(w, r, err)
@@ -138,12 +147,35 @@ func (h *LoadPlanHandlers) View(w http.ResponseWriter, r *http.Request) {
 		h.planError(w, r, err)
 		return
 	}
+	data := buildLoadPlanView(plan, groups)
+	if _, ok := data["OptimizerVehicles"]; !ok {
+		if vehicles, err := h.svc().ListLoadVehicles(r.Context(), tenantID); err == nil {
+			data["OptimizerVehicles"] = vehicles
+		}
+	}
+	if _, ok := data["SelectedItemIDs"]; !ok {
+		sel := map[string]bool{}
+		for _, it := range plan.Items {
+			sel[it.ID] = true
+		}
+		data["SelectedItemIDs"] = sel
+	}
+	if _, ok := data["SelectedVehicleIDs"]; !ok {
+		sel := map[string]bool{}
+		if plan.VehicleID != "" {
+			sel[plan.VehicleID] = true
+		}
+		data["SelectedVehicleIDs"] = sel
+	}
+	for k, v := range extra {
+		data[k] = v
+	}
 	user, _ := h.getUserFromContext(r)
 	h.renderPage(w, r, "loadplan_view.html", PageData{
 		Title:      "Load Plan " + plan.PlanNumber,
 		User:       user,
 		FlashError: r.URL.Query().Get("error"),
-		Extra:      buildLoadPlanView(plan, groups),
+		Extra:      data,
 	})
 }
 
@@ -199,6 +231,127 @@ func (h *LoadPlanHandlers) RecomputeSequence(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	http.Redirect(w, r, "/load-plans/"+id, http.StatusSeeOther)
+}
+
+// optimizeForm builds the optimizer request from the plan page form: selected
+// placed items become candidates, selected vehicles become bays.
+func (h *LoadPlanHandlers) optimizeForm(w http.ResponseWriter, r *http.Request, id string) (loadplan.OptimizeRequest, string, map[string]bool, map[string]bool, bool) {
+	tenantID := loadPlanTenant(r)
+	if err := r.ParseForm(); err != nil {
+		h.failTo(w, r, "/load-plans/"+id, err)
+		return loadplan.OptimizeRequest{}, "", nil, nil, false
+	}
+	plan, err := h.svc().GetPlan(r.Context(), tenantID, id)
+	if err != nil {
+		h.planError(w, r, err)
+		return loadplan.OptimizeRequest{}, "", nil, nil, false
+	}
+	itemSel := map[string]bool{}
+	for _, v := range r.PostForm["item_ids"] {
+		itemSel[strings.TrimSpace(v)] = true
+	}
+	vehSel := map[string]bool{}
+	for _, v := range r.PostForm["vehicle_ids"] {
+		vehSel[strings.TrimSpace(v)] = true
+	}
+	var candidates []loadplan.Candidate
+	for _, it := range plan.Items {
+		if len(itemSel) == 0 || itemSel[it.ID] {
+			candidates = append(candidates, loadplan.CandidateFromItem(it))
+		}
+	}
+	req := loadplan.OptimizeRequest{PlanID: id, Candidates: candidates}
+	for vid := range vehSel {
+		req.VehicleIDs = append(req.VehicleIDs, vid)
+	}
+	return req, strings.TrimSpace(r.PostFormValue("vehicle_id")), itemSel, vehSel, true
+}
+
+// OptimizePreview packs the selected items/vehicles and renders the preview on
+// the load plan page. It never writes.
+func (h *LoadPlanHandlers) OptimizePreview(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	req, _, itemSel, vehSel, ok := h.optimizeForm(w, r, id)
+	if !ok {
+		return
+	}
+	res, err := h.svc().Optimize(r.Context(), loadPlanTenant(r), req)
+	if err != nil {
+		h.failTo(w, r, "/load-plans/"+id, err)
+		return
+	}
+	h.planPage(w, r, id, map[string]interface{}{
+		"Optimize":           res,
+		"SelectedItemIDs":    itemSel,
+		"SelectedVehicleIDs": vehSel,
+	})
+}
+
+// OptimizeApply writes the chosen vehicle's suggestion as a new normal plan.
+func (h *LoadPlanHandlers) OptimizeApply(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	req, vehicleID, _, _, ok := h.optimizeForm(w, r, id)
+	if !ok {
+		return
+	}
+	plan, err := h.svc().ApplyOptimization(r.Context(), loadPlanTenant(r), req, vehicleID)
+	if err != nil {
+		h.failTo(w, r, "/load-plans/"+id, err)
+		return
+	}
+	http.Redirect(w, r, "/load-plans/"+plan.ID, http.StatusSeeOther)
+}
+
+// OptimizeJSON is the stateless optimizer endpoint.
+func (h *LoadPlanHandlers) OptimizeJSON(w http.ResponseWriter, r *http.Request) {
+	var req loadplan.OptimizeRequest
+	if err := decodeLoadPlanJSON(r, &req); err != nil {
+		writeLoadPlanJSONError(w, err)
+		return
+	}
+	res, err := h.svc().Optimize(r.Context(), loadPlanTenant(r), req)
+	if err != nil {
+		writeLoadPlanJSONError(w, err)
+		return
+	}
+	writeLoadPlanJSON(w, http.StatusOK, res)
+}
+
+// OptimizePlanJSON optimizes a plan's own items unless the body names others.
+func (h *LoadPlanHandlers) OptimizePlanJSON(w http.ResponseWriter, r *http.Request) {
+	var req loadplan.OptimizeRequest
+	if err := decodeLoadPlanJSON(r, &req); err != nil {
+		writeLoadPlanJSONError(w, err)
+		return
+	}
+	req.PlanID = chi.URLParam(r, "id")
+	if len(req.Candidates) == 0 && len(req.BookingIDs) == 0 && len(req.STOIDs) == 0 {
+		req.IncludePlanItems = true
+	}
+	res, err := h.svc().Optimize(r.Context(), loadPlanTenant(r), req)
+	if err != nil {
+		writeLoadPlanJSONError(w, err)
+		return
+	}
+	writeLoadPlanJSON(w, http.StatusOK, res)
+}
+
+// ApplyOptimizationJSON creates a plan from the suggestion.
+func (h *LoadPlanHandlers) ApplyOptimizationJSON(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		loadplan.OptimizeRequest
+		VehicleID string `json:"vehicle_id"`
+	}
+	if err := decodeLoadPlanJSON(r, &body); err != nil {
+		writeLoadPlanJSONError(w, err)
+		return
+	}
+	plan, err := h.svc().ApplyOptimization(r.Context(), loadPlanTenant(r), body.OptimizeRequest, body.VehicleID)
+	if err != nil {
+		writeLoadPlanJSONError(w, err)
+		return
+	}
+	writeLoadPlanJSON(w, http.StatusCreated, plan)
 }
 
 // SequenceJSON returns the computed unload sequence without persisting it.

@@ -578,6 +578,49 @@ CREATE TABLE collection_outcomes (
     recorded_at  DATETIME NOT NULL DEFAULT (datetime('now')),
     created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE collection_payment_link_allocations (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    link_id      TEXT NOT NULL REFERENCES collection_payment_links(id) ON DELETE CASCADE,
+    bill_id      TEXT NOT NULL REFERENCES collection_payment_link_bills(id) ON DELETE CASCADE,
+    invoice_id   TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    tds_minor    INTEGER NOT NULL DEFAULT 0 CHECK (tds_minor >= 0),
+    cash_minor   INTEGER NOT NULL DEFAULT 0 CHECK (cash_minor >= 0),
+    mode         TEXT NOT NULL DEFAULT 'fifo' CHECK (mode IN ('fifo','manual')),
+    reference    TEXT NOT NULL DEFAULT '',
+    recorded_by  TEXT NOT NULL DEFAULT '',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_payment_link_bills (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    link_id          TEXT NOT NULL REFERENCES collection_payment_links(id) ON DELETE CASCADE,
+    invoice_id       TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    amount_due_minor INTEGER NOT NULL CHECK (amount_due_minor >= 0),
+    allocated_minor  INTEGER NOT NULL DEFAULT 0 CHECK (allocated_minor >= 0),
+    position         INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (link_id, invoice_id)
+);
+CREATE TABLE collection_payment_links (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    customer_id        TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    link_code          TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'open'
+                       CHECK (status IN ('open','partially_paid','paid','disputed','cancelled','expired')),
+    allocation_mode    TEXT NOT NULL DEFAULT 'fifo' CHECK (allocation_mode IN ('fifo','manual')),
+    total_minor        INTEGER NOT NULL DEFAULT 0 CHECK (total_minor >= 0),
+    paid_minor         INTEGER NOT NULL DEFAULT 0 CHECK (paid_minor >= 0),
+    tds_minor          INTEGER NOT NULL DEFAULT 0 CHECK (tds_minor >= 0),
+    open_balance_minor INTEGER NOT NULL DEFAULT 0 CHECK (open_balance_minor >= 0),
+    dispute_reason     TEXT NOT NULL DEFAULT '',
+    rejection_reason   TEXT NOT NULL DEFAULT '',
+    expires_at         DATETIME,
+    created_by         TEXT NOT NULL DEFAULT '',
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE collection_runs (
     id             TEXT PRIMARY KEY,
     tenant_id      TEXT NOT NULL,
@@ -593,6 +636,20 @@ CREATE TABLE collection_runs (
     triggered_by   TEXT NOT NULL DEFAULT '',
     last_error     TEXT,
     created_at     DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_tds_receivables (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    customer_id  TEXT NOT NULL,
+    link_id      TEXT REFERENCES collection_payment_links(id) ON DELETE SET NULL,
+    invoice_id   TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+    section      TEXT NOT NULL DEFAULT '194C',
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    status       TEXT NOT NULL DEFAULT 'receivable'
+                 CHECK (status IN ('receivable','realized','written_off')),
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    realized_at  DATETIME
 );
 CREATE TABLE "comm_outbox" (
     id              TEXT PRIMARY KEY,
@@ -4753,6 +4810,12 @@ CREATE INDEX idx_collection_cases_tenant_customer
     ON collection_cases (tenant_id, customer_id);
 CREATE INDEX idx_collection_cases_tenant_status
     ON collection_cases (tenant_id, status, next_action_at);
+CREATE INDEX idx_collection_link_allocations_link
+    ON collection_payment_link_allocations (tenant_id, link_id, created_at);
+CREATE INDEX idx_collection_link_bills_invoice
+    ON collection_payment_link_bills (tenant_id, invoice_id);
+CREATE INDEX idx_collection_link_bills_link
+    ON collection_payment_link_bills (link_id, position);
 CREATE INDEX idx_collection_messages_case_time
     ON collection_messages (case_id, created_at DESC);
 CREATE UNIQUE INDEX idx_collection_messages_provider_dedupe
@@ -4765,8 +4828,12 @@ CREATE INDEX idx_collection_outcomes_tenant_outcome
 CREATE UNIQUE INDEX idx_collection_outcomes_terminal_case
     ON collection_outcomes (case_id)
     WHERE outcome IN ('paid','written_off','closed');
+CREATE INDEX idx_collection_payment_links_customer
+    ON collection_payment_links (tenant_id, customer_id, status, created_at DESC);
 CREATE INDEX idx_collection_runs_tenant_status
     ON collection_runs (tenant_id, status, started_at DESC);
+CREATE INDEX idx_collection_tds_customer
+    ON collection_tds_receivables (tenant_id, customer_id, status, created_at DESC);
 CREATE INDEX idx_comm_outbox_poll ON comm_outbox(status, next_attempt_at);
 CREATE INDEX idx_comm_outbox_tenant ON comm_outbox(tenant_id, created_at);
 CREATE INDEX idx_compliance_checks_entity 
@@ -5522,6 +5589,8 @@ CREATE UNIQUE INDEX uq_call_jobs_dispatch_live
 CREATE UNIQUE INDEX uq_coaching_assignments_trigger_event
     ON coaching_assignments (tenant_id, trigger_event_id, module_id)
     WHERE trigger_event_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_collection_payment_links_code
+    ON collection_payment_links (tenant_id, link_code);
 CREATE UNIQUE INDEX uq_epod_exceptions_live
     ON epod_exceptions (tenant_id, dedupe_key)
     WHERE status IN ('open', 'acknowledged');
@@ -6006,6 +6075,34 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_cases.tenant_id') END;
 END;
+CREATE TRIGGER trg_collection_link_allocations_tenant_fk_insert
+BEFORE INSERT ON collection_payment_link_allocations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_allocations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_link_allocations_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_payment_link_allocations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_allocations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_link_bills_tenant_fk_insert
+BEFORE INSERT ON collection_payment_link_bills
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_bills.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_link_bills_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_payment_link_bills
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_bills.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_collection_messages_tenant_fk_insert
 BEFORE INSERT ON collection_messages
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -6034,6 +6131,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_outcomes.tenant_id') END;
 END;
+CREATE TRIGGER trg_collection_payment_links_tenant_fk_insert
+BEFORE INSERT ON collection_payment_links
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_links.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_payment_links_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_payment_links
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_links.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_collection_runs_tenant_fk_insert
 BEFORE INSERT ON collection_runs
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -6047,6 +6158,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_runs.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_tds_receivables_tenant_fk_insert
+BEFORE INSERT ON collection_tds_receivables
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_tds_receivables.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_tds_receivables_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_tds_receivables
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_tds_receivables.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_company_config_tenant_fk_insert
 BEFORE INSERT ON company_config

@@ -38,6 +38,19 @@ func (h *CollectionHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/cases/{id}", h.Show)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/cases/{id}/promise", h.Promise)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/cases/{id}/outcome", h.Outcome)
+
+	// Multi-bill payment links reuse invoices:read/update.
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/links/new", h.NewLink)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/links", h.CreateLink)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/links/{id}", h.ShowLink)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/links/{id}/pay", h.PayLink)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/links/{id}/dispute", h.DisputeLink)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/links/{id}/reject-dispute", h.RejectDispute)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/api/links/{id}", h.LinkJSON)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/api/links", h.CreateLinkJSON)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/api/links/{id}/pay", h.PayLinkJSON)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "update")).Post("/api/links/{id}/dispute", h.DisputeLinkJSON)
+	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/api/customers/{id}/unpaid-invoices", h.UnpaidInvoicesJSON)
 	// Sweep is an operator trigger, not a desk action: settings:update is the
 	// existing admin-only permission (dispatchers/accountants hold read only).
 	r.With(middleware.ResourcePermission(h.AuthSrv, "settings", "update")).Post("/sweep", h.Sweep)

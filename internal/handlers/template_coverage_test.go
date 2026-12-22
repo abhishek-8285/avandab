@@ -355,8 +355,36 @@ func TestAllTemplatesRender(t *testing.T) {
 			},
 			"User": user,
 		}},
-
-		// ---- ePOD exception agent ----
+		{"collection_link_new", "collection_link_new.html", map[string]interface{}{
+			"Customers": []collection.DueCustomer{{ID: "cust-1", Name: "Acme Logistics",
+				InvoiceCount: 2, OutstandingMinor: 150000, OutstandingINR: "1500.00"}},
+			"SelectedCustomer": "cust-1",
+			"Invoices": []collection.UnpaidInvoice{{ID: "inv-1", InvoiceNumber: "INV-001",
+				TotalMinor: 100000, OutstandingMinor: 100000, OutstandingINR: "1000.00",
+				PaymentStatus: "pending", DueDate: &now}},
+			"User": user,
+		}},
+		{"collection_link_view", "collection_link_view.html", map[string]interface{}{
+			"Link": &collection.PaymentLink{
+				ID: "link-1", TenantID: "tenant-1", CustomerID: "cust-1", CustomerName: "Acme Logistics",
+				LinkCode: "PL-ABC12345", Status: "partially_paid", AllocationMode: "fifo",
+				TotalMinor: 150000, TotalINR: "1500.00", PaidMinor: 110000, PaidINR: "1100.00",
+				TDSMinor: 10000, TDSINR: "100.00", OpenBalanceMinor: 30000, OpenBalanceINR: "300.00",
+				CreatedAt: now, UpdatedAt: now,
+				Bills: []collection.PaymentLinkBill{{ID: "bill-1", InvoiceID: "inv-1",
+					InvoiceNumber: "INV-001", AmountDueMinor: 100000, AmountDueINR: "1000.00",
+					AllocatedMinor: 100000, AllocatedINR: "1000.00", OpenINR: "0.00",
+					Position: 0, DueDate: &now}},
+				Allocations: []collection.PaymentLinkAllocation{{ID: "alloc-1", BillID: "bill-1",
+					InvoiceID: "inv-1", InvoiceNumber: "INV-001", AmountMinor: 100000, AmountINR: "1000.00",
+					TDSMinor: 10000, TDSINR: "100.00", CashMinor: 90000, CashINR: "900.00",
+					Mode: "fifo", CreatedAt: now}},
+				TDSReceivables: []collection.TDSReceivable{{ID: "tds-1", CustomerID: "cust-1",
+					LinkID: "link-1", Section: "194C", AmountMinor: 10000, AmountINR: "100.00",
+					Status: "receivable", CreatedAt: now}},
+			},
+			"User": user,
+		}},
 		{"epod_exception_queue", "epod_exception_queue.html", map[string]interface{}{
 			"Exceptions": []epod.Exception{{
 				ID: "ex-1", TenantID: "tenant-1", TripID: "trip-1", StopID: "stop-1",
@@ -458,6 +486,21 @@ func TestAllTemplatesRender(t *testing.T) {
 			"NextStatuses": loadplan.NextStatuses(loadplan.StatusDraft),
 			"HasBay":       true,
 			"BayLabel":     "6000 × 2400 mm",
+			"OptimizerVehicles": []loadplan.VehicleOption{{ID: "veh-1", BayCode: "MH12-AB-1234",
+				BayLengthMM: 6000, BayWidthMM: 2400, BayHeightMM: 2600, MaxPayloadKG: 5000}},
+			"SelectedItemIDs":    map[string]bool{"it-1": true},
+			"SelectedVehicleIDs": map[string]bool{"veh-1": true},
+			"Optimize": &loadplan.OptimizeResult{
+				Algorithm: "deterministic best-fit greedy + bounded backtracking",
+				Vehicles: []loadplan.VehicleSuggestion{{VehicleID: "veh-1", BayCode: "MH12-AB-1234",
+					Items: []loadplan.SuggestedItem{{Reference: "it-1", HandlingUnitCode: "HU-1",
+						LengthMM: 1000, WidthMM: 800, HeightMM: 600, WeightKG: 100,
+						PositionXMM: 0, PositionYMM: 0, PositionZMM: 0, RotationDeg: 0, StackLevel: 0}},
+					WeightKG: 100, VolumeM3: 0.48, VolumePct: 10, WeightPct: 2, FillPct: 10,
+					EmptyVolumeM3: 36.96}},
+				Unassigned:    []loadplan.UnassignedCandidate{{Reference: "it-2", Reason: "no free space left"}},
+				TotalVolumeM3: 0.48, TotalWeightKG: 100, VehiclesUsed: 1, VolumeFillPct: 10, WeightFillPct: 2,
+			},
 		}},
 
 		// ---- Dashboard row partials (also served by GET /dashboard/tables) ----
