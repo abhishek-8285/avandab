@@ -116,10 +116,11 @@ func (q *SnapshotQueries) GenerateDailySnapshot(ctx context.Context, tenantID st
 		return nil, err
 	}
 	dateStr := date.Format("2006-01-02")
-	revenue, fuelCosts, driverPayouts, maintenance, tollCosts, err := q.dailyTotals(ctx, string(tid), dateStr)
+	dt, err := q.dailyTotals(ctx, string(tid), dateStr)
 	if err != nil {
 		return nil, err
 	}
+	revenue, fuelCosts, driverPayouts, maintenance, tollCosts := dt.revenue, dt.fuel, dt.driverPayouts, dt.maintenance, dt.toll
 
 	var tdsDeducted float64
 	_ = q.db.QueryRowContext(ctx,
@@ -185,12 +186,19 @@ func (q *SnapshotQueries) GenerateDailySnapshot(ctx context.Context, tenantID st
 	return snap, nil
 }
 
-func (q *SnapshotQueries) dailyTotals(ctx context.Context, tenantID, dateStr string) (revenue, fuel, driverPayouts, maint, toll float64, err error) {
+// dayTotals holds the per-day money components that feed a snapshot.
+type dayTotals struct {
+	revenue, fuel, driverPayouts, maintenance, toll float64
+}
+
+func (q *SnapshotQueries) dailyTotals(ctx context.Context, tenantID, dateStr string) (dayTotals, error) {
+	var t dayTotals
+	var err error
 	if err = q.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(total), 0) FROM invoices
 		 WHERE tenant_id = $1 AND payment_status = 'paid' AND DATE(created_at) = $2`,
-		tenantID, dateStr).Scan(&revenue); err != nil {
-		return 0, 0, 0, 0, 0, fmt.Errorf("pnl revenue read failed: %w", err)
+		tenantID, dateStr).Scan(&t.revenue); err != nil {
+		return dayTotals{}, fmt.Errorf("pnl revenue read failed: %w", err)
 	}
 
 	if err = q.db.QueryRowContext(ctx,
@@ -200,8 +208,8 @@ func (q *SnapshotQueries) dailyTotals(ctx context.Context, tenantID, dateStr str
 		     SELECT 1 FROM settlement_lines sl
 		     WHERE sl.ref_id = de.id AND sl.line_type IN ('deduction', 'advances')
 		   )`,
-		tenantID, dateStr).Scan(&fuel); err != nil {
-		return 0, 0, 0, 0, 0, fmt.Errorf("pnl fuel cost read failed: %w", err)
+		tenantID, dateStr).Scan(&t.fuel); err != nil {
+		return dayTotals{}, fmt.Errorf("pnl fuel cost read failed: %w", err)
 	}
 
 	if err = q.db.QueryRowContext(ctx,
@@ -209,25 +217,25 @@ func (q *SnapshotQueries) dailyTotals(ctx context.Context, tenantID, dateStr str
 		 FROM driver_settlements ds
 		 JOIN trips t ON ds.trip_id = t.id
 		 WHERE t.tenant_id = $1 AND DATE(ds.created_at) = $2`,
-		tenantID, dateStr).Scan(&driverPayouts); err != nil {
-		return 0, 0, 0, 0, 0, fmt.Errorf("pnl driver payout read failed: %w", err)
+		tenantID, dateStr).Scan(&t.driverPayouts); err != nil {
+		return dayTotals{}, fmt.Errorf("pnl driver payout read failed: %w", err)
 	}
 
 	if err = q.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(cost), 0) FROM maintenance_records
 		 WHERE tenant_id = $1 AND DATE(performed_at) = $2`,
-		tenantID, dateStr).Scan(&maint); err != nil {
-		maint = 0
+		tenantID, dateStr).Scan(&t.maintenance); err != nil {
+		t.maintenance = 0
 	}
 
 	if err = q.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(amount), 0) FROM fastag_transactions
 		 WHERE tenant_id = $1 AND DATE(txn_timestamp) = $2`,
-		tenantID, dateStr).Scan(&toll); err != nil {
-		return 0, 0, 0, 0, 0, fmt.Errorf("pnl toll cost read failed: %w", err)
+		tenantID, dateStr).Scan(&t.toll); err != nil {
+		return dayTotals{}, fmt.Errorf("pnl toll cost read failed: %w", err)
 	}
 
-	return revenue, fuel, driverPayouts, maint, toll, nil
+	return t, nil
 }
 
 // GetMoneyStrip returns the tenant's daily money strip metrics for the given timestamp.
@@ -241,10 +249,11 @@ func (q *SnapshotQueries) GetMoneyStrip(ctx context.Context, tenantID string, no
 	}
 	tID := string(tid)
 	dateStr := now.Format("2006-01-02")
-	revenue, fuelCosts, driverPayouts, maintenance, tollCosts, err := q.dailyTotals(ctx, tID, dateStr)
+	dt, err := q.dailyTotals(ctx, tID, dateStr)
 	if err != nil {
 		return nil, err
 	}
+	revenue, fuelCosts, driverPayouts, maintenance, tollCosts := dt.revenue, dt.fuel, dt.driverPayouts, dt.maintenance, dt.toll
 
 	var receivables float64
 	_ = q.db.QueryRowContext(ctx,
