@@ -24,14 +24,19 @@ import (
 	"github.com/joho/godotenv"
 	"gopkg.in/telebot.v3"
 	_ "modernc.org/sqlite"
+	"transport-app/internal/accounting"
 	"transport-app/internal/agent"
 	"transport-app/internal/agent/rl"
 	alertchannels "transport-app/internal/alerts/channels"
+	alertsdomain "transport-app/internal/alerts/domain"
 	alertpipeline "transport-app/internal/alerts/pipeline"
 	alertsqlite "transport-app/internal/alerts/repository/sqlite"
 	"transport-app/internal/apiversion"
 	"transport-app/internal/apm"
 	"transport-app/internal/availability"
+	"transport-app/internal/cargolock"
+	clientapp "transport-app/internal/client"
+	"transport-app/internal/coaching"
 	"transport-app/internal/shared/resilience"
 
 	dbmigr "transport-app/db"
@@ -40,6 +45,7 @@ import (
 	dispatchapp "transport-app/internal/dispatch/application"
 	dispatchweb "transport-app/internal/dispatch/presentation/web/handlers"
 	"transport-app/internal/domain"
+	"transport-app/internal/epod"
 	"transport-app/internal/ewaybill"
 	fastag "transport-app/internal/fastag"
 	fuel "transport-app/internal/fuel"
@@ -53,7 +59,10 @@ import (
 	intEWB "transport-app/internal/integration/ewaybill"
 	intFastag "transport-app/internal/integration/fastag"
 	intOCR "transport-app/internal/integration/ocr"
+	intSAP "transport-app/internal/integration/sap"
+	"transport-app/internal/lockdown"
 	"transport-app/internal/logging"
+	"transport-app/internal/lowfuel"
 	"transport-app/internal/maintenance"
 	"transport-app/internal/mcp"
 	"transport-app/internal/middleware"
@@ -65,6 +74,7 @@ import (
 	opserrors "transport-app/internal/operations/errors"
 	"transport-app/internal/operations/health"
 	"transport-app/internal/operations/notifications"
+	"transport-app/internal/payroll"
 	"transport-app/internal/pnl"
 	"transport-app/internal/podsign"
 	"transport-app/internal/rag"
@@ -76,7 +86,9 @@ import (
 	"transport-app/internal/service"
 	settlementMonitor "transport-app/internal/settlement/monitor"
 	rzpxPayout "transport-app/internal/settlement/payout/razorpayx"
+	"transport-app/internal/tat"
 	"transport-app/internal/telemetry"
+	"transport-app/internal/tyre"
 
 	// Vertical-slice use cases
 	bookingApp "transport-app/internal/booking/application"
@@ -94,7 +106,10 @@ import (
 	tripHandlers "transport-app/internal/trip/presentation/api/handlers"
 
 	vehicleApp "transport-app/internal/vehicle/application"
+	vehicleSQL "transport-app/internal/vehicle/infrastructure/persistence/sql"
 	vehicleAPIHandlers "transport-app/internal/vehicle/presentation/api/handlers"
+
+	"transport-app/internal/vendorportal"
 
 	driverApp "transport-app/internal/driver/application"
 	driverAPIHandlers "transport-app/internal/driver/presentation/api/handlers"
@@ -111,6 +126,8 @@ import (
 
 	controlTowerApp "transport-app/internal/controltower/application"
 	controlTowerAPIHandlers "transport-app/internal/controltower/presentation/api"
+
+	workflowApp "transport-app/internal/workflow/application"
 
 	entitlementApp "transport-app/internal/entitlement/application"
 	entitlementAPI "transport-app/internal/entitlement/presentation/api"
@@ -585,6 +602,32 @@ func run() error {
 		})
 	}
 
+	// Low-fuel latch: every accepted position carrying a fuel level is
+	// smoothed, debounced and hysteresis-latched before rule_low_fuel can
+	// raise. Sloshing tanks never storm the inbox; a foreign/unknown vehicle
+	// is skipped instead of failing the telemetry publish.
+	lowFuelSvc := lowfuel.NewService(database, alertEngine)
+	eventBus.Subscribe(telemetry.BusEventPositionEvent, func(ctx context.Context, e events.Event) error {
+		pos, ok := e.Payload.(*telemetry.PositionEvent)
+		if !ok || pos == nil || pos.FuelLevel == nil {
+			return nil
+		}
+		_, err := lowFuelSvc.Evaluate(ctx, lowfuel.Sample{
+			TenantID:   pos.TenantID,
+			VehicleID:  pos.VehicleID,
+			DriverID:   pos.DriverID,
+			TripID:     pos.TripID,
+			Level:      *pos.FuelLevel,
+			OccurredAt: pos.DeviceTime,
+			Latitude:   &pos.Latitude,
+			Longitude:  &pos.Longitude,
+		})
+		if errors.Is(err, lowfuel.ErrNotFound) {
+			return nil
+		}
+		return err
+	})
+
 	// Initialize auth store
 	authStore := auth.NewSessionStore(cfg.CookieSecret, cfg.CookieSecure)
 	authStore.SetMaxAge(cfg.SessionMaxAge)
@@ -626,6 +669,24 @@ func run() error {
 	resetTokens := auth.NewResetTokenStore(0).WithPersistence(database, "password_reset")
 	app := handlers.NewApp(services, cfg, authStore, database, authSvc, resetTokens)
 	app.OTPStore = auth.NewOTPStoreWithCache(0, appCache)
+	// Forged/tampered freight document verification (00238): the canonical
+	// alert pipeline is injected so high-value SUSPECT documents land in the
+	// existing inbox with dedupe/cooldown.
+	app.DocVerify = handlers.NewDocVerifyHandlers(app, alertEngine)
+	// ePOD exception agent is wired here rather than in NewApp to keep
+	// handlers/app.go under its architecture ratchet; it needs the alerts
+	// repository NewApp built.
+	app.EPODExceptions = handlers.NewEPODExceptionHandlers(app,
+		epod.NewService(database).WithAlerter(&epod.PipelineAlerter{Repo: app.AlertsRepo}))
+
+	// Automatic alert IVR: a newly created critical alert of a configured
+	// type opens an alert_ivr call job for the escalation schedule's
+	// recipients. calljobs keeps one live call per alert+number and its
+	// cooldown makes repeated alerts a no-op inside the window.
+	alertEngine.SetEscalationHook(func(ctx context.Context, a *alertsdomain.Alert) error {
+		_, err := app.CallJobs.Svc.AutoIVR(ctx, a.TenantID, a.ID)
+		return err
+	})
 	// Email-verification tokens live apart from password-reset tokens (a
 	// verify link must never redeem as a reset). 24h window: inbox delays.
 	app.VerifyTokens = auth.NewResetTokenStore(24*time.Hour).WithPersistence(database, "email_verify")
@@ -635,6 +696,44 @@ func run() error {
 	if app.Compliance != nil {
 		app.Compliance.AttachRadar(complianceRadar)
 	}
+	// Cargo-lock tamper events raise through the EXISTING alert pipeline
+	// (dedup/cooldown/escalation handled there); the lock ledger stays the
+	// source of truth even if alert delivery fails.
+	app.CargoLocks.Svc.SetAlertSink(func(ctx context.Context, ta cargolock.TamperAlert) error {
+		if err := alertEngine.Ingest(ctx, alertpipeline.IngestEvent{
+			Source:     "telemetry",
+			AlertType:  "cargo_lock_tamper",
+			Severity:   "critical",
+			Title:      "Cargo lock tamper detected",
+			Message:    fmt.Sprintf("Cargo lock %s reported tampering", ta.SerialNumber),
+			EntityType: "cargo_lock",
+			EntityID:   ta.LockID,
+			TenantID:   ta.TenantID,
+			Metadata: map[string]interface{}{
+				"lock_event_id": ta.EventID,
+				"vehicle_id":    ta.VehicleID,
+				"occurred_at":   ta.OccurredAt.Format(time.RFC3339),
+			},
+		}); err != nil {
+			return err
+		}
+		// Automatic lockdown request from the tamper alert. It lands in the
+		// approval queue: nothing is sent to the vehicle without an approver.
+		if ta.VehicleID != "" {
+			if _, err := app.Lockdowns.Svc.RequestLockdown(ctx, lockdown.RequestInput{
+				TenantID:   ta.TenantID,
+				VehicleID:  ta.VehicleID,
+				Reason:     "cargo lock tamper: " + ta.SerialNumber,
+				ReasonCode: lockdown.ReasonCargoTamper,
+				IssuedBy:   "automation",
+			}); err != nil && !errors.Is(err, lockdown.ErrAlreadyInFlight) {
+				// The alert was already raised; a lockdown request failure must
+				// not fail the lock event that is the source of truth.
+				logger.Warn("automatic lockdown request failed", "vehicle_id", ta.VehicleID, "error", err)
+			}
+		}
+		return nil
+	})
 	// Per-org feature gates (registry lives on App; shared by routes + workers).
 	featureGate := func(key string) func(http.Handler) http.Handler {
 		return features.Gate(app.Features, key, app.RenderFeatureGateError)
@@ -688,6 +787,10 @@ func run() error {
 	accountingConsumer := intAcc.NewConsumer(database, accountingClient, integCfg.Accounting)
 	accountingConsumer.SubscribeEvents(eventBus)
 	app.Accounting = handlers.NewAccountingHandlers(app, accountingConsumer, authSvc)
+	// Real-time balance sheet: statements, chart of accounts, vouchers, close.
+	booksHandlers := handlers.NewBooksHandlers(app)
+	sapService := intSAP.NewService(database, intSAP.NewSAPAdapter(integCfg.SAP))
+	app.SAP = handlers.NewSAPHandlers(app, sapService, authSvc)
 	app.Settlements = handlers.NewSettlementHandlers(app, services.Settlements, authSvc)
 	app.Documents = handlers.NewDocumentHandlers(app, services.Documents, authSvc)
 	app.FilesAPI = handlers.NewFilesAPIHandlers(app, services.Files, authSvc)
@@ -732,7 +835,7 @@ func run() error {
 	subscriptionSvc := entitlementApp.NewService(database)
 
 	// Sprint 1 – Booking use cases
-	createBookingUC := bookingApp.NewCreateBookingUseCase(sqlUoW, idGen, realClock).WithOperationGate(subscriptionSvc).WithUsageMeter(subscriptionSvc)
+	createBookingUC := bookingApp.NewCreateBookingUseCase(sqlUoW, idGen, realClock).WithOperationGate(subscriptionSvc).WithUsageMeter(subscriptionSvc).WithClientContractGate(clientapp.NewService(database))
 	confirmBookingUC := bookingApp.NewConfirmBookingUseCase(sqlUoW, realClock)
 	cancelBookingUC := bookingApp.NewCancelBookingUseCase(sqlUoW, realClock).WithUsageMeter(subscriptionSvc)
 	updateBookingUC := bookingApp.NewUpdateBookingUseCase(sqlUoW)
@@ -783,14 +886,24 @@ func run() error {
 		createBookingUC, confirmBookingUC, cancelBookingUC, updateBookingUC, completeBookingUC, deleteBookingUC, getBookingUC, listBookingsUC,
 		authSvc,
 	)
+	// Multi-source order intake stages API/CSV/email orders and converts them
+	// through createBookingUC (never a raw booking insert).
+	app.OrderIntake = handlers.NewOrderIntakeHandlers(app, createBookingUC, os.Getenv("ORDER_INTAKE_WEBHOOK_TOKEN"))
 	tripAPIHandler := tripHandlers.NewAPITripHandler(
 		createTrip, assignDriver, assignVehicle, scheduleTrip, startTrip, reachPickup, startTransit, deliver, completeTrip, cancelTrip, getTrip, listTrips,
 		services.OpsAlerts,
 		authSvc,
-	)
+	).WithTAT(tat.NewService(database))
 	vehicleAPIHandler := vehicleAPIHandlers.NewAPIVehicleHandler(
 		createVehicle, updateVehicle, deleteVehicle, getVehicle, listVehicles,
 		createMeasPoint, recordMeasurement, listMeasurements,
+		authSvc,
+	)
+	assetOpsAPIHandler := vehicleAPIHandlers.NewAssetOpsAPIHandler(
+		vehicleApp.NewAssetOpsService(
+			vehicleSQL.NewAssetOpsRepository(database),
+			createVehicle, updateVehicle, deleteVehicle, getVehicle, idGen, realClock,
+		),
 		authSvc,
 	)
 	invoiceAPIHandler := invoiceHandlers.NewAPIInvoiceHandler(generateInvoice, getInvoice, listInvoices, voidInvoice, authSvc)
@@ -824,6 +937,7 @@ func run() error {
 	customerAPIHandler := customerAPIHandlers.NewCustomerHandler(customerAppSvc)
 	settlementRepo := settlementSQL.NewSQLSettlementRepository(database)
 	settlementAppSvc := settlementApp.NewSettlementAppService(settlementRepo, cfg.RazorpayWebhook, 100.0)
+	settlementBatchSvc := settlementApp.NewSettlementBatchService(settlementSQL.NewSQLSettlementBatchRepository(database), settlementAppSvc)
 	// Payout rail: fail closed. The rail is only enabled when explicitly
 	// requested AND a fully configured provider exists — otherwise payouts stay
 	// disabled and the API answers ErrPayoutRailDisabled.
@@ -854,9 +968,15 @@ func run() error {
 		logger.Warn("PAYOUT_RAIL_ENABLED=true but no payout provider is configured; driver payouts remain disabled")
 	}
 	settlementAPIHandler := settlementAPIHandlers.NewSettlementHandler(settlementAppSvc)
+	// Payroll reuses the settlement/payout rail for salary disbursement: the
+	// payroll service credits the driver ledger and calls the same
+	// InitiatePayout (wallet debit, idempotency, provider dispatch).
+	payrollSvc := payroll.NewService(payroll.NewRepository(database), settlementAppSvc, settlementRepo)
+	app.Payroll = handlers.NewPayrollHandlers(app, payrollSvc)
 	// Settlement view page shows payout history + penny-drop verification.
 	if app.Settlements != nil {
 		app.Settlements.SetPayoutService(settlementAppSvc)
+		app.Settlements.SetBatchService(settlementBatchSvc)
 	}
 
 	// Setup router
@@ -1129,6 +1249,15 @@ func run() error {
 	// fund_account.validation.*) — signature-verified inside the service, and
 	// deliberately outside RequireAPIAuth because providers cannot authenticate.
 	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/webhooks/payouts/razorpay", settlementAPIHandler.RazorpayPayoutWebhook)
+	// Public: voice provider callback for AI dispatch calls. Authenticated by
+	// the X-Twilio-Signature HMAC inside the handler (fail-closed when the
+	// provider has no auth token); providers cannot hold a session token.
+	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/call-jobs/webhook/twilio", app.CallJobs.TwilioWebhook)
+
+	// Public: inbound email order intake. A mail provider posts raw email JSON
+	// (from/subject/body/attachments) here; the handler verifies the shared
+	// X-Intake-Token and scopes the row by X-Tenant-ID. No IMAP dependency.
+	r.With(middleware.RateLimitDistributed(appCache, 30)).Post("/api/v1/webhooks/order-intake/email", app.OrderIntake.EmailWebhook)
 
 	// Public: Razorpay SUBSCRIPTION webhook — activates plan upgrades,
 	// downgrades on cancel/expiry, and PAST_DUE on payment failure. Dead
@@ -1162,6 +1291,27 @@ func run() error {
 	controlTowerAPIHandler := controlTowerAPIHandlers.NewHandler(controlTowerSvc, authSvc)
 	app.ControlTower = handlers.NewControlTowerHandlers(app, controlTowerSvc)
 
+	// Branch approval workflows (maker-checker). SLA breaches feed the same
+	// alert pipeline as every other operational alert.
+	workflowSvc := workflowApp.NewService(database,
+		workflowApp.WithAlertEmitter(workflowApp.NewPipelineAlertEmitter(alertEngine)))
+	workflowHandlers := handlers.NewWorkflowHandlers(app, workflowSvc)
+	// Gear-usage insights, gearbox profile admin and coaching (00220). Built
+	// here instead of on App to keep handlers/app.go at its line ratchet.
+	gearHandlers := &handlers.GearHandlers{App: app}
+	// Coaching module delivery (00197-00200): assignments, hashed-token
+	// WhatsApp/SMS invitations and the public landing page.
+	coachingHandlers := handlers.NewCoachingHandlers(app)
+	// SIM-based tracking (00216): registry UI, carrier ingest and the
+	// low-accuracy map fallback.
+	simHandlers := handlers.NewSimTrackingHandlers(app, database)
+
+	// Dimension P&L rollups + AI report drafts. The LLM completer is attached
+	// later, once the agent client exists; without it reports fail closed to
+	// the deterministic numbers with an explicit unavailable flag.
+	pnlRollups := pnl.NewRollupService(database)
+	pnlAIReports := pnl.NewAIService(database, pnlRollups)
+
 	// Protected: Telemetry, and all /api/v1/* routes require a valid session or Bearer token
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireAPIAuth(authStore, apiSecret, tenantResolver))
@@ -1169,10 +1319,20 @@ func run() error {
 		r.With(featureGate("telemetry")).Group(func(r chi.Router) {
 			telemetry.RegisterTelemetryRoutes(r, ingestor, database, time.Duration(cfg.LiveMap.TelemetryStaleMin)*time.Minute, time.Duration(cfg.LiveMap.TelemetryStaleMinMobile)*time.Minute, etaService)
 			telemetry.RegisterGeocodeRoute(r, cfg.LiveMap.NominatimURL)
+			simHandlers.RegisterAPIRoutes(r)
 		})
+		// Device-reported FOTA progress: bearer auth only (TenantResolver
+		// scopes every read/write), no permission gate.
+		r.Route("/api/v1/fota", app.FOTA.RegisterAPIRoutes)
+		r.Route("/api/v1/voice-alerts", app.VoiceAlerts.RegisterAPIRoutes)
+		r.Route("/api/v1/ptt", app.PTT.RegisterAPIRoutes)
 		r.Get("/api/v1/telemetry/stream", realtime.StreamHandler(sseHub, cfg.LiveMap.SSEEnabled))
+		// Tracking insights + map assignment: auto-geofence review, unknown-POI
+		// dwell report and driver assignment (reuses geofences/vehicles guards).
+		app.Tracking.RegisterAPIRoutes(r)
 		r.With(featureGate("pnl")).Group(func(r chi.Router) {
 			pnl.RegisterRoutes(r, pnl.NewService(database), authSvc)
+			pnl.RegisterRollupAIRoutes(r, pnlRollups, pnlAIReports, authSvc)
 			if app.PNL != nil {
 				app.PNL.RegisterRoutes(r)
 			}
@@ -1202,8 +1362,11 @@ func run() error {
 		// Client-side error capture (breadcrumbs + window.onerror reports).
 		r.Post("/api/v1/errors/client", app.OpsErrors.APIClientReport)
 		bookingAPIHandler.Register(r)
+		// Multi-source order intake JSON API (API/CSV ingest, inbox, convert).
+		app.OrderIntake.RegisterAPIRoutes(r)
 		tripAPIHandler.Register(r)
 		vehicleAPIHandler.Register(r)
+		assetOpsAPIHandler.Register(r)
 		invoiceAPIHandler.Register(r)
 		paymentAPIHandler.Register(r)
 		integrationHandler.Register(r)
@@ -1225,6 +1388,7 @@ func run() error {
 			Post("/api/v1/telemetry/mqtt-credentials/rotate", app.MQTTCredentials.Rotate)
 		customerAPIHandler.RegisterRoutes(r)
 		settlementAPIHandler.RegisterRoutes(r, authSvc)
+		app.Payroll.RegisterAPIRoutes(r)
 		controlTowerAPIHandler.Register(r)
 		// Commercial plan catalog (C3 live pricing): list for any authed
 		// caller, price updates admin-gated (users:manage, like email pool).
@@ -1235,16 +1399,27 @@ func run() error {
 		app.Maintenance.RegisterAPIRoutes(r)
 		// Maintenance plans (IP41 SOP parity) JSON API — tenant-scoped, maintenance RBAC.
 		app.Maintenance.RegisterPlanAPIRoutes(r)
+		// Paperless inspections JSON API (00219) — tenant-scoped, vehicles/maintenance RBAC.
+		app.Inspections.RegisterAPIRoutes(r)
 		// Fuel issues (TMS_SOP p.9 parity) JSON API — tenant-scoped, fuel RBAC.
 		app.FuelAudit.RegisterFuelIssueAPIRoutes(r)
 		// ZMOTM_MR fleet & operational reports JSON API — tenant-scoped, reports RBAC.
 		app.Reports.RegisterAPIRoutes(r)
+		// Real-time balance sheet JSON API — accounting RBAC.
+		r.Route("/api/v1/books", booksHandlers.APIRoutes)
 		// Facilities master (ZFID TMS_SOP pp.1-2 parity) JSON API — tenant-scoped, facilities RBAC.
 		app.Facilities.RegisterAPIRoutes(r)
+		// Branch approval workflows JSON API — definitions (settings RBAC),
+		// inbox/decisions (documents RBAC).
+		workflowHandlers.RegisterAPIRoutes(r)
+		// Yard management (gate visits, slots, weighbridge) JSON API — facilities RBAC.
+		app.Yard.RegisterAPIRoutes(r)
 		// Backhaul matching engine (B7) JSON API — tenant-scoped, trips RBAC.
 		app.Backhaul.RegisterAPIRoutes(r)
 		// STO portal and load board syndication (B8) JSON API — tenant-scoped, STO/loadboard RBAC.
 		app.STO.RegisterAPIRoutes(r)
+		// Transport document chain JSON API (LR, hire slip, challan, arrival) — documents RBAC.
+		app.LRDocs.RegisterAPIRoutes(r)
 		// Fuel cards and accounting reconciliation (B10) JSON API — tenant-scoped, fuel RBAC.
 		app.FuelCards.RegisterAPIRoutes(r)
 		// ESG carbon snapshots and BRSR reporting (B11) JSON API — tenant-scoped, esg RBAC.
@@ -1255,6 +1430,12 @@ func run() error {
 		app.Inventory.RegisterAPIRoutes(r)
 		// Freight audit and overbilling deductions (P3 3.3) JSON API — tenant-scoped, freight_audit RBAC.
 		app.FreightAudit.RegisterAPIRoutes(r)
+		// 3PL client hierarchy JSON API — tenant-scoped, reuses customers RBAC.
+		r.Route("/api/v1/clients", handlers.NewClientHandlers(app).Routes)
+		// Freight document verification (00238) JSON API — tenant-scoped, documents RBAC.
+		app.DocVerify.RegisterAPIRoutes(r)
+		// Master import desk JSON API — tenant-scoped, reuses master RBAC.
+		app.MasterImport.RegisterAPIRoutes(r)
 		// Report builder and scheduled delivery (P3 3.4) JSON API — tenant-scoped, reports RBAC.
 		app.ReportBuilder.RegisterAPIRoutes(r)
 		// RFQ lane bidding and counter-offer negotiation (P3 3.5) JSON API — tenant-scoped, rfq RBAC.
@@ -1265,6 +1446,15 @@ func run() error {
 		app.ColdChain.RegisterAPIRoutes(r)
 		// Video telematics, AI Dashcam DMS/ADAS, live stream session brokering, and safety coaching (P3 3.12) JSON API — tenant-scoped, video RBAC.
 		app.Video.RegisterAPIRoutes(r)
+		// Gear-usage insights, gearbox profiles and driver coaching (00220) JSON API — tenant-scoped, reuses scorecard/vehicles RBAC.
+		gearHandlers.RegisterAPIRoutes(r)
+		// Coaching delivery (00200) JSON API — tenant-scoped, reuses drivers RBAC.
+		coachingHandlers.RegisterAPIRoutes(r)
+		// Weekly coaching reports (00198) JSON API — tenant-scoped, reuses scorecard RBAC.
+		app.CoachingReports.RegisterAPIRoutes(r)
+		// Hours of service board, duty records and violations JSON API —
+		// tenant-scoped, reuses drivers RBAC.
+		app.HOS.RegisterAPIRoutes(r)
 		// Spec 18 Wave A — route optimization API (tenant-scoped, permission-gated)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "create")).Post("/api/v1/routes/optimize", app.Routes.Optimize)
 		r.With(middleware.ResourcePermission(authSvc, "routes", "read")).Get("/api/v1/routes/optimize/jobs", app.Routes.OptimizeJobs)
@@ -1415,6 +1605,19 @@ func run() error {
 	// ── AI Agent: multi-agent orchestrator + RL learning + approvals ────
 	if cfg.Agent.Enabled {
 		client := agent.NewClient(cfg.Agent.APIKey, cfg.Agent.BaseURL, cfg.Agent.Model)
+		// P&L report narration reuses the same model client. A missing key
+		// makes Complete fail, which the report service records as
+		// ai_available=false instead of inventing text.
+		pnlAIReports.SetCompleter(pnl.CompleterFunc(func(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+			msg, err := client.Complete(ctx, []agent.Message{
+				{Role: "system", Content: systemPrompt},
+				{Role: "user", Content: userPrompt},
+			}, nil)
+			if err != nil {
+				return "", err
+			}
+			return msg.Content, nil
+		}), client.Model())
 		if cfg.Agent.APIKey == "" {
 			// Keyless mode: routes fall back to keywords and chats return a
 			// clear "not configured" answer — the assistant stays reachable.
@@ -1437,6 +1640,9 @@ func run() error {
 		}
 
 		toolEnv := &agent.ToolEnv{DB: services.DB(), Dispatch: dispatchapp.NewService(assignDriver, assignVehicle), EWayBill: services.EWayBill}
+		if app.EPODExceptions != nil {
+			toolEnv.EPOD = app.EPODExceptions.Service()
+		}
 		toolsByName := make(map[string]*agent.RegisteredTool)
 		for _, t := range agent.RegisterTools(toolEnv) {
 			toolsByName[t.Name] = t
@@ -1451,6 +1657,25 @@ func run() error {
 			}
 			app.AgentAdmin = handlers.NewAgentAdminHandlers(app, approvalSvc)
 			logger.Info("agent approval gate enabled", "tools", len(agent.MutatingTools()))
+		}
+
+		// ePOD AI assist: summarize + queue proposals only. Without an API key
+		// or the approval gate it stays nil and the endpoints fail closed; the
+		// AI never gets a path to resolve an exception itself.
+		if approvalSvc != nil && app.EPODExceptions != nil && cfg.Agent.APIKey != "" {
+			app.EPODExceptions.SetAssist(epod.NewAssist(
+				epod.SummarizerFunc(func(ctx context.Context, prompt string) (string, error) {
+					msg, err := client.Complete(ctx, []agent.Message{{Role: "user", Content: prompt}}, nil)
+					if err != nil {
+						return "", err
+					}
+					return msg.Content, nil
+				}),
+				epod.ProposalGateFunc(func(ctx context.Context, p epod.Proposal) (string, error) {
+					return approvalSvc.SubmitProposal(ctx, p.ToolName, p.Summary, p.ArgsJSON,
+						p.PermissionScope, p.PermissionAction)
+				}),
+			))
 		}
 
 		orch := agent.NewOrchestrator(client, toolEnv, rlSvc, cfg.Agent.MaxTurns)
@@ -1493,6 +1718,30 @@ func run() error {
 			}
 		})
 	}
+
+	// ── Control Tower AI-assisted decisioning ───────────────────────────
+	// Deterministic ranking always runs. The LLM only narrates and proposes;
+	// every proposal is queued through the approval gate above, never executed
+	// directly. Unconfigured pieces stay nil, so the page degrades to the
+	// deterministic recommendation list.
+	recommendationSvc := controlTowerApp.NewRecommendationService(database, controlTowerSvc).
+		WithDispatch(dispatchapp.NewService(assignDriver, assignVehicle)).
+		WithAlerts(app.AlertsRepo)
+	if approvalSvc != nil {
+		recommendationSvc.WithApproval(approvalSvc)
+	}
+	if cfg.Agent.APIKey != "" {
+		llmClient := agent.NewClient(cfg.Agent.APIKey, cfg.Agent.BaseURL, cfg.Agent.Model)
+		recommendationSvc.WithNarrator(controlTowerApp.NarratorFunc(func(nCtx context.Context, prompt string) (string, error) {
+			msg, cErr := llmClient.Complete(nCtx, []agent.Message{{Role: "user", Content: prompt}}, nil)
+			if cErr != nil {
+				return "", cErr
+			}
+			return msg.Content, nil
+		}), llmClient.Model())
+	}
+	app.ControlTower.WithRecommendations(recommendationSvc)
+	controlTowerAPIHandler.WithRecommendations(recommendationSvc)
 
 	// Static files with Cache-Control headers
 	fileServer := http.FileServer(http.Dir(cfg.StaticDir))
@@ -1609,6 +1858,10 @@ func run() error {
 		r.With(middleware.RateLimitDistributed(appCache, 10)).Post("/forgot-password", app.Auth.SubmitForgotPassword)
 		r.Get("/reset-password", app.Auth.ResetPasswordPage)
 		r.With(middleware.RateLimitDistributed(appCache, 10)).Post("/reset-password", app.Auth.SubmitResetPassword)
+		// Vendor invite redemption: the single-use token is the credential,
+		// so this sits with the other public auth flows, not behind RBAC.
+		r.Get("/vendor-invite", app.VendorPortal.InviteAcceptPage)
+		r.With(middleware.RateLimitDistributed(appCache, 10)).Post("/vendor-invite", app.VendorPortal.AcceptInvite)
 		r.With(middleware.RateLimitDistributed(appCache, 10)).Get("/verify-email", app.Auth.VerifyEmailPage)
 		r.Post("/logout", app.Auth.Logout)
 
@@ -1653,6 +1906,14 @@ func run() error {
 			r.Use(middleware.RateLimitDistributed(appCache, 30))
 			r.Get("/epod/{tripId}", app.Trips.PublicEPODCertificate)
 			r.Get("/epod/{tripId}/stops/{stopId}", app.Trips.PublicEPODCertificate)
+		})
+
+		// Public coaching landing (login-free, no app install). The URL token
+		// is the only credential: hashed at rest, multi-use until expiry.
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.ContentSecurityPolicy(cfg.LiveMap.CSPEnabled))
+			r.Use(middleware.RateLimitDistributed(appCache, 30))
+			coachingHandlers.PublicRoutes(r)
 		})
 
 		// Public Digital Freight Invoice Payment Portal (Spec 11 §5.1) — login-free.
@@ -1730,6 +1991,32 @@ func run() error {
 
 			// Customers
 			r.Route("/customers", app.Customers.Routes) // Routes
+			// 3PL client hierarchy (client-of-customer) console.
+			r.Route("/clients", handlers.NewClientHandlers(app).Routes)
+			// Vendor / carrier collaboration portal (internal admin surface;
+			// external vendor-user routes are mounted separately below).
+			r.Route("/vendors", app.VendorPortal.Routes)
+			r.Route("/vendor-portal", app.VendorPortal.PortalRoutes)
+			// Reusable address directory (customer/depot pickup-drop contacts).
+			r.Route("/address-book", app.AddressBook.Routes)
+			// AI dispatch caller queue (voice calls, intents, attempts).
+			r.Route("/call-jobs", app.CallJobs.Routes)
+			// Cargo e-lock registry, tamper ledger and geofence unlock rules.
+			r.Route("/cargo-locks", app.CargoLocks.Routes)
+			// Approval-gated vehicle lockdown command lifecycle.
+			r.Route("/lockdowns", app.Lockdowns.Routes)
+			// Firmware release catalog, rollout campaigns and device jobs.
+			r.Route("/fota", app.FOTA.Routes)
+			// In-cab voice alert templates and the playback queue.
+			r.Route("/voice-alerts", app.VoiceAlerts.Routes)
+			// Latched low-fuel state and transition ledger.
+			r.Route("/low-fuel", app.LowFuel.Routes)
+			// Multilingual voice escalation ladder.
+			r.Route("/voice-escalation", app.VoiceEscalation.Routes)
+			// Push-to-talk message log and cab delivery.
+			r.Route("/ptt", app.PTT.Routes)
+			// 3D load building & unload sequencing.
+			r.Route("/load-plans", app.LoadPlan.Routes)
 			r.Route("/routes", app.Routes.Routes)
 
 			// Dispatch planner (multi-route dispatch — Spec D2 §4)
@@ -1750,8 +2037,21 @@ func run() error {
 			// Payments
 			r.Route("/payments", app.Payments.Routes)
 
+			// Collections desk (dunning cases over overdue invoices)
+			r.Route("/collections", app.Collections.Routes)
+
+			// ePOD exception queue: POD integrity findings, accountability and
+			// the SLA resolution loop (alert escalation reuses the alerts pipeline).
+			r.Route("/epod-exceptions", app.EPODExceptions.Routes)
+
+			// Settlement/bank reconciliation queue
+			r.Route("/reconciliation", app.Reconciliation.Routes)
+
 			// Reports
 			r.Route("/reports", app.Reports.Routes)
+
+			// Accounting books: balance sheet, trial balance, CoA, vouchers.
+			r.Route("/accounting", booksHandlers.Routes)
 
 			// Settings & Company Onboarding
 			r.Route("/settings", app.SettingsH.Routes)
@@ -1762,8 +2062,13 @@ func run() error {
 
 			// Headless modules web UI (P3 3.9)
 			r.Route("/facilities", app.Facilities.Routes)
+			// Branch approval workflows: inbox, instance timeline, definition editor.
+			r.Route("/workflows", workflowHandlers.Routes)
+			r.Route("/yard", app.Yard.Routes)
 			r.Route("/sto", app.STO.Routes)
 			r.Route("/loadboard", app.STO.LoadBoardRoutes)
+			// Transport document chain: LR, hire slip, loading challan, arrival.
+			r.Route("/documents", app.LRDocs.Routes)
 			r.Route("/esg", app.ESG.Routes)
 			r.Route("/fuel-cards", app.FuelCards.Routes)
 			r.Route("/backhaul", app.Backhaul.Routes)
@@ -1771,9 +2076,20 @@ func run() error {
 			r.Route("/ev", app.EV.Routes)
 			r.Route("/cold-chain", app.ColdChain.Routes)
 			r.Route("/video", app.Video.Routes)
+			r.Route("/gear", gearHandlers.Routes)
+			r.Route("/coaching", coachingHandlers.Routes)
+			// Weekly coaching reports (00198): runs, frozen driver reports,
+			// manual generation and delivery retry.
+			r.Route("/coaching-reports", app.CoachingReports.Routes)
+			// Hours of service board: duty status, remaining clocks, violations.
+			r.Route("/hos", app.HOS.Routes)
 			r.Route("/tyres", app.Tyres.Routes)
 			r.Route("/inventory", app.Inventory.Routes)
 			r.Route("/freight-audit", app.FreightAudit.Routes)
+			r.Route("/doc-verify", app.DocVerify.Routes)
+			r.Route("/imports", app.MasterImport.Routes)
+			// Multi-source order intake inbox (API/CSV/email staging).
+			r.Route("/order-intake", app.OrderIntake.Routes)
 			r.Route("/report-builder", app.ReportBuilder.Routes)
 			r.Route("/rfq", app.RFQ.Routes)
 
@@ -1782,6 +2098,10 @@ func run() error {
 				r.With(featureGate("telemetry")).Route("/telemetry/devices", app.TelemetryDevices.Routes)
 				r.Route("/telemetry/quarantine", app.TelemetryDevices.QuarantineRoutes)
 			}
+
+			// SIM-based tracking registry (00216): cell-tower fallback devices,
+			// latest positions and staleness. Never drives geofences.
+			r.With(featureGate("telemetry")).Route("/sim-tracking", simHandlers.Routes)
 
 			// Geofence CRUD + drawing UI (Spec 02 §8)
 			r.With(featureGate("geofences")).Route("/geofences", app.Geofences.Routes)
@@ -1800,6 +2120,7 @@ func run() error {
 				r.Use(middleware.ContentSecurityPolicy(cfg.LiveMap.CSPEnabled))
 				r.Route("/tracking", app.Tracking.Routes)
 				r.Route("/maintenance", app.Maintenance.Routes)
+				r.Route("/inspections", app.Inspections.Routes)
 			})
 
 			// Operational alerts (Spec 05 §3)
@@ -1829,8 +2150,15 @@ func run() error {
 			if app.Accounting != nil {
 				r.With(featureGate("accounting_sync")).Group(app.Accounting.Mount)
 			}
+			if app.SAP != nil {
+				r.With(featureGate("accounting_sync")).Group(app.SAP.Mount)
+			}
 			if app.Settlements != nil {
 				app.Settlements.Mount(r)
+			}
+			// Driver payroll console (attendance, tripsheet, salary, budgets).
+			if app.Payroll != nil {
+				r.Route("/payroll", app.Payroll.Routes)
 			}
 			if app.Documents != nil {
 				app.Documents.Mount(r)
@@ -1993,6 +2321,29 @@ func run() error {
 	runLeadered("outbox_relay", outboxRelay.Run)
 	go sseHub.Run(ctx) // per-replica: SSE fan-out must live where connections are
 
+	// ── Ledger posting outbox (00234) ────────────────────────────────────
+	// A committed invoice/payment whose double-entry voucher failed is queued
+	// here and retried every minute; dead letters raise an ops alert. Posting
+	// is idempotent per source document (00228), so replay is safe.
+	postingOutbox := accounting.NewService(database, logger)
+	if services.OpsAlerts != nil {
+		postingOutbox.SetPostingFailureHook(func(ctx context.Context, tenantID, sourceTable, sourceID string, postErr error) {
+			if _, err := services.OpsAlerts.CreateAlert(ctx, service.OpsAlert{
+				TenantID:    tenantID,
+				AlertType:   service.OpsAlertSystemError,
+				Severity:    service.OpsAlertSeverityHigh,
+				Title:       "Ledger posting failed",
+				Description: fmt.Sprintf("Posting %s/%s failed after max attempts: %v", sourceTable, sourceID, postErr),
+				EntityType:  service.StrPtr("ledger_posting_outbox"),
+				EntityID:    &sourceID,
+			}); err != nil {
+				logger.Error("failed to create ops alert for dead-lettered posting",
+					"source_table", sourceTable, "source_id", sourceID, "error", err)
+			}
+		})
+	}
+	runLeadered("ledger_posting_outbox", postingOutbox.RunPostingWorker)
+
 	// Comm outbox worker (Phase 2 — email & WhatsApp): delivers comm_outbox rows through
 	// the SMTP adapter and WhatsApp provider. In development when unconfigured, logs captured
 	// messages cleanly.
@@ -2003,6 +2354,9 @@ func run() error {
 		}
 		var activeWASender comm.WhatsAppSender = whatsappChannel
 		commWorker := comm.NewWorker(database, activeSender, activeWASender, logger)
+		if notifications.SMSConfigured(smsSender) {
+			commWorker.SetSMSSender(smsSender)
+		}
 		runLeadered("comm_outbox", commWorker.Run)
 	}
 
@@ -2093,6 +2447,12 @@ func run() error {
 		})
 	}
 
+	// HOS derivation: promote telemetry movement to driving, close stopped
+	// intervals and refresh rule violations for every active tenant.
+	if app.HOS != nil {
+		runLeadered("hos_derive", app.HOS.Run)
+	}
+
 	// Nightly scorecard sweep (Spec 03 §4.3): recompute every driver with
 	// behaviour events in the window so decayed scores stay fresh even when
 	// no new engine events arrive.
@@ -2115,6 +2475,47 @@ func run() error {
 			}
 		})
 	}
+
+	// Weekly coaching reports (00198): the run is idempotent per tenant+week,
+	// so the hourly tick only generates on the first tick of a new week.
+	runLeadered("coaching_weekly_reports", coaching.NewWeeklyReportJob(database, logger).Run)
+
+	// Post-coaching monitoring (00201): nightly backfill + outcome evaluation;
+	// window creation is unique per assignment and evaluation skips finished ones.
+	// The pre/post window is symmetric and operator-configurable (default 30d).
+	runLeadered("coaching_monitor_eval",
+		coaching.NewMonitorJob(database, logger).
+			WithWindowDays(cfg.CoachingMonitorWindowDays).Run)
+
+	// Auto-coaching trigger (00235): a mapped video-safety/behaviour event opens
+	// the coaching module, throttled per driver+module, event type and week.
+	runLeadered("coaching_auto_trigger",
+		coaching.NewAutoCoachingJob(database, logger).
+			WithPublicBaseURL(cfg.PublicBaseURL).Run)
+
+	// Vendor document expiry sweep: PENDING/VERIFIED vendor documents whose
+	// expiry date passed become EXPIRED, tenant by tenant, once a day.
+	runLeadered("vendor_document_expiry", func(ctx context.Context) {
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		sweep := func() {
+			n, err := vendorportal.New(database).SweepExpiredDocumentsAllTenants(ctx, time.Now())
+			if err != nil && !errors.Is(err, context.Canceled) {
+				logger.Error("vendor document expiry sweep failed", "error", err)
+			} else if n > 0 {
+				logger.Info("vendor documents marked expired", "count", n)
+			}
+		}
+		sweep()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				sweep()
+			}
+		}
+	})
 
 	// Nightly PNL daily snapshot (Spec 16 §2): runs every 24 h, first fires
 	// ~1 minute after startup then on a 24 h ticker. Snapshots yesterday for
@@ -2239,11 +2640,40 @@ func run() error {
 			app.Maintenance.SetWorker(maintWorker)
 		}
 		runLeadered("preventive_maintenance", maintWorker.Run)
+
+		// Heuristic predictive risk (00244): leader-elected sweep + the same
+		// alert pipeline (dedupe/cooldown) and draft job cards for high bands.
+		riskRecomputer := maintenance.NewRecomputer(database, alertEngine, logger, cfg.LiveMap.PMRiskIntervalMin)
+		if app.Maintenance != nil {
+			app.Maintenance.SetRiskRecomputer(riskRecomputer)
+		}
+		runLeadered("predictive_maintenance", riskRecomputer.Run)
 	}
 
 	// Operational alerts escalation and storm batch flusher (Spec 05 §4)
 	runLeadered("alerts_escalator", alertEscalator.Run)
 	runLeadered("alerts_flusher", alertFlusher.Run)
+
+	// Branch workflow SLA sweep: overdue approval steps raise an alert through
+	// the same pipeline (dedup keeps one open alert per instance).
+	runLeadered("workflow_sla_sweep", func(ctx context.Context) {
+		ticker := time.NewTicker(15 * time.Minute)
+		defer ticker.Stop()
+		sweep := func() {
+			if err := workflowSvc.RunSLASweep(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				logger.Error("workflow SLA sweep failed", "error", err)
+			}
+		}
+		sweep()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				sweep()
+			}
+		}
+	})
 
 	// Platform SLA monitor: when measured 30-day uptime drops below the
 	// published 99.9% target, publish availability.sla_breach per active
@@ -2353,6 +2783,58 @@ func run() error {
 		logger,
 	)
 	runLeadered("report_scheduler", reportScheduler.Run)
+
+	// TPMS offline/missing sweep: a sensor that stopped reporting, or a tyre
+	// spec whose bound sensor never reported, raises through the same alert
+	// pipeline. Rule cooldowns keep repeated sweeps from storming the inbox.
+	tpmsStore := tyre.NewSQLRepository(database)
+	tpmsSvc := tyre.NewTPMSService(tpmsStore).WithAlerter(func(ctx context.Context, a tyre.TPMSAlert) error {
+		return alertEngine.Ingest(ctx, alertpipeline.IngestEvent{
+			Source: "telemetry", AlertType: a.AlertType, Severity: a.Severity,
+			Title: a.Title, Message: a.Message, EntityType: a.EntityType,
+			EntityID: a.EntityID, TenantID: a.TenantID, Metadata: a.Metadata,
+		})
+	})
+	runLeadered("tpms_offline_sweep", func(c context.Context) {
+		ticker := time.NewTicker(15 * time.Minute)
+		defer ticker.Stop()
+		for {
+			tenants, err := tpmsStore.ListSensorTenants(c)
+			if err != nil {
+				logger.Error("tpms tenant scan failed", "error", err)
+			}
+			for _, tenantID := range tenants {
+				if _, err := tpmsSvc.CheckOffline(c, tenantID, time.Now().UTC()); err != nil {
+					logger.Warn("tpms offline sweep failed", "tenant_id", tenantID, "error", err)
+				}
+			}
+			select {
+			case <-c.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	})
+
+	// AI dispatch caller: drain due call jobs (retry/backoff via
+	// next_attempt_at). Only when a voice provider is actually configured;
+	// the stub fails closed and must not burn attempts on queued jobs.
+	if cfg.Notify.SMSTwilioAccountSID != "" && cfg.Notify.SMSTwilioAuthToken != "" && cfg.Notify.SMSTwilioFromNumber != "" {
+		runLeadered("calljobs_dialer", func(c context.Context) {
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for {
+				if _, err := app.CallJobs.Svc.RunDue(c, 50); err != nil {
+					logger.Error("call jobs dialer failed", "error", err)
+				}
+				select {
+				case <-c.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		})
+	}
 
 	go func() {
 		logger.Info("Server listening", "address", addr)

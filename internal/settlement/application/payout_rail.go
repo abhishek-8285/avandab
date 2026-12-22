@@ -72,7 +72,7 @@ func (s *SettlementAppService) VerifyPayoutAccount(ctx context.Context, tenantID
 // dispatchPayout sends a committed payout instruction to the provider and
 // records the outcome. On failure the instruction is marked failed and the
 // wallet debit is compensated exactly once.
-func (s *SettlementAppService) dispatchPayout(ctx context.Context, tenantID, payoutID, driverID, accountID string, amount float64) error {
+func (s *SettlementAppService) dispatchPayout(ctx context.Context, tenantID, payoutID, driverID, accountID string, amount float64, mode payout.Mode, vpa string) error {
 	acct, err := s.repo.GetPayoutAccount(ctx, tenantID, accountID)
 	if err != nil {
 		reason := fmt.Sprintf("load payout account: %v", err)
@@ -87,7 +87,8 @@ func (s *SettlementAppService) dispatchPayout(ctx context.Context, tenantID, pay
 	}
 	res, err := s.payoutProvider.CreatePayout(ctx, payout.CreateRequest{
 		TenantID: tenantID, PayoutID: payoutID, DriverID: driverID,
-		HolderName: acct.HolderName, AccountNumber: plain, IFSC: acct.IFSC, AmountINR: amount,
+		HolderName: acct.HolderName, AccountNumber: plain, IFSC: acct.IFSC,
+		VPA: vpa, Mode: mode, AmountINR: amount,
 	})
 	if err != nil {
 		if ferr := s.failPayout(ctx, tenantID, payoutID, driverID, amount, "INR", nil, err.Error()); ferr != nil {

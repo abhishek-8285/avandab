@@ -1,0 +1,133 @@
+{{template "page_header.html" (dict "Title" "Coaching Reports" "Subtitle" "Weekly driver coaching reports: safety score, events, module completion and delivery")}}
+
+{{$user := .User}}
+{{$runs := .Runs}}
+{{$reports := .Reports}}
+
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-semibold tabular-nums text-on-surface">{{len $runs}}</div>
+        <div class="text-xs text-secondary font-medium">Recent weekly runs</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-semibold tabular-nums text-on-surface">{{.ReportTotal}}</div>
+        <div class="text-xs text-secondary font-medium">Driver reports this week</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-sm font-semibold text-on-surface">{{if .WeekDisplay}}{{.WeekDisplay}}{{else}}All weeks{{end}}</div>
+        <div class="text-xs text-secondary font-medium">Selected week (company timezone)</div>
+    </div>
+</div>
+
+{{if can $user "scorecard" "update"}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs p-4 mb-6">
+    <h3 class="text-base font-semibold text-on-surface mb-1">Generate a week manually</h3>
+    <p class="text-xs text-secondary mb-3">The scheduled worker generates the previous week automatically. Re-running a week is idempotent; frozen reports are never regenerated.</p>
+    <form method="post" action="/coaching-reports/generate" class="flex flex-wrap items-end gap-3">
+        <label class="text-xs text-secondary">Week (any date in it)
+            <input type="date" name="week_start" value="{{.WeekInput}}" class="mt-1 block rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <button type="submit" class="rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-semibold">Generate</button>
+    </form>
+</div>
+{{end}}
+
+<!-- Run history -->
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle">
+        <h3 class="text-base font-semibold text-on-surface">Weekly Runs</h3>
+        <p class="text-xs text-secondary mt-1">One run per organisation and week. Counters are persisted on the run row.</p>
+    </div>
+    {{if $runs}}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                <tr>
+                    <th class="text-left px-4 py-2 font-medium">Week</th>
+                    <th class="text-left px-4 py-2 font-medium">Status</th>
+                    <th class="text-right px-4 py-2 font-medium">Drivers</th>
+                    <th class="text-right px-4 py-2 font-medium">Reports</th>
+                    <th class="text-right px-4 py-2 font-medium">Failed</th>
+                    <th class="text-right px-4 py-2 font-medium">Delivered</th>
+                    <th class="text-right px-4 py-2 font-medium">Delivery failed</th>
+                    <th class="text-left px-4 py-2 font-medium">Triggered by</th>
+                    <th class="text-left px-4 py-2 font-medium">Finished</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range $runs}}
+                <tr class="hover:bg-surface-container-low/50">
+                    <td class="px-4 py-2 font-medium text-on-surface">{{date_only (.WeekStart.In $.Loc)}}</td>
+                    <td class="px-4 py-2"><span class="badge {{.Status.Badge}}">{{.Status}}</span></td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.DriversProcessed}}/{{.DriversTotal}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.ReportsGenerated}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.ReportsFailed}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.DeliveriesSent}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.DeliveriesFailed}}</td>
+                    <td class="px-4 py-2 text-secondary">{{.TriggeredBy}}</td>
+                    <td class="px-4 py-2 text-secondary">{{if .FinishedAt}}{{.FinishedAt.Format "02 Jan 15:04"}}{{else}}-{{end}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="p-8 text-center text-sm text-secondary">No weekly runs yet. Generate one to create the first batch.</div>
+    {{end}}
+</div>
+
+<!-- Driver reports for the selected week -->
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden">
+    <div class="p-4 border-b border-border-subtle">
+        <h3 class="text-base font-semibold text-on-surface">Driver Reports</h3>
+        <p class="text-xs text-secondary mt-1">Frozen snapshots: safety score, event count and coaching module completion as of generation time.</p>
+    </div>
+    {{if $reports}}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                <tr>
+                    <th class="text-left px-4 py-2 font-medium">Driver</th>
+                    <th class="text-right px-4 py-2 font-medium">Safety score</th>
+                    <th class="text-left px-4 py-2 font-medium">Risk</th>
+                    <th class="text-right px-4 py-2 font-medium">Events</th>
+                    <th class="text-right px-4 py-2 font-medium">Modules</th>
+                    <th class="text-left px-4 py-2 font-medium w-40">Completion</th>
+                    <th class="text-left px-4 py-2 font-medium">Delivery</th>
+                    <th class="text-left px-4 py-2 font-medium"></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range $reports}}
+                <tr class="hover:bg-surface-container-low/50">
+                    <td class="px-4 py-2">
+                        <a class="font-medium text-on-surface text-decoration-none hover:underline" href="/coaching-reports/reports/{{.ID}}">{{.Snapshot.DriverName}}</a>
+                        <div class="text-xs text-secondary">{{.Snapshot.DriverCode}}</div>
+                    </td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{printf "%.1f" .Snapshot.SafetyScore}}</td>
+                    <td class="px-4 py-2 text-xs text-secondary">{{.Snapshot.RiskTier}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.Snapshot.EventsTotal}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.Snapshot.ModulesCompleted}}/{{.Snapshot.ModulesAssigned}}</td>
+                    <td class="px-4 py-2">
+                        <div class="h-2 rounded-full bg-surface-container-high overflow-hidden" role="img" aria-label="Module completion {{printf "%.1f" .Snapshot.CompletionPct}} percent">
+                            <div class="h-full bg-emerald-mid" style="width: {{printf "%.0f" .Snapshot.CompletionPct}}%"></div>
+                        </div>
+                        <div class="text-xs text-secondary mt-1">{{printf "%.1f" .Snapshot.CompletionPct}}%</div>
+                    </td>
+                    <td class="px-4 py-2"><span class="badge {{.DeliveryStatus.Badge}}">{{.DeliveryStatus}}</span> <span class="text-xs text-secondary">{{.DeliveryChannel}}</span></td>
+                    <td class="px-4 py-2 text-right">
+                        {{if and (can $user "scorecard" "update") (eq (printf "%s" .DeliveryStatus) "FAILED")}}
+                        <form method="post" action="/coaching-reports/reports/{{.ID}}/retry">
+                            <button type="submit" class="rounded-lg border border-border-subtle px-3 py-1.5 text-xs font-semibold text-on-surface">Retry delivery</button>
+                        </form>
+                        {{end}}
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="p-8 text-center text-sm text-secondary">No driver reports for this week.</div>
+    {{end}}
+</div>

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -47,6 +48,12 @@ func (o *OSRMClient) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 	// If no URL configured, fail loud — BaseURL is required.
 	if o.BaseURL == "" {
 		return OptimizationOutput{}, errors.New("osrm: BaseURL not configured")
+	}
+
+	// Per-vehicle truck cost models (nil = legacy car-style estimate).
+	models, err := costModelsFor(in)
+	if err != nil {
+		return OptimizationOutput{}, err
 	}
 
 	// Build coordinate list: vehicles starts + shipments
@@ -113,7 +120,8 @@ func (o *OSRMClient) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 	totalKM := 0.0
 	for k := 0; k < len(in.Shipments); k++ {
 		bestS, bestV := -1, -1
-		bestD := 1e12
+		bestD := 0.0
+		bestCost := math.MaxFloat64
 		for si := range in.Shipments {
 			if assigned[si] {
 				continue
@@ -127,7 +135,16 @@ func (o *OSRMClient) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 					continue
 				}
 				dKM := dM / 1000.0
-				if dKM < bestD {
+				cost := dKM
+				if models[vi] != nil {
+					penalty, _, accessErr := models[vi].StopAccess(in.Shipments[si].ID, in.Shipments[si].Access)
+					if accessErr != nil {
+						continue // known hard restriction
+					}
+					cost = models[vi].Leg(dKM).Total() + penalty
+				}
+				if cost < bestCost {
+					bestCost = cost
 					bestD = dKM
 					bestS = si
 					bestV = vi
@@ -179,6 +196,7 @@ func (o *OSRMClient) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 		ProviderName: o.Name(),
 		CreatedAt:    time.Now().UTC(),
 	}
+	ApplyTruckCosts(&out, in)
 	return out, nil
 }
 

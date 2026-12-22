@@ -1,0 +1,131 @@
+{{template "page_header.html" (dict "Title" "Document Verification" "Subtitle" "Forged / tampered freight document detection: GSTIN, invoice fingerprint, vehicle, amounts, e-way bill, POD hash")}}
+
+{{if can .User "documents" "upload"}}
+<form method="POST" action="/doc-verify" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 mb-6">
+    <h2 class="text-sm font-semibold text-on-surface mb-4">Verify a document</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <label class="text-xs font-semibold text-secondary">Document type
+            <select name="doc_type" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                <option value="invoice">Invoice</option>
+                <option value="ewaybill">E-way bill</option>
+                <option value="lr">LR / consignment</option>
+                <option value="pod">POD</option>
+            </select>
+        </label>
+        <label class="text-xs font-semibold text-secondary">Document number
+            <input required name="document_number" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" placeholder="INV-2026-001">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Document date
+            <input type="date" name="document_date" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Party GSTIN
+            <input name="party_gstin" maxlength="15" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm uppercase" placeholder="27ABCDE1234F1Z5">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Supplier state code
+            <input name="supplier_state_code" maxlength="2" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" placeholder="27">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Vehicle number
+            <input name="vehicle_number" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm uppercase" placeholder="MH01AB1234">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Driver reference
+            <input name="driver_ref" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" placeholder="driver id / licence">
+        </label>
+        <label class="text-xs font-semibold text-secondary">POD attachment sha256
+            <input name="attachment_hash" maxlength="64" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm font-mono" placeholder="64 hex chars">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Line total
+            <input name="line_total" inputmode="decimal" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Taxable amount
+            <input name="taxable_amount" inputmode="decimal" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Tax amount
+            <input name="tax_amount" inputmode="decimal" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-secondary">Invoice total
+            <input name="total_amount" inputmode="decimal" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-secondary">E-way bill number
+            <input name="ewb_number" maxlength="12" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" placeholder="12 digits">
+        </label>
+        <label class="text-xs font-semibold text-secondary">E-way bill date
+            <input type="date" name="ewb_date" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-secondary">E-way bill valid until
+            <input type="date" name="ewb_valid_until" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+        </label>
+    </div>
+    <div class="mt-4 flex items-center gap-3">
+        <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 transition">Run verification</button>
+        <span class="text-xs text-text-muted">Registration / RC checks run only when a live GST or Vahan client is configured; otherwise the verdict is UNVERIFIED, never forged.</span>
+    </div>
+</form>
+{{end}}
+
+<form method="GET" action="/doc-verify" class="flex flex-wrap items-end gap-3 mb-4">
+    <label class="text-xs font-semibold text-secondary">Verdict
+        <select name="verdict" class="mt-1 rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+            <option value="">All</option>
+            <option value="PASS" {{if eq .Verdict "PASS"}}selected{{end}}>PASS</option>
+            <option value="SUSPECT" {{if eq .Verdict "SUSPECT"}}selected{{end}}>SUSPECT</option>
+            <option value="UNVERIFIED" {{if eq .Verdict "UNVERIFIED"}}selected{{end}}>UNVERIFIED</option>
+        </select>
+    </label>
+    <label class="text-xs font-semibold text-secondary">Type
+        <select name="doc_type" class="mt-1 rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+            <option value="">All</option>
+            <option value="invoice" {{if eq .DocType "invoice"}}selected{{end}}>Invoice</option>
+            <option value="ewaybill" {{if eq .DocType "ewaybill"}}selected{{end}}>E-way bill</option>
+            <option value="lr" {{if eq .DocType "lr"}}selected{{end}}>LR</option>
+            <option value="pod" {{if eq .DocType "pod"}}selected{{end}}>POD</option>
+        </select>
+    </label>
+    <label class="text-xs font-semibold text-secondary">Search
+        <input name="q" value="{{.Search}}" class="mt-1 rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" placeholder="number / GSTIN / vehicle">
+    </label>
+    <button type="submit" class="px-4 py-2 rounded-full bg-surface-container-lowest border border-border-subtle text-sm font-semibold hover:bg-surface-container-low transition">Filter</button>
+</form>
+
+<div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+    <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Verification queue</h2>
+        <span class="text-xs text-text-muted">{{.Total}} total</span>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="rtable w-full text-left text-sm">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="th-cell">Document</th>
+                    <th class="th-cell">Type</th>
+                    <th class="th-cell">Verdict</th>
+                    <th class="th-cell">Value</th>
+                    <th class="th-cell">External</th>
+                    <th class="th-cell">When</th>
+                    <th class="th-cell-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range .Runs}}
+                <tr class="hover:bg-surface-container-low transition-colors">
+                    <td data-label="Document" class="px-3 py-2 text-sm font-semibold">{{.DocumentNumber}}{{if .PartyGSTIN}}<span class="block text-[11px] font-mono text-text-muted">{{.PartyGSTIN}}</span>{{end}}</td>
+                    <td data-label="Type" class="px-3 py-2 text-xs uppercase text-secondary">{{.DocType}}</td>
+                    <td data-label="Verdict" class="px-3 py-2">
+                        <span class="inline-flex px-2 py-0.5 text-[11px] rounded-full font-semibold border
+                            {{if eq .Verdict "PASS"}}bg-status-success/10 border-status-success/30 text-status-success
+                            {{else if eq .Verdict "SUSPECT"}}bg-red-soft border-red-line text-red-mid
+                            {{else}}bg-amber-soft border-amber-line text-amber-mid{{end}}">{{.Verdict}}</span>
+                    </td>
+                    <td data-label="Value" class="px-3 py-2 text-sm tabular-nums">{{priceFormat .TotalAmount}}</td>
+                    <td data-label="External" class="px-3 py-2 text-[11px] text-text-muted">{{.ExternalStatus}}</td>
+                    <td data-label="When" class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.CreatedAt.Format "02-01-2006 15:04"}}</td>
+                    <td class="px-3 py-2 text-right">
+                        <a href="/doc-verify/{{.ID}}" class="text-primary text-xs font-semibold hover:underline">Open</a>
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="7" class="px-4 py-8 text-center text-sm text-text-muted">No verifications yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,79 @@
+{{$tpl := .Template}}
+{{template "page_header.html" (dict "Title" "Inspection Template" "Subtitle" "Items are snapshotted into each run; a used template can no longer be edited")}}
+
+<div class="max-w-4xl mx-auto">
+    <form method="POST" action="{{if $tpl}}/inspections/templates/{{$tpl.ID}}{{else}}/inspections/templates{{end}}" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <input type="hidden" name="item_count" value="{{len .Rows}}">
+        <div class="px-6 py-4 border-b border-border-subtle">
+            <h2 class="text-sm font-semibold text-on-surface">{{if $tpl}}Edit v{{$tpl.Version}}{{else}}New template{{end}}</h2>
+            <p class="text-xs text-text-muted mt-0.5">Saving creates or updates the checklist definition.</p>
+        </div>
+        <div class="p-6 space-y-5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="name" class="block text-eyebrow text-text-muted mb-1.5">Name <span class="text-status-alert">*</span></label>
+                    <input id="name" name="name" required value="{{if $tpl}}{{$tpl.Name}}{{end}}" placeholder="e.g. Prime mover pre-trip" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label for="description" class="block text-eyebrow text-text-muted mb-1.5">Description</label>
+                    <input id="description" name="description" value="{{if $tpl}}{{$tpl.Description}}{{end}}" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="asset_class" class="block text-eyebrow text-text-muted mb-1.5">Asset class</label>
+                    <select id="asset_class" name="asset_class" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm">
+                        {{$asset := "prime_mover"}}{{if $tpl}}{{$asset = $tpl.AssetClass}}{{end}}
+                        {{range $v := (list "prime_mover" "trailer" "equipment" "bus" "car" "other")}}
+                        <option value="{{$v}}" {{if eq $v $asset}}selected{{end}}>{{$v}}</option>
+                        {{end}}
+                    </select>
+                </div>
+                <div>
+                    <label for="inspection_type" class="block text-eyebrow text-text-muted mb-1.5">Inspection type</label>
+                    <select id="inspection_type" name="inspection_type" class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm">
+                        {{$type := "pre_trip"}}{{if $tpl}}{{$type = $tpl.InspectionType}}{{end}}
+                        {{range $v := (list "pre_trip" "post_trip" "periodic" "safety" "incident" "other")}}
+                        <option value="{{$v}}" {{if eq $v $type}}selected{{end}}>{{$v}}</option>
+                        {{end}}
+                    </select>
+                </div>
+            </div>
+            {{if $tpl}}<p class="text-xs text-text-muted">Asset class and type are fixed after creation; create a new template to change them.</p>{{end}}
+
+            <div>
+                <h3 class="text-sm font-semibold text-on-surface border-b border-border-subtle pb-2 mb-3">Checklist items</h3>
+                <div class="space-y-2">
+                    {{range $row := .Rows}}
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                        <span class="text-[11px] text-text-muted tabular-nums sm:col-span-1">#{{$row.Index}}</span>
+                        <input name="item_label_{{$row.Index}}" value="{{$row.Label}}" placeholder="Item label" aria-label="Item {{$row.Index}} label" class="sm:col-span-4 bg-surface-container-low border border-border-subtle rounded-lg px-2 py-2 text-sm">
+                        <select name="item_type_{{$row.Index}}" aria-label="Item {{$row.Index}} type" class="sm:col-span-2 bg-surface-container-low border border-border-subtle rounded-lg px-2 py-2 text-sm">
+                            {{range $v := (list "pass_fail" "yes_no" "numeric" "text" "photo" "signature")}}
+                            <option value="{{$v}}" {{if eq $v $row.ItemType}}selected{{end}}>{{$v}}</option>
+                            {{end}}
+                        </select>
+                        <select name="item_severity_{{$row.Index}}" aria-label="Item {{$row.Index}} failure severity" class="sm:col-span-2 bg-surface-container-low border border-border-subtle rounded-lg px-2 py-2 text-sm">
+                            {{range $v := (list "low" "medium" "high" "critical")}}
+                            <option value="{{$v}}" {{if eq $v $row.FailSeverity}}selected{{end}}>{{$v}}</option>
+                            {{end}}
+                        </select>
+                        <label class="sm:col-span-1 inline-flex items-center gap-1 text-[11px] text-secondary">
+                            <input type="checkbox" name="item_mandatory_{{$row.Index}}" {{if $row.Mandatory}}checked{{end}}> req
+                        </label>
+                        <label class="sm:col-span-1 inline-flex items-center gap-1 text-[11px] text-secondary">
+                            <input type="checkbox" name="item_photo_{{$row.Index}}" {{if $row.PhotoRequired}}checked{{end}}> photo
+                        </label>
+                        <input name="item_help_{{$row.Index}}" value="{{$row.HelpText}}" placeholder="Help text" aria-label="Item {{$row.Index}} help text" class="sm:col-span-12 bg-surface-container-low border border-border-subtle rounded-lg px-2 py-1.5 text-xs">
+                    </div>
+                    {{end}}
+                </div>
+            </div>
+
+            <div class="pt-2 flex items-center gap-2">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">{{if $tpl}}Save template{{else}}Create template{{end}}</button>
+                <a href="/inspections/templates" class="text-sm text-secondary hover:text-on-surface px-3 py-2">Cancel</a>
+            </div>
+        </div>
+    </form>
+</div>

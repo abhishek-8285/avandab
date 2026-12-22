@@ -43,5 +43,6 @@
 | **[`08-DEPLOYMENT-AND-PRODUCTION-RUNBOOK.md`](08-DEPLOYMENT-AND-PRODUCTION-RUNBOOK.md)** | Cross-compiled VPS deploy (`scripts/deploy-vps.sh`, systemd), 1-click Android deploy (`deploy_avandab.sh`), Cloudflare Tunnel, OSRM routing setup, Linux `ulimit -n 65535`, and private M2M APN SIMs. |
 | **[`09-CODEBASE-AND-FEATURE-ASSESSMENT.md`](09-CODEBASE-AND-FEATURE-ASSESSMENT.md)** | Evidence-based built-state survey: measured metrics, feature inventory, scorecard, honest gaps. |
 | **[`ROADMAP.md`](ROADMAP.md)** / **[`RELEASES.md`](RELEASES.md)** | Phased forward plan with closed-evidence items; append-only release log. |
+| **[`STUB-INVENTORY.md`](STUB-INVENTORY.md)** | Every external integration seam, its gate, fail-closed behaviour and what completes it. |
 | **[`tech-specs/00-migration-ownership-index.md`](tech-specs/00-migration-ownership-index.md)** | Goose SQL database migration numbering index (00001 to 00193; next free slot 00194). |
 | **[`tech-specs/handlers-end-state-adr.md`](tech-specs/handlers-end-state-adr.md)** | End-state ADR + CI ratchet for `internal/handlers/` god-files and `internal/agent/tools.go`: target boundaries, migration order, exit criteria, SQL/line caps. |

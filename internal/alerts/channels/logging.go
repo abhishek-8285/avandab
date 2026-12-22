@@ -49,6 +49,24 @@ func (l *LoggingProvider) SendWhatsApp(ctx context.Context, phone, text string) 
 	return l.Send(ctx, Message{Phone: phone, Body: text})
 }
 
+// SendWhatsAppTemplate forwards provider-template delivery when supported.
+func (l *LoggingProvider) SendWhatsAppTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (bool, error) {
+	if s, ok := l.next.(interface {
+		SendWhatsAppTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (bool, error)
+	}); ok {
+		handled, err := s.SendWhatsAppTemplate(ctx, phone, template, params, order)
+		if handled {
+			status, detail := "sent", ""
+			if err != nil {
+				status, detail = "failed", err.Error()
+			}
+			l.record(ctx, Message{Phone: phone, Body: template}, status, detail)
+		}
+		return handled, err
+	}
+	return false, nil
+}
+
 func (l *LoggingProvider) record(ctx context.Context, msg Message, status, detail string) {
 	target := msg.Phone
 	if target == "" {

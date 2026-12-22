@@ -20,6 +20,8 @@ import (
 	uow "transport-app/internal/shared/uow"
 	vehicleapp "transport-app/internal/vehicle/application"
 	vehicleagg "transport-app/internal/vehicle/domain/aggregate"
+	"transport-app/internal/vehicle/domain/assetops"
+	vehiclesql "transport-app/internal/vehicle/infrastructure/persistence/sql"
 )
 
 // VehicleHandlers handles vehicle management.
@@ -33,6 +35,7 @@ type VehicleHandlers struct {
 	recordUC      *vehicleapp.RecordMeasurementUseCase
 	detailQ       *vehicleapp.VehicleDetailQueries
 	commands      *vehicleapp.VehicleCommandService
+	assetOps      *vehicleapp.AssetOpsService
 }
 
 func (h *VehicleHandlers) init() {
@@ -49,6 +52,11 @@ func (h *VehicleHandlers) init() {
 		h.recordUC = vehicleapp.NewRecordMeasurementUseCase(uowImpl, idGenImpl, clockImpl)
 		h.detailQ = vehicleapp.NewVehicleDetailQueries(h.DB)
 		h.commands = vehicleapp.NewVehicleCommandService(h.DB)
+		h.assetOps = vehicleapp.NewAssetOpsService(
+			vehiclesql.NewAssetOpsRepository(h.DB),
+			h.createUC, h.updateUC, vehicleapp.NewDeleteVehicleUseCase(uowImpl, clockImpl), h.getUC,
+			idGenImpl, clockImpl,
+		)
 	}
 }
 
@@ -303,9 +311,12 @@ func (h *VehicleHandlers) View(w http.ResponseWriter, r *http.Request) {
 
 	detail := h.detailQ.Load(r.Context(), tenantID, vehicleID)
 
+	assetOps := h.assetOpsPanel(r, tenantID, vehicleID)
+
 	extra := map[string]interface{}{
 		"Vehicle":                   vehicle,
 		"Files":                     files,
+		"AssetOps":                  assetOps,
 		"MaintenanceDue":            detail.Maintenance.MaintenanceDue,
 		"MaintenanceOverrideBy":     detail.Maintenance.MaintenanceOverrideBy,
 		"MaintenanceOverrideReason": detail.Maintenance.MaintenanceOverrideReason,
@@ -324,6 +335,38 @@ func (h *VehicleHandlers) View(w http.ResponseWriter, r *http.Request) {
 
 	session, _ := h.getUserFromContext(r)
 	h.renderPage(w, r, "vehicle_view.html", PageData{Title: "View Vehicle", User: session, Extra: extra})
+}
+
+// assetOpsPanel builds the read-only asset-class panel rendered by
+// vehicle_view.html: trailer coupling, machinery site and engine session.
+func (h *VehicleHandlers) assetOpsPanel(r *http.Request, tenantID shared.TenantID, vehicleID string) map[string]interface{} {
+	panel := map[string]interface{}{}
+	if h.assetOps == nil {
+		return panel
+	}
+	p, err := h.assetOps.AssetProfile(r.Context(), tenantID, vehicleID)
+	if err != nil {
+		return panel
+	}
+	panel["AssetClass"] = string(p.AssetClass)
+	panel["AssetSubtype"] = p.AssetSubtype
+	panel["EngineHours"] = p.EngineHours
+	switch p.AssetClass {
+	case assetops.AssetClassTrailer:
+		if c, err := h.assetOps.ActiveCoupling(r.Context(), tenantID, vehicleID); err == nil && c != nil {
+			panel["CoupledTo"] = c.PrimeMoverID
+			panel["CoupledAt"] = c.CoupledAt.Format("02-01-2006 15:04")
+		}
+	case assetops.AssetClassMachinery:
+		if a, err := h.assetOps.ActiveSite(r.Context(), tenantID, vehicleID); err == nil && a != nil {
+			panel["SiteLabel"] = a.SiteLabel
+			panel["SiteFrom"] = a.ActiveFrom.Format("02-01-2006")
+		}
+		if s, err := h.assetOps.OpenSession(r.Context(), tenantID, vehicleID); err == nil && s != nil {
+			panel["SessionOn"] = s.EngineOnAt.Format("02-01-2006 15:04")
+		}
+	}
+	return panel
 }
 
 // vehicleDocCards builds the compliance doc-expiry strip (RC/permit/fitness/

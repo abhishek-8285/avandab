@@ -1,0 +1,139 @@
+{{define "coaching_public.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fleet Coaching · Avandab</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#2563eb">
+    <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/static/css/tailwind.css">
+    <style>
+        :root { color-scheme: light; }
+        body { margin: 0; background: #f1f5f9; color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        .coach-wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
+        .coach-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+        .coach-title { font-size: 22px; line-height: 1.25; margin: 0 0 6px; }
+        .coach-muted { color: #64748b; font-size: 14px; }
+        .coach-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 600; }
+        .coach-step { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin: 10px 0; }
+        .coach-step h3 { margin: 0 0 6px; font-size: 16px; }
+        .coach-body { white-space: pre-line; font-size: 15px; line-height: 1.5; }
+        .coach-media { width: 100%; border-radius: 10px; margin-top: 8px; background: #000; }
+        .coach-option { display: block; border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 12px; margin: 6px 0; font-size: 15px; cursor: pointer; }
+        .coach-btn { display: inline-block; width: 100%; box-sizing: border-box; text-align: center; background: #2563eb; color: #fff; border: 0; border-radius: 10px; padding: 13px 16px; font-size: 16px; font-weight: 600; cursor: pointer; }
+        .coach-btn-secondary { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+        .coach-alert { border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; }
+        .coach-alert-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+        .coach-alert-ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+        .coach-header { padding: 14px 16px; background: #fff; border-bottom: 1px solid #e2e8f0; }
+        .coach-header-inner { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 10px; font-weight: 700; }
+        .coach-logo { width: 30px; height: 30px; border-radius: 8px; background: #2563eb; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+        .coach-footer { text-align: center; color: #94a3b8; font-size: 12px; padding: 20px 0 30px; }
+        @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+    </style>
+</head>
+<body>
+<header class="coach-header">
+    <div class="coach-header-inner">
+        <span class="coach-logo" aria-hidden="true">AV</span>
+        <span>Avandab Fleet Coaching</span>
+    </div>
+</header>
+
+<main class="coach-wrap">
+    {{if .Error}}<div class="coach-alert coach-alert-error" role="alert">{{.Error}}</div>{{end}}
+    {{if .Success}}<div class="coach-alert coach-alert-ok" role="status">{{.Success}}</div>{{end}}
+
+    {{if .OptedOut}}
+    <section class="coach-card">
+        <h1 class="coach-title">You are opted out</h1>
+        <p class="coach-muted">No further coaching reminders will be sent. You can still contact your fleet manager to opt back in.</p>
+    </section>
+    {{else if .Landing}}
+    {{$l := .Landing}}
+    {{$a := $l.Assignment}}
+    {{$p := $l.Progress}}
+    {{$s := $l.Snapshot}}
+
+    <section class="coach-card">
+        <span class="coach-chip">{{$a.Status}}</span>
+        <h1 class="coach-title" style="margin-top:10px">{{$s.Title}}</h1>
+        <p class="coach-muted" style="margin:0 0 8px">Hi {{$l.Driver.Name}}, this short module was assigned to you by your fleet team.</p>
+        {{if $s.Description}}<p class="coach-body" style="margin:0 0 8px">{{$s.Description}}</p>{{end}}
+        <p class="coach-muted" style="margin:0">
+            {{if $s.DurationSeconds}}{{div $s.DurationSeconds 60}} min · {{end}}Pass mark {{$s.QuizPassPercent}}%
+            {{if .QuizScore}} · Your score: {{.QuizScore}}%{{end}}
+            {{if .ExpiresAt}} · Link valid until {{datetime .ExpiresAt}}{{end}}
+        </p>
+    </section>
+
+    {{if .CanQuiz}}<form id="coaching-quiz" method="POST" action="/coach/{{.Token}}/quiz"></form>{{end}}
+
+    <section class="coach-card">
+        {{range .Steps}}
+        <div class="coach-step">
+            <h3>{{if .Title}}{{.Title}}{{else}}{{.Type}}{{end}}</h3>
+            {{if .Body}}<div class="coach-body">{{.Body}}</div>{{end}}
+            {{if .MediaURL}}
+                {{if eq .Type "video"}}
+                <video class="coach-media" controls preload="metadata" src="{{.MediaURL}}">Your browser cannot play this video.</video>
+                <p style="margin:8px 0 0"><a href="{{.MediaURL}}" rel="noopener noreferrer" target="_blank">Open video in a new tab</a></p>
+                {{else}}
+                <p style="margin:8px 0 0"><a href="{{.MediaURL}}" rel="noopener noreferrer" target="_blank">Open attached resource</a></p>
+                {{end}}
+            {{end}}
+            {{if eq .Type "quiz"}}
+            <p class="coach-body" style="font-weight:600;margin:8px 0 2px">{{.Question}}</p>
+            <p class="coach-muted" style="margin:0">Answer below to complete the module.</p>
+            {{end}}
+        </div>
+        {{end}}
+
+        {{if .CanQuiz}}
+        <div style="margin-top:12px">
+            {{range .Steps}}{{if eq .Type "quiz"}}
+            {{$step := .}}
+            <fieldset style="border:0;padding:0;margin:0 0 12px">
+                <legend class="coach-body" style="font-weight:600;margin-bottom:4px">{{.Question}}</legend>
+                {{range .Options}}
+                <label class="coach-option">
+                    <input type="radio" name="q_{{$step.Index}}" value="{{.Value}}" form="coaching-quiz" required> {{.Text}}
+                </label>
+                {{end}}
+            </fieldset>
+            {{end}}{{end}}
+            <button class="coach-btn" type="submit" form="coaching-quiz">
+                {{if $p.Viewed}}Finish module{{else}}Start module{{end}}
+            </button>
+        </div>
+        {{end}}
+    </section>
+
+    {{if .CanAck}}
+    <section class="coach-card">
+        <h2 class="coach-title" style="font-size:18px">Acknowledgement</h2>
+        <p class="coach-muted">Confirm that you have watched the module and will apply it.</p>
+        <form method="POST" action="/coach/{{.Token}}/ack">
+            <button class="coach-btn" type="submit">I acknowledge this coaching</button>
+        </form>
+    </section>
+    {{end}}
+
+    <section class="coach-card">
+        <details>
+            <summary class="coach-muted" style="cursor:pointer">Stop receiving coaching messages</summary>
+            <p class="coach-muted">Opting out cancels your open coaching assignments.</p>
+            <form method="POST" action="/coach/{{.Token}}/opt-out" onsubmit="return confirm('Opt out of coaching messages?');">
+                <button class="coach-btn coach-btn-secondary" type="submit">Opt out</button>
+            </form>
+        </details>
+    </section>
+    {{end}}
+
+    <div class="coach-footer">No app install needed · Avandab Fleet Management</div>
+</main>
+</body>
+</html>
+{{end}}

@@ -166,6 +166,7 @@ func (q *CustomerBillingQueries) UnbilledTrips(ctx context.Context, sel Unbilled
 		WHERE b.customer_id = $1
 		  AND t.tenant_id = $2
 		  AND t.status IN ('delivered', 'completed')
+		  AND t.leg_type = 'primary'
 		  AND t.id NOT IN (
 			  SELECT COALESCE(trip_id, '') FROM invoices
 			  WHERE tenant_id = $3 AND status != 'cancelled' AND trip_id IS NOT NULL AND trip_id != ''

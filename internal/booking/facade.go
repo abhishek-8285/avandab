@@ -10,6 +10,7 @@ import (
 type CreateBookingCommand struct {
 	TenantID       shared.TenantID
 	CustomerID     string
+	ClientID       string
 	RouteID        string
 	PickupDate     string
 	VehicleType    string

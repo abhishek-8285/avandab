@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -20,6 +21,7 @@ import (
 	dbmigr "transport-app/db"
 	"transport-app/internal/auth"
 	"transport-app/internal/config"
+	"transport-app/internal/middleware"
 	"transport-app/internal/shared"
 )
 
@@ -114,6 +116,142 @@ func TestRouteOptimize_Validation(t *testing.T) {
 	rr := httptest.NewRecorder()
 	h.Optimize(rr, req)
 	require.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+// insertTruckVehicle seeds the vehicle master + truck profile satellite.
+func insertTruckVehicle(t *testing.T, db *sql.DB, tenantID string) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO vehicles (id, tenant_id, registration_number, vehicle_number, vehicle_type, capacity, insurance_expiry, fitness_expiry, permit_expiry, status)
+		VALUES ('v-truck', ?, 'REG-TRUCK', 'MH-TRUCK', 'truck', 100, '2030-01-01', '2030-01-01', '2030-01-01', 'available')`, tenantID)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO vehicle_truck_profiles (vehicle_id, tenant_id, vehicle_class, axle_count, height_m, weight_kg, length_m, hazmat_allowed)
+		VALUES ('v-truck', ?, 'truck_3axle', 3, 4.2, 25000, 14.0, 0)`, tenantID)
+	require.NoError(t, err)
+}
+
+func optimizeTruckRequest(t *testing.T, vehicleID string, class string) map[string]interface{} {
+	t.Helper()
+	body := map[string]interface{}{
+		"shipments": []map[string]interface{}{
+			{"id": "s1", "latitude": 19.0760, "longitude": 72.8777},
+			{"id": "s2", "latitude": 19.2183, "longitude": 72.9781},
+		},
+		"vehicles": []map[string]interface{}{
+			{"id": "v-truck", "start_lat": 19.0760, "start_lng": 72.8777, "capacity": 100},
+		},
+	}
+	if vehicleID != "" {
+		body["vehicle_id"] = vehicleID
+	}
+	if class != "" {
+		body["vehicle_class"] = class
+	}
+	return body
+}
+
+func postOptimize(t *testing.T, h *RouteHandlers, ctx context.Context, body map[string]interface{}) *httptest.ResponseRecorder {
+	t.Helper()
+	b, err := json.Marshal(body)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/routes/optimize", bytes.NewReader(b))
+	req = req.WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	h.Optimize(rr, req)
+	return rr
+}
+
+// A vehicle id from the master supplies class/axles/dimensions and the API
+// returns the cost breakdown next to the sequence.
+func TestRouteOptimize_TruckVehicleIDCostBreakdown(t *testing.T) {
+	db := newTestRouteDB(t)
+	insertTruckVehicle(t, db, string(shared.DefaultTenant))
+	cfg := &config.Config{}
+	cfg.Routing.Provider = "mock"
+	h := &RouteHandlers{App: &App{Config: cfg, DB: db, AuthSrv: &optimizeMockAuth{can: true}}}
+
+	ctx := shared.ContextWithTenantID(context.Background(), shared.DefaultTenant)
+	ctx = context.WithValue(ctx, auth.ContextUser, &auth.SessionData{UserID: "u-admin", Role: "admin"})
+
+	rr := postOptimize(t, h, ctx, optimizeTruckRequest(t, "v-truck", ""))
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	result := resp["result"].(map[string]interface{})
+	routes := result["routes"].([]interface{})
+	require.Len(t, routes, 1)
+	cost := routes[0].(map[string]interface{})["cost"].(map[string]interface{})
+	require.Equal(t, "truck_3axle", cost["vehicle_class"])
+	require.Greater(t, cost["toll_cost"].(float64), 0.0)
+	require.Greater(t, cost["fuel_cost"].(float64), 0.0)
+	require.Greater(t, cost["penalty_cost"].(float64), 0.0, "4.2m vehicle over the 4m conservative envelope warns+penalises")
+	warnings := result["warnings"].([]interface{})
+	require.NotEmpty(t, warnings)
+
+	// The job results view (polling endpoint) returns the same breakdown.
+	jobID := resp["job_id"].(string)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("jobID", jobID)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/routes/optimize/jobs/"+jobID, nil)
+	req = req.WithContext(context.WithValue(ctx, chi.RouteCtxKey, rctx))
+	rr2 := httptest.NewRecorder()
+	h.OptimizeJobStatus(rr2, req)
+	require.Equal(t, http.StatusOK, rr2.Code, rr2.Body.String())
+	var job map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr2.Body.Bytes(), &job))
+	jobResult := job["result"].(map[string]interface{})
+	require.NotNil(t, jobResult["cost"])
+	require.Greater(t, jobResult["cost"].(map[string]interface{})["total_cost"].(float64), 0.0)
+	jobRouteCost := jobResult["routes"].([]interface{})[0].(map[string]interface{})["cost"].(map[string]interface{})
+	require.Equal(t, "truck_3axle", jobRouteCost["vehicle_class"])
+}
+
+// A bare class applies to the request vehicle without a master lookup.
+func TestRouteOptimize_VehicleClassOverride(t *testing.T) {
+	db := newTestRouteDB(t)
+	cfg := &config.Config{}
+	cfg.Routing.Provider = "mock"
+	h := &RouteHandlers{App: &App{Config: cfg, DB: db, AuthSrv: &optimizeMockAuth{can: true}}}
+	ctx := shared.ContextWithTenantID(context.Background(), shared.DefaultTenant)
+	ctx = context.WithValue(ctx, auth.ContextUser, &auth.SessionData{UserID: "u-admin", Role: "admin"})
+
+	rr := postOptimize(t, h, ctx, optimizeTruckRequest(t, "", "trailer"))
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	result := resp["result"].(map[string]interface{})
+	cost := result["routes"].([]interface{})[0].(map[string]interface{})["cost"].(map[string]interface{})
+	require.Equal(t, "trailer", cost["vehicle_class"])
+}
+
+// A vehicle from another tenant is invisible: the request is rejected.
+func TestRouteOptimize_VehicleTenantIsolation(t *testing.T) {
+	db := newTestRouteDB(t)
+	insertTruckVehicle(t, db, "2")
+	cfg := &config.Config{}
+	cfg.Routing.Provider = "mock"
+	h := &RouteHandlers{App: &App{Config: cfg, DB: db, AuthSrv: &optimizeMockAuth{can: true}}}
+	ctx := shared.ContextWithTenantID(context.Background(), shared.DefaultTenant)
+	ctx = context.WithValue(ctx, auth.ContextUser, &auth.SessionData{UserID: "u-admin", Role: "admin"})
+
+	rr := postOptimize(t, h, ctx, optimizeTruckRequest(t, "v-truck", ""))
+	require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+	require.Contains(t, rr.Body.String(), "vehicle not found")
+}
+
+// The optimize endpoint keeps its existing RBAC: no routes:create -> 403.
+func TestRouteOptimize_RBAC(t *testing.T) {
+	h := &RouteHandlers{App: &App{AuthSrv: &optimizeMockAuth{can: false}}}
+	denied := middleware.ResourcePermission(h.AuthSrv, "routes", "create")(http.HandlerFunc(h.Optimize))
+
+	ctx := shared.ContextWithTenantID(context.Background(), shared.DefaultTenant)
+	ctx = context.WithValue(ctx, auth.ContextUser, &auth.SessionData{UserID: "u-viewer", Role: "viewer"})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/routes/optimize", strings.NewReader(`{}`))
+	req = req.WithContext(ctx)
+	rr := httptest.NewRecorder()
+	denied.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusForbidden, rr.Code)
 }
 
 type optimizeMockAuth struct {

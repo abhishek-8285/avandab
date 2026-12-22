@@ -406,18 +406,27 @@ func (r *SQLRepository) GetTripsByDate(ctx context.Context, date string) ([]repo
 
 func (r *SQLRepository) CountTripsByStatusForDate(ctx context.Context, date string) (map[domain.TripStatus]int64, error) {
 	// See GetTripsByDate: bind YYYY-MM-DD text, not time.Time.
-	rows, err := r.Q(ctx).CountTripsByStatus(ctx, db.CountTripsByStatusParams{
-		DepartureDate: date,
-		TenantID:      tenantIDFromCtx(ctx),
-	})
+	// Raw SQL over the sqlc query so secondary legs never inflate the
+	// dashboard's Today/Active/Completed cards (legs are sub-jobs).
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT status, COUNT(*) FROM trips
+		WHERE substr(CAST(departure_time AS TEXT), 1, 10) = ?
+		  AND tenant_id = ? AND leg_type = 'primary'
+		GROUP BY status`, date, tenantIDFromCtx(ctx))
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = rows.Close() }()
 	result := make(map[domain.TripStatus]int64)
-	for _, row := range rows {
-		result[domain.TripStatus(row.Status)] = row.Count
+	for rows.Next() {
+		var status string
+		var count int64
+		if err := rows.Scan(&status, &count); err != nil {
+			return nil, err
+		}
+		result[domain.TripStatus(status)] = count
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (r *SQLRepository) GetOverdueTrips(ctx context.Context) ([]repository.TripWithJoins, error) {

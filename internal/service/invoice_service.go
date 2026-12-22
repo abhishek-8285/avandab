@@ -4,10 +4,12 @@ import (
 	"context"
 	"time"
 
+	"transport-app/internal/accounting"
 	"transport-app/internal/domain"
 	invoiceevents "transport-app/internal/domain/invoice"
 	"transport-app/internal/events"
 	"transport-app/internal/repository"
+	"transport-app/internal/shared"
 )
 
 // InvoiceService handles invoice generation and management.
@@ -84,6 +86,32 @@ func (s *InvoiceService) GenerateInvoiceFromTrip(ctx context.Context, tripID dom
 			OccurredAt:    time.Now(),
 		},
 	})
+
+	// Double-entry books (00224): Dr Receivable / Cr Revenue. Audit
+	// infrastructure - a failure is queued for retry and never fails the
+	// invoice. Posting is idempotent per source document (00228).
+	if g, ok := s.store.(repository.DBGetter); ok && g.DB() != nil {
+		entryDate := created.CreatedAt
+		if entryDate.IsZero() {
+			entryDate = time.Now()
+		}
+		books := accounting.NewService(g.DB(), s.log)
+		ev := accounting.PostingEvent{
+			ID:          string(created.ID),
+			Date:        entryDate.Format("2006-01-02"),
+			AmountMinor: ToMinor(created.Total),
+			Reference:   created.InvoiceNumber,
+			Memo:        "invoice " + created.InvoiceNumber,
+		}
+		if err := books.Poster().InvoiceGenerated(ctx, ev); err != nil {
+			s.log.Warn("accounting voucher post failed; queuing retry",
+				"invoice_id", created.ID, "error", err)
+			if qerr := books.EnqueuePostingEvent(ctx, string(shared.TenantIDFromContext(ctx)), "invoices", ev); qerr != nil {
+				s.log.Error("accounting posting outbox enqueue failed; invoice stands",
+					"invoice_id", created.ID, "error", qerr)
+			}
+		}
+	}
 	return created, nil
 }
 

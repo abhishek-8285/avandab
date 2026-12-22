@@ -152,3 +152,39 @@ func (s *AssignmentService) UnassignVehicle(ctx context.Context, tenantID shared
 	_, err := s.db.ExecContext(ctx, `UPDATE driver_preferred_vehicles SET unassigned_at = `+now+`, updated_at = `+now+` WHERE tenant_id = $1 AND vehicle_id = $2 AND unassigned_at IS NULL`, string(tenantID), vehicleID)
 	return err
 }
+
+// AssignableDriver is one driver option for the map's assign action.
+type AssignableDriver struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+}
+
+// ListAssignableDrivers returns the tenant's non-inactive drivers, newest
+// names first, for the assignment picker. Read-only: the write path stays
+// AssignVehicleToDriver.
+func (s *AssignmentService) ListAssignableDrivers(ctx context.Context, tenantID shared.TenantID) ([]AssignableDriver, error) {
+	if s.db == nil || tenantID == "" {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, first_name, last_name, phone FROM drivers
+		 WHERE tenant_id = $1 AND status != 'inactive'
+		 ORDER BY first_name, last_name LIMIT 500`, string(tenantID))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []AssignableDriver
+	for rows.Next() {
+		var d AssignableDriver
+		var first, last, phone string
+		if err := rows.Scan(&d.ID, &first, &last, &phone); err != nil {
+			return nil, err
+		}
+		d.Name = first + " " + last
+		d.Phone = phone
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

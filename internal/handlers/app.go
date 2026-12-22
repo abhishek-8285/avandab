@@ -22,6 +22,7 @@ import (
 	alertsqlite "transport-app/internal/alerts/repository/sqlite"
 	"transport-app/internal/auth"
 	"transport-app/internal/cache"
+	"transport-app/internal/collection"
 	"transport-app/internal/config"
 	"transport-app/internal/domain"
 	"transport-app/internal/experiments"
@@ -93,104 +94,12 @@ type App struct {
 	// 2026-09-16.
 	PODSigner *podsign.Signer
 
-	// Handler groups
-	Auth       *AuthHandlers
-	OTP        *OTPHandlers
-	Dashboard  *DashboardHandlers
-	Users      *UserHandlers
-	Drivers    *DriverHandlers
-	Vehicles   *VehicleHandlers
-	Customers  *CustomerHandlers
-	Routes     *RouteHandlers
-	Bookings   *BookingHandlers
-	Trips      *TripHandlers
-	Invoices   *InvoiceHandlers
-	Payments   *PaymentHandlers
-	Reports    *ReportHandlers
-	SettingsH  *SettingsHandlers
-	AuditLogs  *AuditLogHandlers
-	Contact    *ContactHandlers
-	Kharcha    *KharchaHandlers
-	Assistant  *AssistantHandlers
-	AgentAdmin *AgentAdminHandlers
-	// OpsErrors powers the /ops/errors triage page + /api/v1/errors API (Spec 16 §4, §5.5).
-	OpsErrors *OpsErrorsHandler
-	// TelemetryDevices powers the device registry / provisioning / quarantine UI.
-	TelemetryDevices *TelemetryDeviceHandlers
-	// Geofences powers the geofence CRUD + drawing UI (Spec 02 §8).
-	Geofences *GeofenceHandlers
-	// FuelAudit powers the fuel claim audit queue + review (Spec 03 §6.1).
-	FuelAudit *FuelAuditHandlers
-	// Scorecard powers the driver scorecard leaderboard + settlement bonus
-	// (Spec 03 §6.1, §7).
-	Scorecard *ScorecardHandlers
-	// Tracking powers the live fleet map page (Spec 04 §1.3).
-	Tracking *TrackingHandlers
-	// Share powers trip share link generation, public viewing & admin management (Spec 04 §4).
-	Share *ShareHandlers
-	// MQTTCredentials provisions per-driver broker credentials for the
-	// hardened MQTT broker (docs/13 §5.2).
-	MQTTCredentials *MQTTCredentialsHandlers
-	// Maintenance powers preventive maintenance schedules, DTCs, and records (Spec 04 §6).
-	Maintenance *MaintenanceHandlers
+	// Handler groups live in app_handlers.go (handler line ratchet).
+	handlerGroups
 	// Alerts repository and operational alerts handler (Spec 05 §3).
 	AlertsRepo repository.AlertRepository
-	Alerts     *AlertHandlers
-	// PNLService backs the console money strip (Spec 22 §2.2); nil when the
-	// service layer is unavailable.
+	// PNLService backs the console money strip (Spec 22 §2.2); nil when the service layer is unavailable.
 	PNLService *service.PNLService
-	// Compliance handler (Spec 05 §5).
-	Compliance *ComplianceHandlers
-	// E-Way Bill handler (Spec 07 §2).
-	EWayBill *EWayBillHandlers
-	// FASTag handler (Spec 07 §5).
-	FASTag *FASTagHandlers
-	// Accounting sync & reconcile handler (Spec 08 §2.2).
-	Accounting *AccountingHandlers
-	// Settlements handler (Spec 08 §2.1).
-	Settlements *SettlementHandlers
-	// Document vault handler (Spec 08 §2.3).
-	Documents *DocumentHandlers
-	// FilesAPI powers the Fleetbase-style generic file/image upload API.
-	FilesAPI *FilesAPIHandlers
-	// PNL daily snapshot handler (Spec 16 §2).
-	PNL *PNLHandlers
-	// Operational alerts handler (Spec 16 §4).
-	OpsAlerts *OpsAlertHandlers
-	// ABExperiments powers the A/B experiment framework + feature flag API (Spec 16 §5).
-	ABExperiments *ExperimentHandlers
-	// Founder powers the founder signals + audit visibility layer (Spec 16 §6, §7).
-	Founder *FounderHandlers
-	// SOS powers the driver panic/emergency SOS endpoint (Phase 8 §P3A).
-	SOS *SOSHandlers
-	// Facilities powers the facility master catalog (ZFID sync, TMS SOP pp.1-2, B6).
-	Facilities *FacilityHandlers
-	// Backhaul powers the return-corridor matching engine and dispatch offers (B7).
-	Backhaul *BackhaulHandlers
-	// STO powers Stock Transfer Orders and Load Board syndication (B8).
-	STO *STOHandlers
-	// FuelCards powers commercial fuel cards and accounting sync (B10).
-	FuelCards *FuelCardHandlers
-	// ESG powers Scope 3 carbon emission snapshots and BRSR reporting (B11).
-	ESG *ESGHandlers
-	// Tyres powers tyre management, axle tracking, retreading, and CPKM (P3 3.1).
-	Tyres *TyreHandlers
-	// Inventory powers parts catalog, multi-store stock, purchase bills, and movements (P3 3.2).
-	Inventory *InventoryHandlers
-	// FreightAudit powers freight audit, rate cards, GPS/weight variance, and deductions (P3 3.3).
-	FreightAudit *FreightAuditHandlers
-	// ReportBuilder powers custom fleet report builder and scheduled delivery (P3 3.4).
-	ReportBuilder *ReportBuilderHandlers
-	// RFQ powers Request For Quotation lane bidding and multi-round counter-offers (P3 3.5).
-	RFQ *RFQHandlers
-	// ControlTower powers the operations cockpit and multi-stop tracking (P3 3.9).
-	ControlTower *ControlTowerHandlers
-	// EV powers EV fleet telematics, battery SoC/SoH tracking, and charging sessions (P3 3.10).
-	EV *EVHandlers
-	// ColdChain powers reefer telematics, thermal excursions, door sensors, and HACCP/GDP compliance (P3 3.11).
-	ColdChain *ColdChainHandlers
-	// Video powers AI dashcam DMS/ADAS, live stream session brokering, and driver safety coaching (P3 3.12).
-	Video *VideoTelematicsHandlers
 }
 
 // NewApp creates a new handler app with all handler groups initialized.
@@ -238,16 +147,23 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Drivers = &DriverHandlers{App: app}
 	app.Vehicles = &VehicleHandlers{App: app}
 	app.Customers = &CustomerHandlers{App: app}
+	// Vendor portal: internal admin routes + vendor-user portal. Invite links
+	// live in auth_one_time_tokens under their own purpose, so a vendor invite
+	// can never redeem as a password reset.
+	vendorInvites := auth.NewResetTokenStore(72*time.Hour).WithPersistence(db, "vendor_invite")
+	app.VendorPortal = NewVendorPortalHandlers(app, vendorInvites)
 	app.Routes = &RouteHandlers{App: app}
 	app.Bookings = &BookingHandlers{App: app}
 	app.Trips = &TripHandlers{App: app}
 	app.Invoices = &InvoiceHandlers{App: app}
 	app.Payments = &PaymentHandlers{App: app}
+	app.Reconciliation = &ReconciliationHandlers{App: app}
 	app.Reports = &ReportHandlers{App: app}
 	app.SettingsH = &SettingsHandlers{App: app}
 	app.AuditLogs = &AuditLogHandlers{App: app}
 	app.Contact = &ContactHandlers{App: app}
 	app.Kharcha = &KharchaHandlers{App: app}
+	app.Collections = NewCollectionHandlers(app, collection.NewService(db))
 	app.Assistant = &AssistantHandlers{App: app}
 	// Device registry / provisioning / quarantine admin UI.
 	app.TelemetryDevices = NewTelemetryDeviceHandlers(app, db, cfg.Telemetry.DeviceSecretPepper)
@@ -265,6 +181,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.MQTTCredentials = NewMQTTCredentialsHandlers(app, db)
 	// Preventive maintenance (Spec 04 §6).
 	app.Maintenance = NewMaintenanceHandlers(app, db)
+	app.Inspections = &InspectionHandlers{App: app}
 	// Operational alerts (Spec 05 §3).
 	app.AlertsRepo = alertsqlite.NewAlertRepository(db)
 	app.Alerts = NewAlertHandlers(app, app.AlertsRepo)
@@ -294,7 +211,9 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 
 	app.SOS = NewSOSHandlers(app, db)
 	app.Facilities = &FacilityHandlers{App: app}
+	app.Yard = NewYardHandlers(app)
 	app.Backhaul = &BackhaulHandlers{App: app, BackhaulSvc: service.NewBackhaulService(db)}
+	app.initWaveHandlers()
 	stoRepo := sto.NewSQLRepository(db)
 	app.STO = &STOHandlers{App: app, STOSvc: sto.NewService(stoRepo, db)}
 	fuelCardRepo := fuel.NewSQLFuelCardRepository(db)
@@ -306,6 +225,7 @@ func NewApp(svc *service.Services, cfg *config.Config, authStore *auth.SessionSt
 	app.Tyres = &TyreHandlers{App: app}
 	app.Inventory = &InventoryHandlers{App: app}
 	app.FreightAudit = &FreightAuditHandlers{App: app}
+	app.MasterImport = NewMasterImportHandlers(app)
 	app.ReportBuilder = &ReportBuilderHandlers{App: app}
 	app.RFQ = &RFQHandlers{App: app}
 	app.ControlTower = NewControlTowerHandlers(app, nil)
@@ -492,6 +412,7 @@ func parseTemplatesLang(authSrv auth.AuthorizationService, lang string) (*templa
 			}
 			return m, nil
 		},
+		"list": func(values ...interface{}) []interface{} { return values },
 	})
 
 	// Support TEMPLATES_DIR env var for deployments where CWD != repo root
@@ -1152,7 +1073,7 @@ func (a *App) SetLang(w http.ResponseWriter, r *http.Request) {
 		Name: "lang", Value: to, Path: "/", MaxAge: 365 * 24 * 3600,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	redirectLocal(w, r, next)
 }
 
 func (a *App) renderFragment(w http.ResponseWriter, r *http.Request, name string, data interface{}) {
@@ -1571,7 +1492,7 @@ func (a *App) renderErrorInfo(w http.ResponseWriter, r *http.Request, info Error
 	escapedTitle := html.EscapeString(info.Title)
 	escapedMessage := html.EscapeString(info.Message)
 	fallback := fmt.Sprintf("<!DOCTYPE html><html><head><title>%d - %s</title></head><body><h1>%d - %s</h1><p>%s</p><p><small>Error ID: %s | Request ID: %s</small></p></body></html>",
-		info.StatusCode, escapedTitle, info.StatusCode, escapedTitle, escapedMessage, info.ErrorCode, info.RequestID)
+		info.StatusCode, escapedTitle, info.StatusCode, escapedTitle, escapedMessage, html.EscapeString(info.ErrorCode), html.EscapeString(info.RequestID))
 
 	errTmpl := a.templatesFor(r).Lookup("error.html")
 	if errTmpl == nil {

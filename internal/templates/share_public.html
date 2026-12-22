@@ -295,7 +295,7 @@
                 .then(function (res) {
                     if (res.status === 410) {
                         var shareMain = document.getElementById('share-main');
-                        alert((shareMain && shareMain.dataset.expired) || 'This share link has expired or been revoked.');
+                        alert((shareMain && shareMain.dataset.expired) || 'This share text-primary hover:underline has expired or been revoked.');
                         window.location.reload();
                         return null;
                     }

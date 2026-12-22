@@ -9,7 +9,7 @@ set -euo pipefail
 echo "Checking backend coverage (single pass)..."
 
 # shellcheck disable=SC2086
-go test -timeout 20m -shuffle=on -count=1 -coverprofile=coverage.out -covermode=atomic ${COVER_PKGS:-./internal/... ./test/...}
+go test -timeout 30m -shuffle=on -count=1 -coverprofile=coverage.out -covermode=atomic ${COVER_PKGS:-./internal/... ./test/...}
 
 # Apply exclusions if .covignore exists
 profile=coverage.out

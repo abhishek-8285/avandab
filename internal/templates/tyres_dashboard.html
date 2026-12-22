@@ -8,6 +8,12 @@
 {{if and (not $tyres) .Extra}}{{$tyres = .Extra.Tyres}}{{end}}
 {{if and (not $allVehicles) .Extra}}{{$allVehicles = .Extra.AllVehicles}}{{end}}
 {{if and (not $status) .Extra}}{{$status = .Extra.Status}}{{end}}
+{{$rfidReaders := .RFIDReaders}}
+{{$rfidExceptions := .RFIDExceptions}}
+{{$rfidExceptionTotal := .RFIDExceptionTotal}}
+{{if and (not $rfidReaders) .Extra}}{{$rfidReaders = .Extra.RFIDReaders}}{{end}}
+{{if and (not $rfidExceptions) .Extra}}{{$rfidExceptions = .Extra.RFIDExceptions}}{{end}}
+{{if and (not $rfidExceptionTotal) .Extra}}{{$rfidExceptionTotal = .Extra.RFIDExceptionTotal}}{{end}}
 
 <!-- KPI Stats Grid -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
@@ -69,6 +75,66 @@
             <div class="text-xl font-semibold tabular-nums text-on-surface leading-tight">&#8377;{{if $summary}}{{printf "%.3f" $summary.FleetAverageCPKM}}{{else}}0.000{{end}}</div>
             <div class="text-xs text-secondary font-medium">Fleet Avg CPKM</div>
         </div>
+    </div>
+</div>
+
+<!-- TPMS Per-Wheel Section -->
+{{$tpms := .TPMSReadings}}
+{{if and (not $tpms) .Extra}}{{$tpms = .Extra.TPMSReadings}}{{end}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h3 class="text-base font-semibold text-on-surface">TPMS &mdash; Live Wheel Pressure</h3>
+            <p class="text-xs text-secondary mt-0.5">Latest per-sensor pressure, temperature and battery; rules raise alerts through the alert pipeline</p>
+        </div>
+        <span class="text-xs text-secondary">{{len $tpms}} sensor{{if ne (len $tpms) 1}}s{{end}} reporting</span>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="border-b border-border-subtle bg-surface-container-low text-secondary text-xs uppercase tracking-wider">
+                    <th class="py-3 px-4 font-semibold">Sensor</th>
+                    <th class="py-3 px-4 font-semibold">Tyre / Vehicle</th>
+                    <th class="py-3 px-4 font-semibold">Position</th>
+                    <th class="py-3 px-4 font-semibold">Pressure</th>
+                    <th class="py-3 px-4 font-semibold">Temp</th>
+                    <th class="py-3 px-4 font-semibold">Battery</th>
+                    <th class="py-3 px-4 font-semibold">Observed</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle text-on-surface">
+                {{if $tpms}}
+                {{range $tpms}}
+                <tr class="hover:bg-surface-container-low/60 transition">
+                    <td class="py-3 px-4 font-mono text-xs">{{.SensorID}}</td>
+                    <td class="py-3 px-4 text-xs">
+                        <div class="font-medium">{{if .TyreID}}{{.TyreID}}{{else}}unmounted{{end}}</div>
+                        <div class="text-secondary">{{if .VehicleID}}{{.VehicleID}}{{else}}&mdash;{{end}}</div>
+                    </td>
+                    <td class="py-3 px-4 text-xs">{{if .AxlePosition}}{{.AxlePosition}}{{else}}&mdash;{{end}}</td>
+                    <td class="py-3 px-4 tabular-nums">{{printf "%.0f" .PressureKPA}} kPa</td>
+                    <td class="py-3 px-4 tabular-nums">{{printf "%.1f" .TempC}} &deg;C</td>
+                    <td class="py-3 px-4 tabular-nums">{{if .BatteryPct}}{{.BatteryPct}}%{{else}}&mdash;{{end}}</td>
+                    <td class="py-3 px-4 text-xs text-secondary whitespace-nowrap">{{.ObservedAt.Format "02-01-2006 15:04"}}</td>
+                    <td class="py-3 px-4">
+                        {{if eq .Status "OK"}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-soft text-emerald-mid border border-emerald-500/20">OK</span>
+                        {{else if eq .Status "LOW"}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-soft text-amber-mid border border-amber-500/20">LOW</span>
+                        {{else if eq .Status "OFFLINE"}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-surface-container-high text-secondary border border-border-subtle">OFFLINE</span>
+                        {{else}}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-rose-soft text-rose-mid border border-rose-500/20">{{.Status}}</span>
+                        {{end}}
+                    </td>
+                </tr>
+                {{end}}
+                {{else}}
+                <tr><td colspan="8" class="py-6 px-4 text-center text-secondary text-sm">No TPMS readings yet. Sensor frames arrive on POST /api/v1/tyres/tpms/frames.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
     </div>
 </div>
 
@@ -192,6 +258,59 @@
                 {{end}}
             </tbody>
         </table>
+    </div>
+</div>
+
+<!-- RFID Tagging & Mismatch Exceptions (00222) -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="bg-surface-container-lowest border border-border-subtle rounded-xl p-5">
+        <h3 class="text-base font-semibold text-on-surface mb-1">RFID Readers</h3>
+        <p class="text-xs text-secondary mb-3">Registered fixed, gate, handheld and mobile readers.</p>
+        {{if $rfidReaders}}
+        <ul class="space-y-2">
+            {{range $rfidReaders}}
+            <li class="flex items-center justify-between text-sm">
+                <span class="font-medium text-on-surface">{{.Code}}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs bg-surface-container-high text-secondary">{{.ReaderType}} &bull; {{.Status}}</span>
+            </li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="text-sm text-secondary">No RFID readers registered yet.</p>
+        {{end}}
+    </div>
+    <div class="lg:col-span-2 bg-surface-container-lowest border border-border-subtle rounded-xl p-5">
+        <div class="flex items-center justify-between mb-1">
+            <h3 class="text-base font-semibold text-on-surface">RFID Exception Queue</h3>
+            <span class="text-xs font-semibold text-secondary">{{$rfidExceptionTotal}} pending</span>
+        </div>
+        <p class="text-xs text-secondary mb-3">Reads that did not match the active tag binding: unknown, retired, scrapped, wrong vehicle or wrong tyre.</p>
+        {{if $rfidExceptions}}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-xs text-secondary border-b border-border-subtle">
+                        <th class="py-2 pr-3 font-semibold">EPC</th>
+                        <th class="py-2 pr-3 font-semibold">Reason</th>
+                        <th class="py-2 pr-3 font-semibold">Reader</th>
+                        <th class="py-2 font-semibold">Read At</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{range $rfidExceptions}}
+                    <tr class="border-b border-border-subtle/60 last:border-0">
+                        <td class="py-2 pr-3 font-mono text-xs text-on-surface">{{.EPC}}</td>
+                        <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded-full text-xs font-medium bg-rose-soft text-rose-mid border border-rose-500/20">{{.MismatchReason}}</span></td>
+                        <td class="py-2 pr-3 text-secondary">{{.ReaderCode}}</td>
+                        <td class="py-2 text-secondary tabular-nums">{{.ReadAt.Format "02 Jan 15:04"}}</td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <p class="text-sm text-secondary">No mismatched reads. Tag bindings and vehicle context agree.</p>
+        {{end}}
     </div>
 </div>
 

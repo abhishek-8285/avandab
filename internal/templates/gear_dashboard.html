@@ -1,0 +1,180 @@
+{{template "page_header.html" (dict "Title" "Gear Usage & Coaching" "Subtitle" "Expected-gear detection, inefficiency flags and the driver coaching queue")}}
+
+{{$summary := .Summary}}
+{{$drivers := .Drivers}}
+{{$flags := .Flags}}
+{{$profileRows := .ProfileRows}}
+{{$user := .User}}
+
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-semibold tabular-nums text-on-surface">{{$summary.DriversTracked}}</div>
+        <div class="text-xs text-secondary font-medium">Drivers tracked (7d)</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-semibold tabular-nums text-rose-mid">{{$summary.OpenFlags}}</div>
+        <div class="text-xs text-secondary font-medium">Open coaching flags</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-semibold tabular-nums text-emerald-mid">{{$summary.CoachedFlags}}</div>
+        <div class="text-xs text-secondary font-medium">Coached flags</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-semibold tabular-nums text-on-surface">{{printf "%.1f" $summary.AvgIneffScore}}</div>
+        <div class="text-xs text-secondary font-medium">Avg inefficiency score</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-semibold tabular-nums text-on-surface">{{printf "%.0f" $summary.AvgOptimalBandPct}}%</div>
+        <div class="text-xs text-secondary font-medium">Avg optimal RPM band</div>
+    </div>
+</div>
+
+<!-- Per-driver gear insights -->
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6">
+    <div class="p-4 border-b border-border-subtle">
+        <h3 class="text-base font-semibold text-on-surface">Driver Gear Insights</h3>
+        <p class="text-xs text-secondary mt-1">Rolling 7-day rollup. Bars: optimal RPM band (higher is better) and inefficiency score (lower is better).</p>
+    </div>
+    {{if $drivers}}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-surface-container-low text-xs uppercase tracking-wide text-secondary">
+                <tr>
+                    <th class="text-left px-4 py-2 font-medium">Driver</th>
+                    <th class="text-left px-4 py-2 font-medium">Tier</th>
+                    <th class="text-right px-4 py-2 font-medium">Days</th>
+                    <th class="text-right px-4 py-2 font-medium">Shifts</th>
+                    <th class="text-right px-4 py-2 font-medium">Up / Down</th>
+                    <th class="text-right px-4 py-2 font-medium">Hunting</th>
+                    <th class="text-right px-4 py-2 font-medium">Over-rev s</th>
+                    <th class="text-left px-4 py-2 font-medium w-48">Optimal band</th>
+                    <th class="text-left px-4 py-2 font-medium w-48">Inefficiency</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle">
+                {{range $drivers}}
+                <tr class="hover:bg-surface-container-low/50">
+                    <td class="px-4 py-2">
+                        <a class="font-medium text-on-surface text-decoration-none hover:underline" href="/scorecard/drivers/{{.DriverID}}">{{if .DriverName}}{{.DriverName}}{{else}}{{.DriverID}}{{end}}</a>
+                        <div class="text-xs text-secondary">{{.DriverCode}}</div>
+                    </td>
+                    <td class="px-4 py-2"><span class="badge {{tierBadge .DriverTier}}">{{.DriverTier}}</span></td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.Days}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.ShiftCount}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.UpshiftCount}} / {{.DownshiftCount}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{.GearHuntingCount}}</td>
+                    <td class="px-4 py-2 text-right tabular-nums">{{printf "%.0f" .OverRevSeconds}}</td>
+                    <td class="px-4 py-2">
+                        <div class="h-2 rounded-full bg-surface-container-high overflow-hidden" role="img" aria-label="Optimal band {{printf "%.0f" .AvgOptimalBandPct}} percent">
+                            <div class="h-full bg-emerald-mid" style="width: {{printf "%.0f" .OptimalBandBarPct}}%"></div>
+                        </div>
+                        <div class="text-xs text-secondary mt-1">{{printf "%.0f" .AvgOptimalBandPct}}%</div>
+                    </td>
+                    <td class="px-4 py-2">
+                        <div class="h-2 rounded-full bg-surface-container-high overflow-hidden" role="img" aria-label="Inefficiency {{printf "%.0f" .AvgIneffScore}}">
+                            <div class="h-full bg-rose-mid" style="width: {{printf "%.0f" .InefficiencyBarPct}}%"></div>
+                        </div>
+                        <div class="text-xs text-secondary mt-1">{{printf "%.1f" .AvgIneffScore}}</div>
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="p-8 text-center text-sm text-secondary">No gear shifts rolled up yet. Ingest shift samples to populate driver insights.</div>
+    {{end}}
+</div>
+
+<!-- Coaching queue -->
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden mb-6" id="flags">
+    <div class="p-4 border-b border-border-subtle">
+        <h3 class="text-base font-semibold text-on-surface">Coaching Queue</h3>
+        <p class="text-xs text-secondary mt-1">Open inefficiency flags. Acknowledge, coach with a note, dismiss, or escalate.</p>
+    </div>
+    {{if $flags}}
+    <div class="divide-y divide-border-subtle">
+        {{range $flags}}
+        <div class="p-4 flex flex-col lg:flex-row lg:items-start gap-4">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="badge {{.SeverityClass}}">{{.Severity}}</span>
+                    <span class="badge {{.StatusClass}}">{{.Status}}</span>
+                    {{if .Escalated}}<span class="badge badge-alert">escalated</span>{{end}}
+                    <span class="text-sm font-semibold text-on-surface">{{.Type}}</span>
+                    <span class="text-xs text-secondary">{{.VehicleNumber}}{{if .DriverName}} · {{.DriverName}}{{end}}</span>
+                </div>
+                <div class="text-xs text-secondary mt-2">
+                    {{if .PredictedGear}}expected gear {{.PredictedGearValue}} · {{end}}actual gear {{if .ActualGear}}{{.ActualGearValue}}{{else}}n/a{{end}}
+                    · confidence {{printf "%.0f" .Confidence}}%
+                    · detected {{.DetectedAt}}
+                </div>
+                {{if .Notes}}<div class="text-xs text-secondary mt-1 break-words">{{.Notes}}</div>{{end}}
+            </div>
+            {{if can $user "scorecard" "update"}}
+            <form method="post" action="/gear/flags/{{.ID}}/coach" class="flex flex-col sm:flex-row gap-2 lg:w-[26rem]">
+                <select name="action" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm" aria-label="Coaching action">
+                    <option value="acknowledge">Acknowledge</option>
+                    <option value="coach" selected>Coach</option>
+                    <option value="dismiss">Dismiss</option>
+                    <option value="escalate">Escalate</option>
+                </select>
+                <input type="text" name="notes" placeholder="Coaching note (required to coach)" class="flex-1 rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm">
+                <button type="submit" class="rounded-lg bg-primary text-on-primary px-3 py-2 text-sm font-semibold">Save</button>
+            </form>
+            {{end}}
+        </div>
+        {{end}}
+    </div>
+    {{else}}
+    <div class="p-8 text-center text-sm text-secondary">Queue is clear.</div>
+    {{end}}
+</div>
+
+<!-- Gearbox profile admin -->
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-xs overflow-hidden">
+    <div class="p-4 border-b border-border-subtle">
+        <h3 class="text-base font-semibold text-on-surface">Vehicle Gearbox Profiles</h3>
+        <p class="text-xs text-secondary mt-1">Gear count and RPM bands drive expected-gear confidence. Leave a field blank to use the compiled default.</p>
+    </div>
+    {{if $profileRows}}
+    <div class="divide-y divide-border-subtle">
+        {{range $profileRows}}
+        {{if can $user "vehicles" "update"}}
+        <form method="post" action="/gear/vehicles/{{.VehicleID}}/profile" class="p-4 grid grid-cols-2 md:grid-cols-7 gap-3 items-end">
+            <div class="col-span-2 md:col-span-1">
+                <div class="text-sm font-semibold text-on-surface">{{.VehicleNumber}}</div>
+                <div class="text-xs text-secondary">{{.VehicleID}}</div>
+            </div>
+            <label class="text-xs text-secondary">Gears
+                <input type="number" min="1" max="24" name="gear_count" value="{{if .Profile}}{{.Profile.GearCount}}{{else}}6{{end}}" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-sm">
+            </label>
+            <label class="text-xs text-secondary">Top gear
+                <input type="number" min="1" max="24" name="top_gear" value="{{if .Profile}}{{if .Profile.TopGear}}{{.Profile.TopGearValue}}{{end}}{{end}}" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-sm">
+            </label>
+            <label class="text-xs text-secondary">Optimal min
+                <input type="number" step="1" name="optimal_rpm_min" value="{{if .Profile}}{{if .Profile.OptimalRPMMin}}{{printf "%.0f" .Profile.OptimalRPMMinValue}}{{end}}{{end}}" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-sm">
+            </label>
+            <label class="text-xs text-secondary">Optimal max
+                <input type="number" step="1" name="optimal_rpm_max" value="{{if .Profile}}{{if .Profile.OptimalRPMMax}}{{printf "%.0f" .Profile.OptimalRPMMaxValue}}{{end}}{{end}}" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-sm">
+            </label>
+            <label class="text-xs text-secondary">Over-rev
+                <input type="number" step="1" name="over_rev_rpm" value="{{if .Profile}}{{if .Profile.OverRevRPM}}{{printf "%.0f" .Profile.OverRevRPMValue}}{{end}}{{end}}" class="mt-1 w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5 text-sm">
+            </label>
+            <button type="submit" class="rounded-lg bg-primary text-on-primary px-3 py-2 text-sm font-semibold">Save</button>
+        </form>
+        {{else}}
+        <div class="p-4 grid grid-cols-2 md:grid-cols-6 gap-3 text-sm">
+            <div class="col-span-2 md:col-span-1 font-semibold text-on-surface">{{.VehicleNumber}}</div>
+            <div class="text-secondary">Gears: <span class="text-on-surface tabular-nums">{{if .Profile}}{{.Profile.GearCount}}{{else}}6{{end}}</span></div>
+            <div class="text-secondary">Top: <span class="text-on-surface tabular-nums">{{if .Profile}}{{.Profile.TopGearValue}}{{end}}</span></div>
+            <div class="text-secondary">Optimal: <span class="text-on-surface tabular-nums">{{if .Profile}}{{printf "%.0f" .Profile.OptimalRPMMinValue}}-{{printf "%.0f" .Profile.OptimalRPMMaxValue}}{{end}}</span></div>
+            <div class="text-secondary">Over-rev: <span class="text-on-surface tabular-nums">{{if .Profile}}{{printf "%.0f" .Profile.OverRevRPMValue}}{{end}}</span></div>
+        </div>
+        {{end}}
+        {{end}}
+    </div>
+    {{else}}
+    <div class="p-8 text-center text-sm text-secondary">No vehicles in this organisation yet.</div>
+    {{end}}
+</div>

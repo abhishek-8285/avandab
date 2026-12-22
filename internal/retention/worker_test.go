@@ -22,6 +22,9 @@ func testRetentionDB(t *testing.T) *sql.DB {
 		_, err := db.Exec(fmt.Sprintf(`CREATE TABLE %s (id TEXT PRIMARY KEY, %s DATETIME NOT NULL)`, tgt.Table, tgt.TimeColumn))
 		require.NoError(t, err, tgt.Table)
 	}
+	// Legal-hold guard (migration 00235): held evidence protects its event.
+	_, err = db.Exec(`CREATE TABLE video_evidence (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, legal_hold INTEGER NOT NULL DEFAULT 0)`)
+	require.NoError(t, err, "video evidence")
 	// KYC purge runs in the same worker pass; give it its tables.
 	_, err = db.Exec(`
 		CREATE TABLE drivers (id TEXT PRIMARY KEY, deactivated_at DATETIME, kyc_purged_at DATETIME);
@@ -96,4 +99,28 @@ func TestPurgeOnce_BatchedDeletesAllExpired(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(5), counts["video_safety_events"], "batch loop must delete every expired row")
 	assert.Equal(t, 1, countRows(t, db, "video_safety_events"))
+}
+
+// TestPurgeOnce_LegalHoldBlocksVideoPurge is the court-evidence guarantee: an
+// expired event with a held evidence snapshot survives, while an expired
+// event without one is purged in the same pass.
+func TestPurgeOnce_LegalHoldBlocksVideoPurge(t *testing.T) {
+	db := testRetentionDB(t)
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	expired := now.Add(-100 * 24 * time.Hour)
+	insertRow(t, db, "video_safety_events", "event_time", "held-event", expired)
+	insertRow(t, db, "video_safety_events", "event_time", "free-event", expired)
+	_, err := db.Exec(`INSERT INTO video_evidence (id, event_id, legal_hold) VALUES
+		('ev-held', 'held-event', 1), ('ev-released', 'free-event', 0)`)
+	require.NoError(t, err)
+
+	w := NewWorker(db, nil, time.Hour)
+	w.now = func() time.Time { return now }
+	counts, err := w.PurgeOnce(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), counts["video_safety_events"], "only the unheld expired event is purged")
+	assert.Equal(t, 1, countRows(t, db, "video_safety_events"))
+	var held string
+	require.NoError(t, db.QueryRow(`SELECT id FROM video_safety_events`).Scan(&held))
+	assert.Equal(t, "held-event", held)
 }

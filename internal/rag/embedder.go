@@ -70,7 +70,7 @@ func (e *OpenAIEmbedder) Embed(ctx context.Context, text string) ([]float64, err
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+e.apiKey)
 
-	resp, err := e.client.Do(req)
+	resp, err := e.client.Do(req) //nolint:gosec // G704: baseURL is operator-configured provider endpoint, never request input
 	if err != nil {
 		return nil, fmt.Errorf("send request: %w", err)
 	}

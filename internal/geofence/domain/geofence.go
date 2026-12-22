@@ -27,6 +27,12 @@ type Point struct {
 	Lng float64 `json:"lng"`
 }
 
+// Fix sources. Cell-tower (LBS) fixes are low accuracy and must never drive
+// geofence transitions.
+const (
+	FixSourceCellTower = "cell_tower"
+)
+
 // Fix is a single vehicle telemetry fix consumed by the dwell engine.
 type Fix struct {
 	VehicleID string
@@ -35,6 +41,7 @@ type Fix struct {
 	Latitude  float64
 	Longitude float64
 	Speed     float64
+	Source    string
 }
 
 // Geofence is a named zone definition (Spec 02 §2).

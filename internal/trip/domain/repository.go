@@ -44,6 +44,55 @@ type TripReadModel struct {
 	CloseOdometer             *float64
 	StartOdometer             *float64
 	GateFacilityID            string
+	ParentTripID              *string
+	LegType                   string
+	LegSequence               int
+}
+
+// LegReadModel is one secondary leg row for the parent trip page / leg list.
+type LegReadModel struct {
+	ID               string     `json:"id"`
+	TripNumber       string     `json:"trip_number"`
+	Status           string     `json:"status"`
+	LegType          string     `json:"leg_type"`
+	LegSequence      int        `json:"leg_sequence"`
+	DriverID         *string    `json:"driver_id"`
+	VehicleID        *string    `json:"vehicle_id"`
+	VehicleNumber    string     `json:"vehicle_number"`
+	RouteSource      string     `json:"route_source"`
+	RouteDestination string     `json:"route_destination"`
+	DepartureTime    time.Time  `json:"departure_time"`
+	ArrivalTime      *time.Time `json:"arrival_time"`
+	CompletedAt      *time.Time `json:"completed_at"`
+}
+
+// DailyRollup is one secondary_job_daily_rollups row.
+type DailyRollup struct {
+	TenantID        string  `json:"tenant_id"`
+	RollupDate      string  `json:"rollup_date"`
+	LegType         string  `json:"leg_type"`
+	JobCount        int64   `json:"job_count"`
+	CompletedCount  int64   `json:"completed_count"`
+	DistanceKM      float64 `json:"distance_km"`
+	ExpenseMinor    int64   `json:"expense_minor"`
+	TollMinor       int64   `json:"toll_minor"`
+	SettlementMinor int64   `json:"settlement_minor"`
+	MarginMinor     int64   `json:"margin_minor"`
+}
+
+// SecondaryJobRepository is the leg/rollup capability of the trip store.
+// Optional interface so existing mocks keep compiling.
+type SecondaryJobRepository interface {
+	// ListLegsByParent returns the parent's legs ordered by leg_sequence.
+	ListLegsByParent(ctx context.Context, parentID string, tenantID shared.TenantID) ([]LegReadModel, error)
+	// MaxLegSequence returns the highest leg sequence under parent (0 = none).
+	MaxLegSequence(ctx context.Context, parentID string, tenantID shared.TenantID) (int, error)
+	// LegSequenceTaken reports whether parent already has a leg at sequence.
+	LegSequenceTaken(ctx context.Context, parentID string, sequence int, tenantID shared.TenantID) (bool, error)
+	// RefreshDailyRollup recomputes the tenant/date rows for every leg type.
+	RefreshDailyRollup(ctx context.Context, tenantID shared.TenantID, date string) error
+	// ListDailyRollups reads the tenant's rollups in a date range (inclusive).
+	ListDailyRollups(ctx context.Context, tenantID shared.TenantID, from, to string) ([]DailyRollup, error)
 }
 
 // ConflictInfo describes a trip that conflicts with a proposed assignment.

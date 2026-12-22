@@ -18,8 +18,11 @@ import (
 // Raising a cap is allowed only with a comment here saying why the new column
 // belongs in that aggregate rather than a table of its own.
 var maxColumns = map[string]int{
-	"Vehicle":      62,
-	"Trip":         52,
+	"Vehicle": 62,
+	// 52 -> 56 (00217/00226): trailer_id plus the secondary-leg identity
+	// (parent_trip_id/leg_type/leg_sequence) are trip attributes - a leg IS a
+	// trip row, so a satellite would fork assignment, POD, EWB and settlement.
+	"Trip":         56,
 	"FreightAudit": 44,
 	"Alert":        31,
 	"EwayBill":     30,
@@ -27,26 +30,37 @@ var maxColumns = map[string]int{
 	// kyc_purged_at is the purge-idempotency stamp for KYC columns already on
 	// this row (the same worker clears aadhaar/pan in place), so a satellite
 	// table would only add a join around one UPDATE.
-	"Driver":                27,
-	"TripStop":              29,
-	"Tyre":                  28,
-	"TelemetryPosition":     26,
-	"Invoice":               26,
+	// 27 -> 30 (00197/00200): preferred_language and the coaching consent
+	// flags are driver profile facts read on every assignment; a satellite
+	// would add a join to every driver lookup for three scalars.
+	"Driver":            30,
+	"TripStop":          29,
+	"Tyre":              28,
+	"TelemetryPosition": 26,
+	// 26 -> 27 (00244): client_id is the 3PL client link read on every
+	// invoice list/statement; a satellite would add a join to each of those
+	// reads for one nullable scalar.
+	"Invoice":               27,
 	"DriverExpense":         26,
 	"Rfq":                   25,
 	"DriverSettlement":      25,
 	"CustomerBookingDetail": 24,
 	"Customer":              23,
-	"VideoSafetyEvent":      22,
+	// 22 -> 28 (00221): gaze zone, head pose (yaw/pitch/roll), off-road
+	// duration and confidence describe the event itself; a 1:1 satellite on a
+	// high-volume event table would only add joins.
+	"VideoSafetyEvent":      28,
 	"VehicleLatestPosition": 22,
 	"InvoiceLineItem":       22,
 	"CompanySetting":        22,
 	"TenantCompanyProfile":  21,
 	"PlannedStop":           20,
-	"FuelIssue":             20,
-	"FuelClaimAudit":        20,
-	"Facility":              20,
-	"CustomerQuote":         20,
+	// 20 -> 21 (00218): engine_hours is the meter reading at refuel, the
+	// machinery twin of the existing vehicle_odometer column on this row.
+	"FuelIssue":      21,
+	"FuelClaimAudit": 20,
+	"Facility":       20,
+	"CustomerQuote":  20,
 }
 
 // maxTableColumns is the hard ceiling no table may cross, applied even to

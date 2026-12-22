@@ -1,0 +1,62 @@
+{{template "page_header.html" (dict
+    "Title" "Approval Inbox"
+    "Subtitle" "Branch-wise document approvals with maker-checker"
+    "ActionHref" "/workflows/definitions"
+    "ActionLabel" "Workflow Definitions"
+    "ActionIcon" "settings"
+)}}
+
+<div class="flex items-center gap-2 mb-4">
+    <a href="/workflows/inbox?scope=all" class="px-3 py-1.5 rounded-full text-sm font-semibold border transition {{if ne .Scope "mine"}}bg-primary text-on-primary border-primary{{else}}bg-surface-container-lowest text-on-surface border-border-subtle hover:bg-surface-container-low{{end}}">All approvals</a>
+    <a href="/workflows/inbox?scope=mine" class="px-3 py-1.5 rounded-full text-sm font-semibold border transition {{if eq .Scope "mine"}}bg-primary text-on-primary border-primary{{else}}bg-surface-container-lowest text-on-surface border-border-subtle hover:bg-surface-container-low{{end}}">My queue</a>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="rtable min-w-full divide-y divide-border-subtle">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Document</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Workflow</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Current step</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Status</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">SLA</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Started</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle text-sm text-on-surface">
+                {{range .Items}}
+                <tr class="hover:bg-surface-container-low/50 transition">
+                    <td class="px-4 py-3">
+                        <a href="/workflows/inbox/{{.InstanceID}}" class="font-semibold text-primary hover:underline">
+                            {{.DocumentType}} · {{.DocumentID}}
+                        </a>
+                    </td>
+                    <td class="px-4 py-3">{{.DefinitionName}}</td>
+                    <td class="px-4 py-3">
+                        {{if .StepName}}{{.StepName}}{{else}}—{{end}}
+                        {{if .StepOrder}}<span class="text-xs text-text-muted">#{{.StepOrder}}</span>{{end}}
+                    </td>
+                    <td class="px-4 py-3">
+                        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-surface-container border border-border-subtle uppercase tracking-wider">{{.Status}}</span>
+                    </td>
+                    <td class="px-4 py-3">
+                        {{if .Overdue}}
+                        <span class="inline-flex items-center gap-1 text-xs font-semibold text-rose-strong"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Overdue {{.HoursOverdue}}h</span>
+                        {{else if .SLAHours}}
+                        <span class="text-xs text-text-muted">{{.SLAHours}}h SLA</span>
+                        {{else}}
+                        <span class="text-xs text-text-muted">—</span>
+                        {{end}}
+                    </td>
+                    <td class="px-4 py-3 text-xs text-text-muted whitespace-nowrap">{{datetime .StartedAt}}</td>
+                </tr>
+                {{else}}
+                <tr>
+                    <td colspan="6" class="px-4 py-12 text-center text-text-muted">No open approvals.</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>

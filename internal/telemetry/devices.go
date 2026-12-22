@@ -699,3 +699,31 @@ func generateDeviceSecret() (string, error) {
 	}
 	return fmt.Sprintf("%x", b), nil
 }
+
+// DeviceAuthIdentity is the identity material needed to authenticate a device
+// request (device token verification).
+type DeviceAuthIdentity struct {
+	ID         string
+	IMEI       string
+	VehicleID  string
+	SecretHash string
+}
+
+// LookupDeviceAuth resolves a device by id, IMEI, vehicle, SIM number or
+// ICCID within one tenant. sql.ErrNoRows means "no such device".
+func LookupDeviceAuth(ctx context.Context, db *sql.DB, tenantID, ref string) (*DeviceAuthIdentity, error) {
+	var (
+		out           DeviceAuthIdentity
+		vehicle, hash sql.NullString
+	)
+	err := db.QueryRowContext(ctx, `SELECT id, imei, vehicle_id, device_secret_hash
+		FROM telemetry_devices
+		WHERE (id = $1 OR imei = $1 OR vehicle_id = $1 OR sim_number = $1 OR iccid = $1)
+		  AND tenant_id = $2`, ref, tenantID).Scan(&out.ID, &out.IMEI, &vehicle, &hash)
+	if err != nil {
+		return nil, err
+	}
+	out.VehicleID = vehicle.String
+	out.SecretHash = hash.String
+	return &out, nil
+}

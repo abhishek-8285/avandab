@@ -21,6 +21,7 @@ import (
 	invoiceapp "transport-app/internal/invoice/application"
 	invoiceagg "transport-app/internal/invoice/domain/aggregate"
 	"transport-app/internal/middleware"
+	"transport-app/internal/payrequest"
 	pdfgen "transport-app/internal/pdf"
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
@@ -41,6 +42,7 @@ type InvoiceHandlers struct {
 	docQ       *invoiceapp.InvoiceDocumentQueries
 	lineItems  *invoiceapp.LineItemService
 	irnUC      *invoiceapp.GenerateIRNUseCase
+	payReq     *payrequest.Service
 }
 
 func (h *InvoiceHandlers) init() {
@@ -65,6 +67,8 @@ func (h *InvoiceHandlers) init() {
 }
 
 func (h *InvoiceHandlers) Routes(r chi.Router) {
+	// Payment-request history/actions/settings (static paths beat /{id}).
+	h.payRequestRoutes(r)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/", h.List)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/{id}/pdf", h.DownloadPDF)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "invoices", "read")).Get("/{id}", h.View)
@@ -241,20 +245,28 @@ func (h *InvoiceHandlers) invoiceViewExtra(r *http.Request, invoiceID string, in
 
 	prof := h.loadCompanyProfile(r.Context())
 
+	if invoice.PaymentStatus == "paid" {
+		_ = h.payRequestService().ResolvePaid(r.Context(), invoiceID)
+	}
+	payReqHistory, payReqSettings, payReqChannels := h.payRequestPanelData(r, invoiceID)
+
 	return map[string]interface{}{
-		"Invoice":             invoice,
-		"Payments":            payments,
-		"Balance":             balance,
-		"Locked":              locked,
-		"Notes":               notes,
-		"CustomerPhone":       custPhone,
-		"PublicPayURL":        payURL,
-		"PublicPayPath":       fmt.Sprintf("/pay/%s", invoiceID),
-		"WhatsAppShareURL":    waShareURL,
-		"WhatsAppInvoiceText": waText,
-		"Company":             prof,
-		"TaxTier":             prof.TaxTier(),
-		"LegalTitle":          prof.LegalTitle(),
+		"Invoice":                invoice,
+		"Payments":               payments,
+		"Balance":                balance,
+		"Locked":                 locked,
+		"Notes":                  notes,
+		"CustomerPhone":          custPhone,
+		"PublicPayURL":           payURL,
+		"PublicPayPath":          fmt.Sprintf("/pay/%s", invoiceID),
+		"WhatsAppShareURL":       waShareURL,
+		"WhatsAppInvoiceText":    waText,
+		"Company":                prof,
+		"TaxTier":                prof.TaxTier(),
+		"LegalTitle":             prof.LegalTitle(),
+		"PaymentRequests":        payReqHistory,
+		"PaymentRequestSettings": payReqSettings,
+		"PaymentRequestChannels": payReqChannels,
 	}
 }
 
@@ -329,7 +341,7 @@ func (h *InvoiceHandlers) DownloadPDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.pdf"`, safeNum))
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(pdfBytes)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(pdfBytes)
+	_, _ = w.Write(pdfBytes) //nolint:gosec // G705: PDF served as application/pdf, never HTML
 }
 
 // buildInvoicePDFData composes the complete render input for the invoice
@@ -537,19 +549,6 @@ func (h *InvoiceHandlers) loadLineItems(ctx context.Context, invoiceID string) [
 	return records
 }
 
-// loadHSNRecords lists the active HSN/SAC master rows for the editor datalist.
-func (h *InvoiceHandlers) loadHSNRecords(ctx context.Context) []HSNSACRecord {
-	records, err := h.docQ.ActiveHSNRecords(ctx)
-	if err != nil {
-		return nil
-	}
-	var out []HSNSACRecord
-	for _, rec := range records {
-		out = append(out, HSNSACRecord{Code: rec.Code, Description: rec.Description, Type: rec.Type, Rate: rec.Rate})
-	}
-	return out
-}
-
 func sanitizeHeaderFilename(name string) string {
 	var b strings.Builder
 	for _, r := range name {
@@ -728,7 +727,7 @@ func (h *InvoiceHandlers) AddLineItem(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to determine tax configuration", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%s/line-items", invoiceID), http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+url.PathEscape(invoiceID)+"/line-items", http.StatusSeeOther)
 }
 
 func (h *InvoiceHandlers) EditLineItem(w http.ResponseWriter, r *http.Request) {
@@ -776,7 +775,7 @@ func (h *InvoiceHandlers) EditLineItem(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to determine tax configuration", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%s/line-items", invoiceID), http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+url.PathEscape(invoiceID)+"/line-items", http.StatusSeeOther)
 }
 
 func (h *InvoiceHandlers) DeleteLineItem(w http.ResponseWriter, r *http.Request) {
@@ -806,7 +805,7 @@ func (h *InvoiceHandlers) DeleteLineItem(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Failed to delete line item", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%s/line-items", invoiceID), http.StatusSeeOther)
+	http.Redirect(w, r, "/invoices/"+url.PathEscape(invoiceID)+"/line-items", http.StatusSeeOther)
 }
 
 // writeLineItemFailure maps a line-item write failure to a legacy HTTP status.

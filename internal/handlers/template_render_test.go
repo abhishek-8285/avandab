@@ -28,6 +28,7 @@ import (
 	paymentapp "transport-app/internal/payment/application"
 	"transport-app/internal/repository"
 	"transport-app/internal/service"
+	settlementDomain "transport-app/internal/settlement/domain"
 	tripapp "transport-app/internal/trip/application"
 )
 
@@ -506,6 +507,53 @@ func TestAllTemplatesRenderCleanly(t *testing.T) {
 					Label:        "Trip Gross Fare",
 					Amount:       10000,
 					CreatedAt:    time.Now(),
+				}},
+			},
+		})},
+		{"settlement_batches.html", buildTemplateData(PageData{
+			Title: "Settlement Batches",
+			User:  &auth.SessionData{UserID: "u-1", Role: "admin"},
+			Extra: map[string]interface{}{
+				"Batches": []settlementDomain.SettlementBatch{{
+					ID:          "sbat-1",
+					BatchNumber: "SB|drv-1|20260101|20260131",
+					PayeeID:     "drv-1",
+					PeriodFrom:  time.Now(),
+					PeriodTo:    time.Now().Add(30 * 24 * time.Hour),
+					Status:      settlementDomain.BatchPendingApproval,
+					TotalMinor:  12345,
+					LineCount:   2,
+					CreatedBy:   "u-maker",
+					CreatedAt:   time.Now(),
+				}},
+				"StatusFilter": "",
+			},
+		})},
+		{"settlement_batch_view.html", buildTemplateData(PageData{
+			Title: "Settlement Batch",
+			User:  &auth.SessionData{UserID: "u-1", Role: "admin"},
+			Extra: map[string]interface{}{
+				"Batch": &settlementDomain.SettlementBatch{
+					ID:          "sbat-1",
+					BatchNumber: "SB|drv-1|20260101|20260131",
+					PayeeID:     "drv-1",
+					PeriodFrom:  time.Now(),
+					PeriodTo:    time.Now().Add(30 * 24 * time.Hour),
+					Status:      settlementDomain.BatchPendingApproval,
+					TotalMinor:  12345,
+					LineCount:   1,
+					CreatedBy:   "u-maker",
+					CreatedAt:   time.Now(),
+				},
+				"Lines": []settlementDomain.SettlementBatchLine{{
+					ID:          "sbl-1",
+					BatchID:     "sbat-1",
+					SourceType:  "other",
+					SourceRef:   "driver_settlement:stl-1",
+					Description: "Settlement stl-1",
+					AmountMinor: 12345,
+					Currency:    "INR",
+					CreatedAt:   time.Now(),
 				}},
 			},
 		})},

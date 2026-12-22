@@ -14,6 +14,7 @@ import (
 	paymentagg "transport-app/internal/payment/domain/aggregate"
 	paymentSQL "transport-app/internal/payment/infrastructure/persistence/sql"
 	"transport-app/internal/payment/razorpay"
+	"transport-app/internal/payrequest"
 	"transport-app/internal/shared"
 	clock "transport-app/internal/shared/clock"
 	id "transport-app/internal/shared/id"
@@ -221,6 +222,11 @@ func (h *PaymentHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.DB != nil {
+		if err := payrequest.NewService(h.DB).ResolvePaid(r.Context(), invoiceID); err != nil {
+			slog.Warn("payment request resolution failed after payment", "invoice_id", invoiceID, "error", err)
+		}
+	}
 	if isDatastarRequest(r) {
 		w.Header().Set("Location", "/invoices/"+invoiceID)
 		w.WriteHeader(http.StatusSeeOther)

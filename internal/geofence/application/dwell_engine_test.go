@@ -242,3 +242,33 @@ func TestDwellEngine_LastFixAlwaysAdvances(t *testing.T) {
 		t.Fatal("last fix watermark must advance for non-zone fixes")
 	}
 }
+
+// TestDwellEngine_IgnoresCellTowerFix proves LBS fixes never open or close a
+// zone: an inside cell-tower fix must not start an entry probe, and an
+// outside one must not start an exit from a confirmed inside state.
+func TestDwellEngine_IgnoresCellTowerFix(t *testing.T) {
+	eng := NewDwellEngine(EngineConfig{Debounce: 60 * time.Second, BufferMetres: 20, HysteresisMetres: 25})
+	zones := []domain.Geofence{zone("z1", domain.KindDepot, clat, clng, 100)}
+	t0 := time.Date(2026, 8, 19, 10, 0, 0, 0, time.UTC)
+	latIn, lngIn := insidePoint(clat, clng, 50)
+	latFar, lngFar := insidePoint(clat, clng, 1000)
+
+	// Outside + cell-tower fix inside the zone: no entry probe.
+	inside := fix("v1", t0, latIn, lngIn)
+	inside.Source = domain.FixSourceCellTower
+	next, evs := eng.Evaluate(state(domain.StateOutside), inside, zones)
+	if next.State != domain.StateOutside || next.GeofenceID != nil || len(evs) != 0 {
+		t.Fatalf("cell-tower fix must not enter a zone: state=%s events=%d", next.State, len(evs))
+	}
+
+	// Inside + cell-tower fix far away: no exit probe, state untouched.
+	cur := state(domain.StateInside)
+	zid := "z1"
+	cur.GeofenceID = &zid
+	outside := fix("v1", t0.Add(time.Minute), latFar, lngFar)
+	outside.Source = domain.FixSourceCellTower
+	next2, evs2 := eng.Evaluate(cur, outside, zones)
+	if next2.State != domain.StateInside || next2.ExitStartedAt != nil || len(evs2) != 0 {
+		t.Fatalf("cell-tower fix must not leave a zone: state=%s events=%d", next2.State, len(evs2))
+	}
+}

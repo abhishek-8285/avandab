@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"transport-app/internal/accounting"
 	"transport-app/internal/domain"
 	paymentevents "transport-app/internal/domain/payment"
 	"transport-app/internal/events"
@@ -106,6 +107,28 @@ func (s *PaymentService) RecordPayment(ctx context.Context, invoiceID domain.Inv
 	}); err != nil {
 		s.log.Warn("money ledger append failed; payment stands",
 			"payment_id", created.ID, "error", err)
+	}
+
+	// Double-entry books (00224): Dr Bank / Cr Receivable. Same contract as
+	// the ledger above - audit infrastructure never fails the payment, and a
+	// failed post is queued for retry (idempotent per source, 00228).
+	if g, ok := s.store.(repository.DBGetter); ok && g.DB() != nil {
+		books := accounting.NewService(g.DB(), s.log)
+		ev := accounting.PostingEvent{
+			ID:          string(created.ID),
+			Date:        created.PaymentDate.Format("2006-01-02"),
+			AmountMinor: ToMinor(amount),
+			Reference:   string(invoiceID),
+			Memo:        fmt.Sprintf("payment against invoice %s", invoiceID),
+		}
+		if err := books.Poster().PaymentReceived(ctx, ev); err != nil {
+			s.log.Warn("accounting voucher post failed; queuing retry",
+				"payment_id", created.ID, "error", err)
+			if qerr := books.EnqueuePostingEvent(ctx, string(shared.TenantIDFromContext(ctx)), "payments", ev); qerr != nil {
+				s.log.Error("accounting posting outbox enqueue failed; payment stands",
+					"payment_id", created.ID, "error", qerr)
+			}
+		}
 	}
 	return created, nil
 }

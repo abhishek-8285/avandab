@@ -573,7 +573,7 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, targetURL, http.StatusSeeOther)
+	redirectLocal(w, r, targetURL)
 }
 
 // Logout handles user logout with server-side revocation.

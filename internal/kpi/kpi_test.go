@@ -19,7 +19,7 @@ func newKPITestDB(t *testing.T) *sql.DB {
 	require.NoError(t, err)
 	_, err = db.Exec(`
 		CREATE TABLE bookings (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, status TEXT NOT NULL, price REAL NOT NULL DEFAULT 0, created_at DATETIME NOT NULL);
-		CREATE TABLE trips (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, status TEXT NOT NULL, created_at DATETIME NOT NULL);
+		CREATE TABLE trips (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, status TEXT NOT NULL, created_at DATETIME NOT NULL, leg_type TEXT NOT NULL DEFAULT 'primary');
 		CREATE TABLE vehicles (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, status TEXT NOT NULL);
 		CREATE TABLE drivers (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, status TEXT NOT NULL);
 		CREATE TABLE payments (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, amount REAL NOT NULL, payment_date DATETIME NOT NULL);
@@ -46,10 +46,13 @@ func TestKPIReadModels_TenantScopedValues(t *testing.T) {
 	exec(`INSERT INTO bookings VALUES ('b3','tenant-1','confirmed',1000,?)`, now)
 	exec(`INSERT INTO bookings VALUES ('b4','tenant-1','completed',900,?)`, old)
 	exec(`INSERT INTO bookings VALUES ('b5','tenant-2','pending',999,?)`, now)
-	exec(`INSERT INTO trips VALUES ('t1','tenant-1','assigned',?)`, now)
-	exec(`INSERT INTO trips VALUES ('t2','tenant-1','in_transit',?)`, now)
-	exec(`INSERT INTO trips VALUES ('t3','tenant-1','completed',?)`, old)
-	exec(`INSERT INTO trips VALUES ('t4','tenant-2','draft',?)`, now)
+	exec(`INSERT INTO trips (id, tenant_id, status, created_at) VALUES ('t1','tenant-1','assigned',?)`, now)
+	exec(`INSERT INTO trips (id, tenant_id, status, created_at) VALUES ('t2','tenant-1','in_transit',?)`, now)
+	exec(`INSERT INTO trips (id, tenant_id, status, created_at) VALUES ('t3','tenant-1','completed',?)`, old)
+	exec(`INSERT INTO trips (id, tenant_id, status, created_at) VALUES ('t4','tenant-2','draft',?)`, now)
+	// Secondary leg of t1: same tenant, active status. It must not inflate
+	// the trip KPI strip (regression: jobs are counted once).
+	exec(`INSERT INTO trips (id, tenant_id, status, created_at, leg_type) VALUES ('t1-leg','tenant-1','assigned',?,'feeder')`, now)
 	exec(`INSERT INTO vehicles VALUES ('v1','tenant-1','available'),('v2','tenant-1','available'),('v3','tenant-1','running'),('v4','tenant-2','maintenance')`)
 	exec(`INSERT INTO drivers VALUES ('d1','tenant-1','available'),('d2','tenant-1','on_trip'),('d3','tenant-1','inactive'),('d4','tenant-1','leave'),('d5','tenant-2','available')`)
 	exec(`INSERT INTO payments VALUES ('p1','tenant-1',100,?),('p2','tenant-1',200,?),('p3','tenant-2',900,?)`, now, now, now)
@@ -70,7 +73,7 @@ func TestKPIReadModels_TenantScopedValues(t *testing.T) {
 
 	trips := svc.Trips(ctx, "tenant-1")
 	require.Len(t, trips, 4)
-	assert.Equal(t, "3", trips[0].Value)
+	assert.Equal(t, "3", trips[0].Value, "secondary leg must not be counted as another trip")
 	assert.Equal(t, "0", trips[1].Value, "draft")
 	assert.Equal(t, "2", trips[2].Value, "active = assigned + in_transit")
 	assert.Equal(t, "1", trips[3].Value, "completed")

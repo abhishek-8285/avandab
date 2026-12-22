@@ -17,6 +17,7 @@ import (
 type CreateBookingCommand struct {
 	TenantID       shared.TenantID
 	CustomerID     string
+	ClientID       string
 	RouteID        string
 	PickupDate     string
 	VehicleType    string
@@ -35,13 +36,21 @@ type OperationGate interface {
 	CanCreateBooking(ctx context.Context, tenantID shared.TenantID) (bool, error)
 }
 
+// ClientContractGate blocks bookings for a 3PL client whose agreements are
+// outside their validity window. Implemented by internal/client.Service.
+// nil (or an empty client id) means no check.
+type ClientContractGate interface {
+	CheckClientContract(ctx context.Context, tenantID, clientID string) error
+}
+
 // CreateBookingUseCase orchestrates the validation and persistence of a new booking.
 type CreateBookingUseCase struct {
-	uow    ports.UnitOfWork
-	idGen  ports.IDGenerator
-	clock  ports.Clock
-	opGate OperationGate
-	meter  ports.UsageMeter
+	uow        ports.UnitOfWork
+	idGen      ports.IDGenerator
+	clock      ports.Clock
+	opGate     OperationGate
+	meter      ports.UsageMeter
+	clientGate ClientContractGate
 }
 
 // NewCreateBookingUseCase creates a new CreateBookingUseCase.
@@ -60,6 +69,13 @@ func (uc *CreateBookingUseCase) WithOperationGate(gate OperationGate) *CreateBoo
 // booking). Chain after construction; safe to omit.
 func (uc *CreateBookingUseCase) WithUsageMeter(meter ports.UsageMeter) *CreateBookingUseCase {
 	uc.meter = meter
+	return uc
+}
+
+// WithClientContractGate attaches the 3PL client agreement check. Chain after
+// construction; safe to omit (legacy bookings without a client are unaffected).
+func (uc *CreateBookingUseCase) WithClientContractGate(gate ClientContractGate) *CreateBookingUseCase {
+	uc.clientGate = gate
 	return uc
 }
 
@@ -87,6 +103,11 @@ func (uc *CreateBookingUseCase) Execute(ctx context.Context, cmd CreateBookingCo
 		}
 		if !ok {
 			return "", errors.New("booking creation blocked for this organisation (subscription status)")
+		}
+	}
+	if uc.clientGate != nil && cmd.ClientID != "" {
+		if err := uc.clientGate.CheckClientContract(ctx, string(cmd.TenantID), cmd.ClientID); err != nil {
+			return "", err
 		}
 	}
 
@@ -154,6 +175,13 @@ func (uc *CreateBookingUseCase) Execute(ctx context.Context, cmd CreateBookingCo
 				cmd.RouteID, string(cmd.TenantID)).Scan(&one); err != nil {
 				return errors.New("route does not belong to this tenant")
 			}
+			if cmd.ClientID != "" {
+				if err := tx.QueryRowContext(txCtx,
+					`SELECT 1 FROM clients WHERE id = $1 AND tenant_id = $2`,
+					cmd.ClientID, string(cmd.TenantID)).Scan(&one); err != nil {
+					return errors.New("client does not belong to this tenant")
+				}
+			}
 		}
 		if err := repo.Save(txCtx, booking); err != nil {
 			// Lost-race replay: a concurrent insert with the same key won.
@@ -166,6 +194,15 @@ func (uc *CreateBookingUseCase) Execute(ctx context.Context, cmd CreateBookingCo
 			return err
 		}
 		resultID = booking.ID
+		// client_id is an append-only link on bookings (migration 00244); the
+		// booking aggregate stays unchanged and the update shares this tx.
+		if cmd.ClientID != "" && tx != nil {
+			if _, err := tx.ExecContext(txCtx,
+				`UPDATE bookings SET client_id = $1 WHERE id = $2 AND tenant_id = $3`,
+				cmd.ClientID, string(booking.ID), string(cmd.TenantID)); err != nil {
+				return err
+			}
+		}
 		// Hold one monthly-trip quota unit in the same transaction: a full
 		// plan rejects the booking instead of silently over-serving.
 		if uc.meter != nil {

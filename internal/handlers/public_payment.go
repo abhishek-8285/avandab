@@ -4,15 +4,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	paymentapp "transport-app/internal/payment/application"
+	"transport-app/internal/payrequest"
 	"transport-app/internal/shared"
 )
 
@@ -57,6 +58,10 @@ func (h *PaymentHandlers) PublicPay(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("paid") == "true" {
 		data.Success = true
 	}
+
+	// Outcome tracking: a customer opening the public page marks the latest
+	// delivered request as opened (best effort, never blocks the page).
+	h.markPayRequestOpened(r, invoiceID)
 
 	if wantsJSON(r) || r.URL.Query().Get("format") == "json" {
 		w.Header().Set("Content-Type", "application/json")
@@ -254,6 +259,9 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if h.DB != nil {
+		_ = payrequest.NewService(h.DB).ResolvePaid(ctx, canonicalID)
+	}
 	if wantsJSON(r) || strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -265,25 +273,5 @@ func (h *PaymentHandlers) PublicRazorpayVerify(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/pay/%s?paid=true", canonicalID), http.StatusSeeOther)
-}
-
-func (h *PaymentHandlers) renderPublicPaymentTemplate(w http.ResponseWriter, r *http.Request, name string, data interface{}) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-
-	if h.App == nil || h.App.Templates == nil {
-		http.Error(w, "templates not initialized", http.StatusInternalServerError)
-		return
-	}
-	tmpl := h.App.templatesFor(r).Lookup(name)
-	if tmpl == nil {
-		slog.Error("template not found", "template", name)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	if err := tmpl.Execute(w, data); err != nil {
-		slog.Error("template execution failed", "template", name, "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-	}
+	http.Redirect(w, r, "/pay/"+url.PathEscape(canonicalID)+"?paid=true", http.StatusSeeOther)
 }

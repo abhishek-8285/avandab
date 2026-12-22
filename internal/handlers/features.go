@@ -487,7 +487,7 @@ var featureRegistry = map[string]FeatureContent{
 		Benefits: []FeatureBenefit{
 			{Icon: "verified", Text: "Role-based access control for every route."},
 			{Icon: "thumb_up", Text: "An on-brand experience — consistent identity across the workspace."},
-			{Icon: "published_with_changes", Text: "Connected tooling — Tally live push; Zoho/Busy/Excel via CSV import."},
+			{Icon: "published_with_changes", Text: "Connected tooling — Tally/Zoho live push; Busy/Excel via CSV import."},
 		},
 		Steps: []string{
 			"Sign in and open Settings",

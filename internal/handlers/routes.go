@@ -34,29 +34,17 @@ func (h *RouteHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "routes", "read")).Get("/optimize/jobs/{jobID}", h.OptimizeJobStatus)
 }
 
-// OptimizePage renders the route optimization UI (Spec 18).
-func (h *RouteHandlers) OptimizePage(w http.ResponseWriter, r *http.Request) {
-	session, _ := h.getUserFromContext(r)
-	tenantID := string(shared.TenantIDFromContext(r.Context()))
-
-	vehs := routeapp.NewRouteOptimizationService(h.DB).VehiclesForOptimization(r.Context(), tenantID)
-
-	h.renderPage(w, r, "route_optimize.html", PageData{
-		Title: "Route Optimization",
-		User:  session,
-		Extra: map[string]interface{}{
-			"RoutingProvider": h.Config.Routing.Provider,
-			"Vehicles":        vehs,
-		},
-	})
-}
-
 // OptimizeRequest is the API payload for POST /api/v1/routes/optimize and POST /routes/optimize/jobs
 type OptimizeRequest struct {
 	Shipments   []optimizer.Shipment  `json:"shipments"`
 	Vehicles    []optimizer.Vehicle   `json:"vehicles"`
 	Constraints optimizer.Constraints `json:"constraints,omitempty"`
 	Provider    string                `json:"provider,omitempty"` // override ROUTING_PROVIDER
+	// VehicleID loads class/axles/dimensions/hazmat from the tenant's vehicle
+	// master (vehicle_truck_profiles) and applies them to that request vehicle.
+	VehicleID string `json:"vehicle_id,omitempty"`
+	// VehicleClass overrides the class: fleet-wide when no vehicle_id is set.
+	VehicleClass optimizer.VehicleClass `json:"vehicle_class,omitempty"`
 }
 
 // Optimize handles POST /routes/optimize/jobs (web) and POST /api/v1/routes/optimize (API).
@@ -72,6 +60,27 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 		Vehicles:    req.Vehicles,
 		Constraints: req.Constraints,
 	}
+
+	tid, terr := shared.TenantRequired(r.Context())
+	if terr != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "tenant required"})
+		return
+	}
+	tenantID := string(tid)
+	svc := routeapp.NewRouteOptimizationService(h.DB)
+	var master *routeapp.OptimizationVehicle
+	if req.VehicleID != "" {
+		veh, err := svc.VehicleForOptimization(r.Context(), tenantID, req.VehicleID)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "vehicle not found"})
+			return
+		}
+		master = &veh
+	}
+	if err := applyTruckSelection(&in, master, req.VehicleClass); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	if err := in.Validate(); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -81,7 +90,6 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tenantID := string(shared.MustTenantID(r.Context()))
 	user, _ := h.getUserFromContext(r)
 	createdBy := ""
 	if user != nil {
@@ -98,7 +106,6 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Insert pending job, then solve synchronously (providers are fast).
-	svc := routeapp.NewRouteOptimizationService(h.DB)
 	jobID, err := svc.CreateJob(r.Context(), tenantID, string(inputJSON), prov, createdBy)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create job"})
@@ -131,59 +138,6 @@ func (h *RouteHandlers) Optimize(w http.ResponseWriter, r *http.Request) {
 		"result":   result,
 	})
 }
-
-// OptimizeJobs lists recent jobs for current tenant (web fragment + JSON).
-func (h *RouteHandlers) OptimizeJobs(w http.ResponseWriter, r *http.Request) {
-	tenantID := string(shared.MustTenantID(r.Context()))
-	jobs, err := routeapp.NewRouteOptimizationService(h.DB).RecentJobs(r.Context(), tenantID)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "query failed"})
-		return
-	}
-	if isDatastarRequest(r) {
-		h.renderFragment(w, r, "route_optimize_jobs.html", map[string]interface{}{"Jobs": jobs})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"jobs": jobs})
-}
-
-// OptimizeJobStatus returns a single job (polling).
-func (h *RouteHandlers) OptimizeJobStatus(w http.ResponseWriter, r *http.Request) {
-	jobID := chi.URLParam(r, "jobID")
-	tenantID := string(shared.MustTenantID(r.Context()))
-	job, err := routeapp.NewRouteOptimizationService(h.DB).Job(r.Context(), jobID, tenantID)
-	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "job not found"})
-		return
-	}
-	resp := map[string]interface{}{
-		"id":         job.ID,
-		"status":     job.Status,
-		"provider":   job.Provider,
-		"created_at": job.CreatedAt,
-	}
-	if job.ResultJSON.Valid && job.ResultJSON.String != "" {
-		var res optimizer.OptimizationOutput
-		_ = json.Unmarshal([]byte(job.ResultJSON.String), &res)
-		resp["result"] = res
-	}
-	if job.ErrorMessage.Valid {
-		resp["error"] = job.ErrorMessage.String
-	}
-	if job.CompletedAt.Valid {
-		resp["completed_at"] = job.CompletedAt.String
-	}
-	writeJSON(w, http.StatusOK, resp)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-// WriteJSON exposes writeJSON for vertical-slice presentation packages.
-func WriteJSON(w http.ResponseWriter, status int, v interface{}) { writeJSON(w, status, v) }
 
 func (h *RouteHandlers) List(w http.ResponseWriter, r *http.Request) {
 	session, _ := h.getUserFromContext(r)

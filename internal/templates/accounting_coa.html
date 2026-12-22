@@ -1,0 +1,142 @@
+{{define "accounting_coa.html"}}
+{{template "page_header.html" (dict
+    "Title" "Chart of Accounts"
+    "Subtitle" "Account hierarchy, manual vouchers and recent postings"
+)}}
+<div class="p-4 sm:p-6 max-w-[1400px] mx-auto text-on-surface">
+    {{if .Error}}<div class="mb-4 rounded-xl border border-red-500/30 bg-red-soft px-4 py-3 text-sm text-red-500">{{.Error}}</div>{{end}}
+    {{if .OK}}<div class="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-soft px-4 py-3 text-sm text-emerald-strong">{{.OK}}</div>{{end}}
+
+    <div class="flex flex-wrap items-center gap-3 mb-5 text-sm">
+        <a href="/accounting/balance-sheet" class="font-semibold text-primary text-decoration-none">Balance sheet</a>
+        <a href="/accounting/trial-balance" class="font-semibold text-primary text-decoration-none">Trial balance</a>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        <div class="xl:col-span-1 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            <h2 class="text-sm font-semibold mb-3">Add account</h2>
+            <form method="POST" action="/accounting/accounts" class="grid grid-cols-2 gap-3 text-sm">
+                <input name="code" placeholder="Code e.g. 5400" required class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+                <input name="name" placeholder="Name" required class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+                <select name="account_type" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+                    <option value="asset">Asset</option>
+                    <option value="liability">Liability</option>
+                    <option value="equity">Equity</option>
+                    <option value="income">Income</option>
+                    <option value="expense">Expense</option>
+                </select>
+                <select name="normal_balance" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+                    <option value="">Normal balance (auto)</option>
+                    <option value="debit">Debit</option>
+                    <option value="credit">Credit</option>
+                </select>
+                <select name="parent_id" class="col-span-2 rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+                    <option value="">No parent (root)</option>
+                    {{range .Accounts}}<option value="{{.ID}}">{{.Code}} {{.Name}}</option>{{end}}
+                </select>
+                <label class="col-span-2 inline-flex items-center gap-2 text-xs text-secondary">
+                    <input type="checkbox" name="is_postable" value="1" checked> Postable (leaf)
+                </label>
+                <button type="submit" class="col-span-2 rounded-full bg-primary text-on-primary px-4 py-1.5 font-semibold cursor-pointer border-0">Create account</button>
+            </form>
+        </div>
+
+        <div class="xl:col-span-2 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+            <h2 class="text-sm font-semibold mb-3">Hierarchy</h2>
+            <ul class="text-sm space-y-1">
+                {{range .Tree}}{{template "acc_node" .}}{{end}}
+            </ul>
+        </div>
+    </div>
+
+    <div class="mt-5 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <h2 class="text-sm font-semibold mb-3">Post manual voucher</h2>
+        <form method="POST" action="/accounting/vouchers" class="space-y-3 text-sm">
+            <div class="flex flex-wrap gap-2">
+                <input type="date" name="entry_date" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+                <select name="voucher_type" class="rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+                    <option value="journal">Journal</option>
+                    <option value="receipt">Receipt</option>
+                    <option value="payment">Payment</option>
+                    <option value="contra">Contra</option>
+                    <option value="sales">Sales</option>
+                    <option value="purchase">Purchase</option>
+                </select>
+                <input name="memo" placeholder="Memo / narration" class="flex-1 min-w-[220px] rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-1.5">
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead><tr class="text-left text-eyebrow text-text-muted">
+                        <th class="py-1 pr-2">Account</th><th class="py-1 pr-2 w-32">Debit (₹)</th><th class="py-1 w-32">Credit (₹)</th>
+                    </tr></thead>
+                    <tbody>
+                    {{range .LineRows}}
+                        <tr>
+                            <td class="py-1 pr-2">
+                                <select name="account_id" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5">
+                                    <option value="">—</option>
+                                    {{range $.Accounts}}<option value="{{.ID}}">{{.Code}} {{.Name}}</option>{{end}}
+                                </select>
+                            </td>
+                            <td class="py-1 pr-2"><input name="debit" inputmode="decimal" placeholder="0.00" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5"></td>
+                            <td class="py-1"><input name="credit" inputmode="decimal" placeholder="0.00" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-2 py-1.5"></td>
+                        </tr>
+                    {{end}}
+                    </tbody>
+                </table>
+            </div>
+            <button type="submit" class="rounded-full bg-primary text-on-primary px-4 py-1.5 font-semibold cursor-pointer border-0">Post voucher</button>
+            <span class="text-xs text-text-muted">Debits must equal credits; amounts post to the open period of the entry date.</span>
+        </form>
+    </div>
+
+    <div class="mt-5 bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle"><h2 class="text-sm font-semibold">Recent vouchers</h2></div>
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle text-sm">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Voucher</th>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Type</th>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Date</th>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Source</th>
+                        <th class="px-3 py-2.5 text-left text-eyebrow text-text-muted">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Vouchers}}
+                    <tr>
+                        <td class="px-3 py-2 font-semibold tabular-nums">{{.VoucherNo}}</td>
+                        <td class="px-3 py-2 capitalize">{{.VoucherType}}</td>
+                        <td class="px-3 py-2 tabular-nums text-text-muted">{{.EntryDate}}</td>
+                        <td class="px-3 py-2 text-text-muted">{{if .SourceTable}}{{.SourceTable}} / {{.SourceID}}{{else}}manual{{end}}</td>
+                        <td class="px-3 py-2">{{.Status}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="5" class="px-3 py-6 text-center text-text-muted">No vouchers posted yet.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{define "acc_node"}}
+<li>
+    <div class="flex items-center gap-2 py-0.5">
+        <span class="tabular-nums text-text-muted w-14">{{.Account.Code}}</span>
+        <span class="font-semibold">{{.Account.Name}}</span>
+        <span class="text-[11px] uppercase tracking-wide text-text-muted">{{.Account.AccountType}}</span>
+        {{if not .Account.IsPostable}}<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-surface-container-high text-secondary">group</span>{{end}}
+        {{if .Account.IsSystem}}<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">system</span>{{end}}
+        {{if not .Account.IsActive}}<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-red-soft text-red-500">inactive</span>{{end}}
+        <a href="/accounting/accounts/{{.Account.ID}}/ledger" class="ml-auto text-xs font-semibold text-primary text-decoration-none">Ledger</a>
+    </div>
+    {{if .Children}}
+    <ul class="ml-6 border-l border-border-subtle pl-3 space-y-1">
+        {{range .Children}}{{template "acc_node" .}}{{end}}
+    </ul>
+    {{end}}
+</li>
+{{end}}

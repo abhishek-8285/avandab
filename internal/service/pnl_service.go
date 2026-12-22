@@ -142,7 +142,7 @@ func (s *PNLService) GenerateDailySnapshot(ctx context.Context, tenantID string,
 	// Trips departed on this day.
 	var tripCount int
 	_ = s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM trips WHERE tenant_id = $1 AND DATE(departure_time) = $2`,
+		`SELECT COUNT(*) FROM trips WHERE tenant_id = $1 AND DATE(departure_time) = $2 AND leg_type = 'primary'`,
 		tenantID, dateStr).Scan(&tripCount)
 
 	// Active vehicle count (point-in-time).

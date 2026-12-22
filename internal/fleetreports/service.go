@@ -147,6 +147,7 @@ func (s *Service) GateRegister(ctx context.Context, tenantID string, f Filter, l
 SELECT COUNT(*)
 FROM trips t
 WHERE t.tenant_id = ?
+  AND t.leg_type = 'primary'
   AND (? = '' OR t.trip_number LIKE ?)`
 	reboundCount, err := appdb.Rebind(countSQL)
 	if err != nil {
@@ -172,6 +173,7 @@ LEFT JOIN vehicles v ON t.vehicle_id = v.id
 LEFT JOIN drivers d ON t.driver_id = d.id
 LEFT JOIN routes r ON t.route_id = r.id
 WHERE t.tenant_id = ?
+  AND t.leg_type = 'primary'
   AND (? = '' OR t.trip_number LIKE ?)
 ORDER BY t.departure_time DESC
 LIMIT ? OFFSET ?`

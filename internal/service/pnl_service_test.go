@@ -54,7 +54,8 @@ func openPNLTestDB(t *testing.T) *sql.DB {
 		line_type TEXT, label TEXT, amount REAL, ref_id TEXT, created_at TEXT
 	);
 	CREATE TABLE IF NOT EXISTS trips (
-		id TEXT PRIMARY KEY, tenant_id TEXT, departure_time TEXT, booking_id TEXT
+		id TEXT PRIMARY KEY, tenant_id TEXT, departure_time TEXT, booking_id TEXT,
+		leg_type TEXT NOT NULL DEFAULT 'primary'
 	);
 	CREATE TABLE IF NOT EXISTS maintenance_records (
 		id TEXT PRIMARY KEY, tenant_id TEXT, cost REAL, performed_at TEXT
@@ -112,7 +113,7 @@ func TestPNLService_GenerateDailySnapshot_WithData(t *testing.T) {
 	// Seed: fuel expense $200
 	db.Exec(`INSERT INTO driver_expenses VALUES ('de1','1',200.0,'fuel',?)`, date+" 08:00:00")
 	// Seed: trip + settlement payout $300
-	db.Exec(`INSERT INTO trips VALUES ('t1','1',?,'bk1')`, date+"T09:00:00")
+	db.Exec(`INSERT INTO trips (id, tenant_id, departure_time, booking_id) VALUES ('t1','1',?,'bk1')`, date+"T09:00:00")
 	db.Exec(`INSERT INTO driver_settlements VALUES ('ds1','t1',300.0,30.0,?)`, date+" 18:00:00")
 	// Seed: maintenance $50
 	db.Exec(`INSERT INTO maintenance_records VALUES ('mr1','1',50.0,?)`, date+"T10:00:00")
@@ -258,9 +259,9 @@ func TestGetActiveTenantIDs_MultiTenant(t *testing.T) {
 	db := openPNLTestDB(t)
 	ctx := context.Background()
 
-	db.Exec(`INSERT INTO trips VALUES ('t1','tenant-a','2025-01-01','b1')`)
-	db.Exec(`INSERT INTO trips VALUES ('t2','tenant-b','2025-01-02','b2')`)
-	db.Exec(`INSERT INTO trips VALUES ('t3','tenant-a','2025-01-03','b3')`)
+	db.Exec(`INSERT INTO trips (id, tenant_id, departure_time, booking_id) VALUES ('t1','tenant-a','2025-01-01','b1')`)
+	db.Exec(`INSERT INTO trips (id, tenant_id, departure_time, booking_id) VALUES ('t2','tenant-b','2025-01-02','b2')`)
+	db.Exec(`INSERT INTO trips (id, tenant_id, departure_time, booking_id) VALUES ('t3','tenant-a','2025-01-03','b3')`)
 
 	ids, err := service.GetActiveTenantIDs(ctx, db)
 	if err != nil {
@@ -281,7 +282,7 @@ func TestPNLService_GetMoneyStrip_MatchesSnapshot(t *testing.T) {
 	// Same fixture shape as TestPNLService_GenerateDailySnapshot_WithData.
 	db.Exec(`INSERT INTO invoices VALUES ('inv1','1',1000.0,'paid',?)`, date+" 10:00:00")
 	db.Exec(`INSERT INTO driver_expenses VALUES ('de1','1',200.0,'fuel',?)`, date+" 08:00:00")
-	db.Exec(`INSERT INTO trips VALUES ('t1','1',?,'b1')`, date+" 06:00:00")
+	db.Exec(`INSERT INTO trips (id, tenant_id, departure_time, booking_id) VALUES ('t1','1',?,'b1')`, date+" 06:00:00")
 	db.Exec(`INSERT INTO driver_settlements VALUES ('ds1','t1',300.0,30.0,?)`, date+" 18:00:00")
 	db.Exec(`INSERT INTO maintenance_records VALUES ('mr1','1',50.0,?)`, date+" 09:00:00")
 	db.Exec(`INSERT INTO fastag_transactions VALUES ('ft1','1',40.0,?)`, date+" 07:00:00")

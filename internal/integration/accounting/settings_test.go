@@ -77,10 +77,10 @@ func TestSaveSetting_RejectsBadInput(t *testing.T) {
 	assert.Error(t, err, "missing tenant must fail closed")
 }
 
-// Only tally is live-push; rest are CSV-import workflow.
-func TestSetting_LivePushOnlyTally(t *testing.T) {
+// Tally and Zoho Books are live-push; the rest are CSV-import workflow.
+func TestSetting_LivePushProviders(t *testing.T) {
 	db := testSettingsDB(t)
-	for prov, live := range map[string]bool{"tally": true, "zoho": false, "busy_excel": false, "excel": false, "none": false} {
+	for prov, live := range map[string]bool{"tally": true, "zoho": true, "busy_excel": false, "excel": false, "none": false} {
 		s, err := SaveSetting(ctxFor("tenant-a"), db, prov, "")
 		require.NoError(t, err)
 		assert.Equal(t, live, s.LivePush, "provider %s live_push mismatch", prov)

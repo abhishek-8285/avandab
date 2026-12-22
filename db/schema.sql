@@ -17,6 +17,33 @@ CREATE TABLE access_reviews (
     updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
     UNIQUE (tenant_id, user_id, period)
 );
+CREATE TABLE account_balances (
+    tenant_id     TEXT NOT NULL,
+    account_id    TEXT NOT NULL REFERENCES account_heads(id) ON DELETE CASCADE,
+    period_id     TEXT NOT NULL REFERENCES accounting_periods(id) ON DELETE CASCADE,
+    opening_minor INTEGER NOT NULL DEFAULT 0,
+    debit_minor   INTEGER NOT NULL DEFAULT 0 CHECK (debit_minor >= 0),
+    credit_minor  INTEGER NOT NULL DEFAULT 0 CHECK (credit_minor >= 0),
+    closing_minor INTEGER NOT NULL DEFAULT 0,
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (tenant_id, account_id, period_id),
+    CHECK (closing_minor = opening_minor + debit_minor - credit_minor)
+);
+CREATE TABLE account_heads (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    code           TEXT NOT NULL,
+    name           TEXT NOT NULL,
+    account_type   TEXT NOT NULL CHECK (account_type IN ('asset', 'liability', 'equity', 'income', 'expense')),
+    normal_balance TEXT NOT NULL CHECK (normal_balance IN ('debit', 'credit')),
+    parent_id      TEXT REFERENCES account_heads(id) ON DELETE SET NULL,
+    is_postable    INTEGER NOT NULL DEFAULT 1 CHECK (is_postable IN (0, 1)),
+    is_system      INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+    is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, code)
+);
 CREATE TABLE accounting_gl_rule (
     id            TEXT PRIMARY KEY,
     event_type    TEXT NOT NULL,
@@ -24,15 +51,29 @@ CREATE TABLE accounting_gl_rule (
     credit_account TEXT NOT NULL,
     description   TEXT,
     priority      INTEGER NOT NULL DEFAULT 0
-);
+, tenant_id TEXT, debit_account_id TEXT, credit_account_id TEXT);
 CREATE TABLE accounting_mapping (
     id            TEXT PRIMARY KEY,
     entity_type   TEXT NOT NULL,
     entity_id     TEXT NOT NULL,
     adapter       TEXT NOT NULL,
     external_id   TEXT NOT NULL,
-    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, tenant_id TEXT NOT NULL DEFAULT '', external_type TEXT, synced_at DATETIME, status TEXT NOT NULL DEFAULT 'synced',
     UNIQUE (entity_type, entity_id, adapter)
+);
+CREATE TABLE accounting_periods (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    period_key TEXT NOT NULL,
+    start_date DATE NOT NULL,
+    end_date   DATE NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    closed_at  DATETIME,
+    closed_by  TEXT,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, period_key),
+    CHECK (end_date >= start_date)
 );
 CREATE TABLE accounting_sync_log (
     id               TEXT PRIMARY KEY,
@@ -48,7 +89,51 @@ CREATE TABLE accounting_sync_log (
     last_error       TEXT,
     created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-, tenant_id TEXT NOT NULL DEFAULT '');
+, tenant_id TEXT NOT NULL DEFAULT '', next_attempt_at DATETIME, last_attempt_at DATETIME, error_code TEXT);
+CREATE TABLE address_book_entries (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    party_type     TEXT NOT NULL CHECK (party_type IN ('customer', 'facility', 'driver', 'vendor', 'other')),
+    customer_id    TEXT REFERENCES customers(id) ON DELETE CASCADE,
+    facility_id    TEXT REFERENCES facilities(id) ON DELETE CASCADE,
+    label          TEXT NOT NULL DEFAULT '',
+    contact_name   TEXT NOT NULL DEFAULT '',
+    contact_phone  TEXT NOT NULL DEFAULT '',
+    contact_email  TEXT NOT NULL DEFAULT '',
+    address_line1  TEXT NOT NULL DEFAULT '',
+    address_line2  TEXT NOT NULL DEFAULT '',
+    city           TEXT NOT NULL DEFAULT '',
+    state          TEXT NOT NULL DEFAULT '',
+    pincode        TEXT NOT NULL DEFAULT '',
+    country        TEXT NOT NULL DEFAULT 'IN',
+    latitude       REAL,
+    longitude      REAL,
+    is_default     INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+    is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    usage_count    INTEGER NOT NULL DEFAULT 0 CHECK (usage_count >= 0),
+    last_used_at   DATETIME,
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (party_type != 'customer' OR customer_id IS NOT NULL),
+    CHECK (party_type != 'facility' OR facility_id IS NOT NULL)
+);
+CREATE TABLE address_book_tags (
+    entry_id   TEXT NOT NULL REFERENCES address_book_entries(id) ON DELETE CASCADE,
+    tag        TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (entry_id, tag)
+);
+CREATE TABLE address_book_usage_events (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    entry_id     TEXT NOT NULL REFERENCES address_book_entries(id) ON DELETE CASCADE,
+    context_type TEXT NOT NULL DEFAULT '',
+    context_id   TEXT,
+    role         TEXT NOT NULL DEFAULT '',
+    user_id      TEXT REFERENCES users(id) ON DELETE SET NULL,
+    used_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE alert_rules (
     id              TEXT PRIMARY KEY,
     source          TEXT NOT NULL REFERENCES alert_sources(name),
@@ -67,7 +152,7 @@ CREATE TABLE alert_rules (
     is_active       INTEGER NOT NULL DEFAULT 1,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+, rearm_threshold REAL, debounce_samples INTEGER NOT NULL DEFAULT 3);
 CREATE TABLE alert_sources (
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
@@ -145,7 +230,7 @@ CREATE TABLE bookings (
     notes          TEXT,
     status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'cancelled', 'completed')),
     created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')), tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, idempotency_key TEXT, pickup_facility_id TEXT, drop_facility_id TEXT,
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')), tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, idempotency_key TEXT, pickup_facility_id TEXT, drop_facility_id TEXT, client_id TEXT,
     FOREIGN KEY (customer_id) REFERENCES customers(id),
     FOREIGN KEY (route_id) REFERENCES routes(id)
 );
@@ -167,10 +252,409 @@ CREATE TABLE breach_incidents (
     created_at              DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at              DATETIME NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE comm_outbox (
+CREATE TABLE call_attempts (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    job_id           TEXT NOT NULL REFERENCES call_jobs(id) ON DELETE CASCADE,
+    attempt_no       INTEGER NOT NULL CHECK (attempt_no >= 1),
+    provider_call_id TEXT,
+    status           TEXT NOT NULL DEFAULT 'initiated'
+                     CHECK (status IN ('initiated', 'ringing', 'answered', 'completed', 'failed', 'no_answer', 'busy', 'cancelled')),
+    dtmf_digits      TEXT,
+    ack_status       TEXT,
+    ack_at           DATETIME,
+    intent           TEXT,
+    confidence       REAL CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+    transcript_ref   TEXT,
+    recording_ref    TEXT,
+    started_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    ended_at         DATETIME,
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (job_id, attempt_no)
+);
+CREATE TABLE call_jobs (
+    id                      TEXT PRIMARY KEY,
+    tenant_id               TEXT NOT NULL,
+    purpose                 TEXT NOT NULL CHECK (purpose IN ('dispatch_ai', 'alert_ivr')),
+    booking_id              TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+    trip_id                 TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    dispatch_offer_id       TEXT REFERENCES dispatch_offers(id) ON DELETE SET NULL,
+    alert_id                TEXT REFERENCES alerts(id) ON DELETE SET NULL,
+    recipient_type          TEXT NOT NULL DEFAULT 'driver'
+                            CHECK (recipient_type IN ('driver', 'customer', 'dispatcher', 'consignee', 'other')),
+    recipient_id            TEXT,
+    recipient_name          TEXT NOT NULL DEFAULT '',
+    recipient_role          TEXT NOT NULL DEFAULT '',
+    recipient_phone         TEXT NOT NULL DEFAULT '',
+    phone_resolution_source TEXT NOT NULL DEFAULT 'driver_profile'
+                            CHECK (phone_resolution_source IN (
+                                'driver_profile', 'customer_profile', 'booking_contact',
+                                'dispatch_offer', 'alert_target', 'manual', 'fallback'
+                            )),
+    provider                TEXT NOT NULL DEFAULT '',
+    status                  TEXT NOT NULL DEFAULT 'queued'
+                            CHECK (status IN ('queued', 'dialing', 'in_progress', 'completed', 'failed', 'no_answer', 'cancelled')),
+    attempts                INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at         DATETIME,
+    outcome                 TEXT,
+    dispatch_effect         TEXT,
+    created_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at              DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE cargo_lock_devices (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    serial_number    TEXT NOT NULL,
+    lock_type        TEXT NOT NULL DEFAULT 'ELOCK' CHECK (lock_type IN ('ELOCK','SEAL','PADLOCK','DOOR_SENSOR')),
+    vehicle_id       TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    container_ref    TEXT NOT NULL DEFAULT '',
+    pin_hash         TEXT NOT NULL DEFAULT '',
+    status           TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK (status IN ('ONLINE','OFFLINE','LOCKED','UNLOCKED','TAMPERED','UNKNOWN')),
+    battery_pct      INTEGER CHECK (battery_pct IS NULL OR battery_pct BETWEEN 0 AND 100),
+    firmware_version TEXT NOT NULL DEFAULT '',
+    last_seen_at     DATETIME,
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, serial_number)
+);
+CREATE TABLE cargo_lock_events (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    lock_id     TEXT NOT NULL REFERENCES cargo_lock_devices(id) ON DELETE CASCADE,
+    vehicle_id  TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    event_type  TEXT NOT NULL CHECK (event_type IN ('LOCKED','UNLOCKED','UNLOCK_DENIED','PIN_FAILED','TAMPER_DETECTED','DOOR_OPENED','DOOR_CLOSED','BATTERY_LOW','GEOFENCE_BREACH')),
+    source      TEXT NOT NULL DEFAULT 'DEVICE' CHECK (source IN ('DEVICE','DRIVER_APP','DISPATCH','AUTOMATION','GEOFENCE')),
+    pin_verified INTEGER NOT NULL DEFAULT 0 CHECK (pin_verified IN (0,1)),
+    latitude    REAL,
+    longitude   REAL,
+    geofence_id TEXT REFERENCES geofences(id) ON DELETE SET NULL,
+    details     TEXT NOT NULL DEFAULT '{}',
+    occurred_at DATETIME NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE cargo_lock_unlock_rules (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    lock_id      TEXT NOT NULL REFERENCES cargo_lock_devices(id) ON DELETE CASCADE,
+    geofence_id  TEXT NOT NULL REFERENCES geofences(id) ON DELETE CASCADE,
+    action       TEXT NOT NULL DEFAULT 'REQUIRE_PIN' CHECK (action IN ('ALLOW','DENY','REQUIRE_PIN')),
+    require_pin  INTEGER NOT NULL DEFAULT 1 CHECK (require_pin IN (0,1)),
+    max_speed_kmh REAL CHECK (max_speed_kmh IS NULL OR max_speed_kmh >= 0),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (lock_id, geofence_id)
+);
+CREATE TABLE client_contacts (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    client_id  TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL DEFAULT '',
+    email      TEXT NOT NULL DEFAULT '',
+    phone      TEXT NOT NULL DEFAULT '',
+    role       TEXT NOT NULL DEFAULT '',
+    user_id    TEXT,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE client_contracts (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    client_id        TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    agreement_number TEXT NOT NULL,
+    name             TEXT NOT NULL DEFAULT '',
+    valid_from       DATETIME NOT NULL,
+    valid_to         DATETIME,
+    rate_card_id     TEXT,
+    status           TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','expired','cancelled')),
+    notes            TEXT NOT NULL DEFAULT '',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, agreement_number)
+);
+CREATE TABLE clients (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    code                TEXT NOT NULL,
+    name                TEXT NOT NULL,
+    billing_name        TEXT NOT NULL DEFAULT '',
+    billing_email       TEXT NOT NULL DEFAULT '',
+    billing_address     TEXT NOT NULL DEFAULT '',
+    gstin               TEXT NOT NULL DEFAULT '',
+    billing_cycle       TEXT NOT NULL DEFAULT 'monthly'
+                        CHECK (billing_cycle IN ('weekly','fortnightly','monthly','quarterly')),
+    credit_limit        REAL NOT NULL DEFAULT 0 CHECK (credit_limit >= 0),
+    contract_valid_from DATETIME,
+    contract_valid_to   DATETIME,
+    brand_name          TEXT NOT NULL DEFAULT '',
+    brand_logo_url      TEXT NOT NULL DEFAULT '',
+    brand_color         TEXT NOT NULL DEFAULT '',
+    status              TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, code)
+);
+CREATE TABLE coaching_assignments (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    driver_id      TEXT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+    module_id      TEXT NOT NULL REFERENCES coaching_modules(id) ON DELETE RESTRICT,
+    source         TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL','RISK_EVENT','WEEKLY_REPORT','AUTO')),
+    content_json   TEXT NOT NULL DEFAULT '{}',
+    content_hash   TEXT NOT NULL DEFAULT '',
+    status         TEXT NOT NULL DEFAULT 'ASSIGNED' CHECK (status IN ('ASSIGNED','IN_PROGRESS','COMPLETED','ACKNOWLEDGED','EXPIRED','CANCELLED')),
+    quiz_score     INTEGER CHECK (quiz_score IS NULL OR quiz_score BETWEEN 0 AND 100),
+    due_at         DATETIME,
+    acknowledged_at DATETIME,
+    completed_at   DATETIME,
+    created_by     TEXT NOT NULL DEFAULT '',
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now'))
+, trigger_event_id TEXT);
+CREATE TABLE coaching_invitations (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    assignment_id       TEXT NOT NULL REFERENCES coaching_assignments(id) ON DELETE CASCADE,
+    driver_id           TEXT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+    token_hash          TEXT NOT NULL UNIQUE,
+    channel             TEXT NOT NULL CHECK (channel IN ('WHATSAPP','SMS')),
+    expires_at          DATETIME NOT NULL,
+    delivery_status     TEXT NOT NULL DEFAULT 'PENDING' CHECK (delivery_status IN ('PENDING','SENT','FAILED','EXPIRED','REVOKED')),
+    provider_message_id TEXT NOT NULL DEFAULT '',
+    sent_at             DATETIME,
+    consumed_at         DATETIME,
+    last_error          TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE coaching_module_assets (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    module_id        TEXT NOT NULL REFERENCES coaching_modules(id) ON DELETE CASCADE,
+    asset_type       TEXT NOT NULL CHECK (asset_type IN ('VIDEO','POLICY_DOCUMENT','IMAGE','SUBTITLE')),
+    storage_key      TEXT NOT NULL,
+    mime_type        TEXT NOT NULL DEFAULT '',
+    size_bytes       INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+    duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
+    checksum         TEXT NOT NULL DEFAULT '',
+    locale           TEXT NOT NULL DEFAULT 'en',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (module_id, storage_key)
+);
+CREATE TABLE coaching_module_localizations (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    module_id    TEXT NOT NULL REFERENCES coaching_modules(id) ON DELETE CASCADE,
+    locale       TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    description  TEXT NOT NULL DEFAULT '',
+    content_json TEXT NOT NULL DEFAULT '[]',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (module_id, locale)
+);
+CREATE TABLE coaching_module_risk_events (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    module_id    TEXT NOT NULL REFERENCES coaching_modules(id) ON DELETE CASCADE,
+    event_source TEXT NOT NULL CHECK (event_source IN ('VIDEO','BEHAVIOUR')),
+    event_type   TEXT NOT NULL,
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (module_id, event_source, event_type)
+);
+CREATE TABLE coaching_modules (
+    id                        TEXT PRIMARY KEY,
+    tenant_id                 TEXT NOT NULL,
+    code                      TEXT NOT NULL,
+    title                     TEXT NOT NULL,
+    description               TEXT NOT NULL DEFAULT '',
+    category                  TEXT NOT NULL DEFAULT 'SAFETY' CHECK (category IN ('SAFETY','COMPLIANCE','FUEL','CUSTOMER','OTHER')),
+    source                    TEXT NOT NULL DEFAULT 'LIBRARY' CHECK (source IN ('LIBRARY','CUSTOM')),
+    default_locale            TEXT NOT NULL DEFAULT 'en',
+    duration_seconds          INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
+    content_json              TEXT NOT NULL DEFAULT '[]',
+    quiz_pass_percent         INTEGER NOT NULL DEFAULT 80 CHECK (quiz_pass_percent BETWEEN 0 AND 100),
+    acknowledgement_required  INTEGER NOT NULL DEFAULT 0 CHECK (acknowledgement_required IN (0,1)),
+    status                    TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','PUBLISHED','ARCHIVED')),
+    created_by                TEXT NOT NULL DEFAULT '',
+    created_at                DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at                DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, code)
+);
+CREATE TABLE coaching_monitor_windows (
     id              TEXT PRIMARY KEY,
     tenant_id       TEXT NOT NULL,
-    channel         TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp')),
+    assignment_id   TEXT NOT NULL UNIQUE REFERENCES coaching_assignments(id) ON DELETE CASCADE,
+    driver_id       TEXT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+    module_id       TEXT NOT NULL REFERENCES coaching_modules(id) ON DELETE CASCADE,
+    window_start    DATETIME NOT NULL,
+    window_end      DATETIME NOT NULL,
+    pre_event_count INTEGER NOT NULL DEFAULT 0 CHECK (pre_event_count >= 0),
+    post_event_count INTEGER NOT NULL DEFAULT 0 CHECK (post_event_count >= 0),
+    outcome         TEXT NOT NULL DEFAULT 'PENDING' CHECK (outcome IN ('PENDING','IMPROVED','UNCHANGED','WORSENED','INSUFFICIENT_DATA')),
+    evaluated_at    DATETIME,
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (window_end > window_start)
+);
+CREATE TABLE coaching_report_runs (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    week_start          DATETIME NOT NULL,
+    week_end            DATETIME NOT NULL,
+    status              TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','RUNNING','COMPLETED','PARTIAL','FAILED')),
+    drivers_total       INTEGER NOT NULL DEFAULT 0 CHECK (drivers_total >= 0),
+    drivers_processed   INTEGER NOT NULL DEFAULT 0 CHECK (drivers_processed >= 0),
+    reports_generated   INTEGER NOT NULL DEFAULT 0 CHECK (reports_generated >= 0),
+    reports_failed      INTEGER NOT NULL DEFAULT 0 CHECK (reports_failed >= 0),
+    deliveries_sent     INTEGER NOT NULL DEFAULT 0 CHECK (deliveries_sent >= 0),
+    deliveries_failed   INTEGER NOT NULL DEFAULT 0 CHECK (deliveries_failed >= 0),
+    error               TEXT NOT NULL DEFAULT '',
+    triggered_by        TEXT NOT NULL DEFAULT '',
+    started_at          DATETIME,
+    finished_at         DATETIME,
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (week_end > week_start),
+    UNIQUE (tenant_id, week_start)
+);
+CREATE TABLE coaching_reports (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    run_id           TEXT REFERENCES coaching_report_runs(id) ON DELETE SET NULL,
+    driver_id        TEXT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+    week_start       DATETIME NOT NULL,
+    week_end         DATETIME NOT NULL,
+    content_json     TEXT NOT NULL DEFAULT '{}',
+    content_hash     TEXT NOT NULL DEFAULT '',
+    delivery_channel TEXT NOT NULL DEFAULT 'IN_APP' CHECK (delivery_channel IN ('IN_APP','EMAIL','WHATSAPP','SMS')),
+    delivery_status  TEXT NOT NULL DEFAULT 'PENDING' CHECK (delivery_status IN ('PENDING','SENT','FAILED','SKIPPED')),
+    delivered_at     DATETIME,
+    delivery_error   TEXT NOT NULL DEFAULT '',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (week_end > week_start),
+    UNIQUE (tenant_id, driver_id, week_start)
+);
+CREATE TABLE collection_cases (
+    id                TEXT PRIMARY KEY,
+    tenant_id         TEXT NOT NULL,
+    invoice_id        TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    customer_id       TEXT REFERENCES customers(id) ON DELETE SET NULL,
+    run_id            TEXT REFERENCES collection_runs(id) ON DELETE SET NULL,
+    status            TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','contacting','promised','escalated','resolved','closed','written_off')),
+    priority          TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('low','normal','high','urgent')),
+    outstanding_minor INTEGER NOT NULL DEFAULT 0 CHECK (outstanding_minor >= 0),
+    promised_minor    INTEGER CHECK (promised_minor IS NULL OR promised_minor >= 0),
+    promise_due_at    DATETIME,
+    assigned_to       TEXT NOT NULL DEFAULT '',
+    next_action_at    DATETIME,
+    opened_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    closed_at         DATETIME,
+    created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at        DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_messages (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    case_id             TEXT NOT NULL REFERENCES collection_cases(id) ON DELETE CASCADE,
+    direction           TEXT NOT NULL CHECK (direction IN ('outbound','inbound')),
+    channel             TEXT NOT NULL CHECK (channel IN ('email','sms','whatsapp','call','in_app')),
+    provider            TEXT NOT NULL DEFAULT '',
+    provider_message_id TEXT,
+    status              TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sent','delivered','failed','received')),
+    subject             TEXT NOT NULL DEFAULT '',
+    body                TEXT NOT NULL DEFAULT '',
+    sent_at             DATETIME,
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_outcomes (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    case_id      TEXT NOT NULL REFERENCES collection_cases(id) ON DELETE CASCADE,
+    outcome      TEXT NOT NULL CHECK (outcome IN ('paid','partial_payment','promise_to_pay','disputed','unreachable','escalated','written_off','closed')),
+    amount_minor INTEGER NOT NULL DEFAULT 0 CHECK (amount_minor >= 0),
+    notes        TEXT NOT NULL DEFAULT '',
+    recorded_by  TEXT NOT NULL DEFAULT '',
+    recorded_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_payment_link_allocations (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    link_id      TEXT NOT NULL REFERENCES collection_payment_links(id) ON DELETE CASCADE,
+    bill_id      TEXT NOT NULL REFERENCES collection_payment_link_bills(id) ON DELETE CASCADE,
+    invoice_id   TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    tds_minor    INTEGER NOT NULL DEFAULT 0 CHECK (tds_minor >= 0),
+    cash_minor   INTEGER NOT NULL DEFAULT 0 CHECK (cash_minor >= 0),
+    mode         TEXT NOT NULL DEFAULT 'fifo' CHECK (mode IN ('fifo','manual')),
+    reference    TEXT NOT NULL DEFAULT '',
+    recorded_by  TEXT NOT NULL DEFAULT '',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_payment_link_bills (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    link_id          TEXT NOT NULL REFERENCES collection_payment_links(id) ON DELETE CASCADE,
+    invoice_id       TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    amount_due_minor INTEGER NOT NULL CHECK (amount_due_minor >= 0),
+    allocated_minor  INTEGER NOT NULL DEFAULT 0 CHECK (allocated_minor >= 0),
+    position         INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (link_id, invoice_id)
+);
+CREATE TABLE collection_payment_links (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    customer_id        TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    link_code          TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'open'
+                       CHECK (status IN ('open','partially_paid','paid','disputed','cancelled','expired')),
+    allocation_mode    TEXT NOT NULL DEFAULT 'fifo' CHECK (allocation_mode IN ('fifo','manual')),
+    total_minor        INTEGER NOT NULL DEFAULT 0 CHECK (total_minor >= 0),
+    paid_minor         INTEGER NOT NULL DEFAULT 0 CHECK (paid_minor >= 0),
+    tds_minor          INTEGER NOT NULL DEFAULT 0 CHECK (tds_minor >= 0),
+    open_balance_minor INTEGER NOT NULL DEFAULT 0 CHECK (open_balance_minor >= 0),
+    dispute_reason     TEXT NOT NULL DEFAULT '',
+    rejection_reason   TEXT NOT NULL DEFAULT '',
+    expires_at         DATETIME,
+    created_by         TEXT NOT NULL DEFAULT '',
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_runs (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    run_type       TEXT NOT NULL DEFAULT 'sweep' CHECK (run_type IN ('sweep','manual','retry')),
+    status         TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','completed','failed','cancelled')),
+    started_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    finished_at    DATETIME,
+    scanned_count  INTEGER NOT NULL DEFAULT 0 CHECK (scanned_count >= 0),
+    opened_count   INTEGER NOT NULL DEFAULT 0 CHECK (opened_count >= 0),
+    messaged_count INTEGER NOT NULL DEFAULT 0 CHECK (messaged_count >= 0),
+    error_count    INTEGER NOT NULL DEFAULT 0 CHECK (error_count >= 0),
+    stats_json     TEXT NOT NULL DEFAULT '{}',
+    triggered_by   TEXT NOT NULL DEFAULT '',
+    last_error     TEXT,
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE collection_tds_receivables (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    customer_id  TEXT NOT NULL,
+    link_id      TEXT REFERENCES collection_payment_links(id) ON DELETE SET NULL,
+    invoice_id   TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+    section      TEXT NOT NULL DEFAULT '194C',
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    status       TEXT NOT NULL DEFAULT 'receivable'
+                 CHECK (status IN ('receivable','realized','written_off')),
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    realized_at  DATETIME
+);
+CREATE TABLE "comm_outbox" (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    channel         TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'sms')),
     recipient       TEXT NOT NULL,
     template        TEXT NOT NULL,
     payload_json    TEXT NOT NULL DEFAULT '{}',
@@ -179,8 +663,9 @@ CREATE TABLE comm_outbox (
     next_attempt_at DATETIME NOT NULL DEFAULT (datetime('now')),
     last_error      TEXT,
     created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
-    sent_at         DATETIME
-, provider TEXT);
+    sent_at         DATETIME,
+    provider        TEXT
+);
 CREATE TABLE company_config (
     tenant_id  TEXT NOT NULL DEFAULT '1',
     key        TEXT NOT NULL,
@@ -236,6 +721,23 @@ CREATE TABLE contact_submissions (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 , acknowledged_at DATETIME);
+CREATE TABLE controltower_recommendation_feedback (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    recommendation_id  TEXT NOT NULL,
+    kind               TEXT NOT NULL DEFAULT '',
+    status             TEXT NOT NULL CHECK (status IN ('applied','dismissed','queued')),
+    action_type        TEXT NOT NULL DEFAULT '',
+    entity_type        TEXT NOT NULL DEFAULT '',
+    entity_id          TEXT NOT NULL DEFAULT '',
+    ai_assisted        INTEGER NOT NULL DEFAULT 0 CHECK (ai_assisted IN (0,1)),
+    model              TEXT NOT NULL DEFAULT '',
+    reason             TEXT NOT NULL DEFAULT '',
+    acted_by           TEXT NOT NULL DEFAULT '',
+    acted_by_name      TEXT NOT NULL DEFAULT '',
+    approval_action_id TEXT NOT NULL DEFAULT '',
+    acted_at           DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE counter_offers (
     id             TEXT PRIMARY KEY,
     tenant_id      TEXT NOT NULL,
@@ -352,7 +854,7 @@ CREATE TABLE customer_users (
     id TEXT PRIMARY KEY,
     customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')), client_id TEXT,
     UNIQUE(customer_id, user_id)
 );
 CREATE TABLE customers (
@@ -411,7 +913,7 @@ CREATE TABLE dispatch_offers (
     expires_at TIMESTAMP NOT NULL,
     responded_at TIMESTAMP,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+, response_channel TEXT, response_reason TEXT);
 CREATE TABLE dispatch_overrides (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL DEFAULT '1',
@@ -457,14 +959,28 @@ CREATE TABLE driver_advance_requests (
   decided_at    TIMESTAMP,
   settlement_id TEXT
 );
-CREATE TABLE driver_behaviour_events (
+CREATE TABLE driver_attendance (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    driver_id       TEXT NOT NULL,
+    attendance_date TEXT NOT NULL, -- YYYY-MM-DD
+    status          TEXT NOT NULL CHECK (status IN ('present','absent','leave','half_day','rest')),
+    source          TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','app')),
+    notes           TEXT NOT NULL DEFAULT '',
+    recorded_by     TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, driver_id, attendance_date),
+    FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
+);
+CREATE TABLE "driver_behaviour_events" (
     id          TEXT PRIMARY KEY,
     driver_id   TEXT NOT NULL,
     trip_id     TEXT,
     vehicle_id  TEXT,
     event_type  TEXT NOT NULL CHECK (event_type IN
                   ('speeding','harsh_braking','harsh_accel','idling','night_driving',
-                   'fuel_theft_suspicion','odometer_rollback')),
+                   'harsh_cornering','fuel_theft_suspicion','odometer_rollback')),
     severity    TEXT NOT NULL DEFAULT 'medium' CHECK (severity IN ('low','medium','high')),
     weight      REAL NOT NULL DEFAULT 1.0,
     metadata    TEXT NOT NULL DEFAULT '{}',
@@ -510,6 +1026,19 @@ CREATE TABLE driver_documents (
     created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (driver_id) REFERENCES drivers(id)
 );
+CREATE TABLE driver_duty_records (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    driver_id   TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('off_duty','sleeper','driving','on_duty_not_driving')),
+    source      TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','app','telematics')),
+    started_at  DATETIME NOT NULL,
+    location    TEXT NOT NULL DEFAULT '',
+    note        TEXT NOT NULL DEFAULT '',
+    created_by  TEXT NOT NULL DEFAULT '',
+    created_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (driver_id) REFERENCES drivers(id)
+);
 CREATE TABLE "driver_expenses" (
   id TEXT PRIMARY KEY,
   trip_id TEXT,
@@ -534,6 +1063,25 @@ CREATE TABLE "driver_expenses" (
   CHECK (verification_state IN ('manual','auto_verified','flagged')), flag_reason TEXT NOT NULL DEFAULT '', ocr_amount REAL, ocr_confidence REAL, tenant_id TEXT NOT NULL DEFAULT '1', provider_mode TEXT NOT NULL DEFAULT 'LIVE' CHECK (provider_mode IN ('LIVE', 'MOCK')),
   FOREIGN KEY (trip_id) REFERENCES trips(id),
   FOREIGN KEY (driver_id) REFERENCES drivers(id)
+);
+CREATE TABLE driver_gear_usage_daily (
+    id                    TEXT PRIMARY KEY,
+    tenant_id             TEXT NOT NULL,
+    driver_id             TEXT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+    usage_date            DATE NOT NULL,
+    trips_count           INTEGER NOT NULL DEFAULT 0 CHECK (trips_count >= 0),
+    distance_km           REAL NOT NULL DEFAULT 0 CHECK (distance_km >= 0),
+    shift_count           INTEGER NOT NULL DEFAULT 0 CHECK (shift_count >= 0),
+    upshift_count         INTEGER NOT NULL DEFAULT 0 CHECK (upshift_count >= 0),
+    downshift_count       INTEGER NOT NULL DEFAULT 0 CHECK (downshift_count >= 0),
+    gear_hunting_count    INTEGER NOT NULL DEFAULT 0 CHECK (gear_hunting_count >= 0),
+    over_rev_seconds      REAL NOT NULL DEFAULT 0 CHECK (over_rev_seconds >= 0),
+    idle_in_gear_seconds  REAL NOT NULL DEFAULT 0 CHECK (idle_in_gear_seconds >= 0),
+    optimal_band_pct      REAL CHECK (optimal_band_pct IS NULL OR optimal_band_pct BETWEEN 0 AND 100),
+    inefficiency_score    REAL NOT NULL DEFAULT 0 CHECK (inefficiency_score >= 0),
+    created_at            DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at            DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, driver_id, usage_date)
 );
 CREATE TABLE driver_identities (
     id TEXT PRIMARY KEY,
@@ -765,7 +1313,7 @@ CREATE TABLE "drivers" (
     notes               TEXT,
     created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at          DATETIME NOT NULL DEFAULT (datetime('now'))
-, tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, blocked INTEGER NOT NULL DEFAULT 0, blocked_reason TEXT, aadhaar TEXT, pan TEXT, bank_details TEXT, score REAL, tier TEXT, deactivated_at DATETIME, kyc_purged_at DATETIME);
+, tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, blocked INTEGER NOT NULL DEFAULT 0, blocked_reason TEXT, aadhaar TEXT, pan TEXT, bank_details TEXT, score REAL, tier TEXT, deactivated_at DATETIME, kyc_purged_at DATETIME, preferred_language TEXT NOT NULL DEFAULT 'en', coaching_opt_in INTEGER NOT NULL DEFAULT 0 CHECK (coaching_opt_in IN (0,1)), coaching_opt_in_at DATETIME);
 CREATE TABLE dtc_events (
     id          TEXT PRIMARY KEY,
     vehicle_id  TEXT NOT NULL,
@@ -813,6 +1361,23 @@ CREATE TABLE email_send_log (
     error      TEXT,
     created_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE engine_runtime_sessions (
+    id                   TEXT PRIMARY KEY,
+    tenant_id            TEXT NOT NULL,
+    machine_id           TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    driver_id            TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    facility_id          TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    engine_on_at         DATETIME NOT NULL,
+    engine_off_at        DATETIME,
+    engine_hours         REAL NOT NULL DEFAULT 0 CHECK (engine_hours >= 0),
+    idle_hours           REAL NOT NULL DEFAULT 0 CHECK (idle_hours >= 0),
+    fuel_consumed_litres REAL NOT NULL DEFAULT 0 CHECK (fuel_consumed_litres >= 0),
+    source               TEXT NOT NULL DEFAULT 'telemetry' CHECK (source IN ('telemetry','manual','backfill')),
+    created_at           DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at           DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (engine_off_at IS NULL OR engine_off_at >= engine_on_at),
+    CHECK (idle_hours <= engine_hours)
+);
 CREATE TABLE engine_state (
     vehicle_id          TEXT PRIMARY KEY,
     tenant_id           TEXT NOT NULL DEFAULT '1',
@@ -828,6 +1393,60 @@ CREATE TABLE engine_state (
     last_lng            REAL,
     updated_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
+);
+CREATE TABLE epod_exception_actions (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL REFERENCES tenants(id),
+    exception_id TEXT NOT NULL REFERENCES epod_exceptions(id) ON DELETE CASCADE,
+    action       TEXT NOT NULL CHECK (action IN (
+        'detected', 'acknowledged', 'request_repod', 'accept', 'dispute',
+        'write_off', 'dismiss', 'escalated', 'ai_summary', 'ai_proposal')),
+    reason       TEXT NOT NULL DEFAULT '',
+    actor        TEXT NOT NULL DEFAULT 'system',
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE epod_exceptions (
+    id                TEXT PRIMARY KEY,
+    tenant_id         TEXT NOT NULL REFERENCES tenants(id),
+    trip_id           TEXT NOT NULL DEFAULT '',
+    stop_id           TEXT NOT NULL DEFAULT '',
+    exception_type    TEXT NOT NULL CHECK (exception_type IN (
+        'missing_signature', 'missing_photo', 'duplicate_photo', 'otp_mismatch',
+        'gps_mismatch', 'timestamp_before_arrival', 'timestamp_excessive_delay',
+        'quantity_shortfall', 'duplicate_pod', 'suspicious_attachment')),
+    severity          TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+    status            TEXT NOT NULL DEFAULT 'open'
+                      CHECK (status IN ('open', 'acknowledged', 'resolved', 'dismissed')),
+    -- responsible party: driver (location/time), consignee (signature/short),
+    -- ops (duplicates/integrity).
+    assigned_to       TEXT NOT NULL CHECK (assigned_to IN ('driver', 'consignee', 'ops')),
+    evidence_json     TEXT NOT NULL DEFAULT '{}',
+    dedupe_key        TEXT NOT NULL,
+    pod_sha256        TEXT NOT NULL DEFAULT '',
+    signature_sha256  TEXT NOT NULL DEFAULT '',
+    sla_hours         INTEGER NOT NULL DEFAULT 24 CHECK (sla_hours > 0),
+    due_at            DATETIME,
+    escalated_at      DATETIME,
+    alert_id          TEXT,
+    resolution_action TEXT NOT NULL DEFAULT '',
+    resolution_reason TEXT NOT NULL DEFAULT '',
+    resolved_by       TEXT NOT NULL DEFAULT '',
+    resolved_at       DATETIME,
+    created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at        DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE equipment_site_assignments (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    machine_id  TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    facility_id TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    site_label  TEXT NOT NULL DEFAULT '',
+    active_from DATETIME NOT NULL DEFAULT (datetime('now')),
+    active_to   DATETIME,
+    assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    notes       TEXT NOT NULL DEFAULT '',
+    created_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (active_to IS NULL OR active_to >= active_from)
 );
 CREATE TABLE error_reports (
     id          TEXT PRIMARY KEY,
@@ -1062,6 +1681,69 @@ CREATE TABLE "files" (
     tenant_id       TEXT NOT NULL DEFAULT '1',
     created_at      DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE firmware_releases (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    device_model    TEXT NOT NULL,
+    version         TEXT NOT NULL,
+    package_url     TEXT NOT NULL DEFAULT '',
+    checksum_sha256 TEXT NOT NULL DEFAULT '',
+    package_bytes   INTEGER NOT NULL DEFAULT 0 CHECK (package_bytes >= 0),
+    release_notes   TEXT NOT NULL DEFAULT '',
+    mandatory       INTEGER NOT NULL DEFAULT 0 CHECK (mandatory IN (0,1)),
+    status          TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','PUBLISHED','REVOKED')),
+    published_at    DATETIME,
+    created_by      TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, device_model, version)
+);
+CREATE TABLE fota_campaigns (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    name             TEXT NOT NULL,
+    release_id       TEXT NOT NULL REFERENCES firmware_releases(id) ON DELETE CASCADE,
+    device_model     TEXT NOT NULL DEFAULT '',
+    status           TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','SCHEDULED','ACTIVE','PAUSED','COMPLETED','CANCELLED')),
+    rollout_percent  INTEGER NOT NULL DEFAULT 100 CHECK (rollout_percent BETWEEN 0 AND 100),
+    target_json      TEXT NOT NULL DEFAULT '{}',
+    scheduled_at     DATETIME,
+    started_at       DATETIME,
+    completed_at     DATETIME,
+    created_by       TEXT NOT NULL DEFAULT '',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE fota_job_events (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    job_id      TEXT NOT NULL REFERENCES fota_update_jobs(id) ON DELETE CASCADE,
+    event_type  TEXT NOT NULL,
+    from_status TEXT,
+    to_status   TEXT,
+    message     TEXT NOT NULL DEFAULT '',
+    details     TEXT NOT NULL DEFAULT '{}',
+    occurred_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    created_at  DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE fota_update_jobs (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    campaign_id  TEXT NOT NULL REFERENCES fota_campaigns(id) ON DELETE CASCADE,
+    device_id    TEXT NOT NULL REFERENCES telemetry_devices(id) ON DELETE CASCADE,
+    vehicle_id   TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    from_version TEXT NOT NULL DEFAULT '',
+    to_version   TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','DOWNLOADING','READY','INSTALLING','REBOOTING','SUCCESS','FAILED','ROLLED_BACK','CANCELLED')),
+    progress_pct INTEGER NOT NULL DEFAULT 0 CHECK (progress_pct BETWEEN 0 AND 100),
+    attempts     INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    last_error   TEXT NOT NULL DEFAULT '',
+    started_at   DATETIME,
+    finished_at  DATETIME,
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (campaign_id, device_id)
+);
 CREATE TABLE founder_audit (
     id              TEXT PRIMARY KEY,
     tenant_id       TEXT NOT NULL DEFAULT '1',
@@ -1166,6 +1848,32 @@ CREATE TABLE freight_audits (
     FOREIGN KEY (booking_id) REFERENCES bookings(id),
     FOREIGN KEY (rate_card_id) REFERENCES freight_rate_cards(id)
 );
+CREATE TABLE freight_document_verifications (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    doc_type        TEXT NOT NULL CHECK (doc_type IN ('invoice', 'ewaybill', 'lr', 'pod')),
+    document_number TEXT NOT NULL,
+    document_date   TEXT NOT NULL DEFAULT '',
+    party_gstin     TEXT NOT NULL DEFAULT '',
+    supplier_state  TEXT NOT NULL DEFAULT '',
+    vehicle_number  TEXT NOT NULL DEFAULT '',
+    driver_ref      TEXT NOT NULL DEFAULT '',
+    taxable_amount  REAL NOT NULL DEFAULT 0,
+    tax_amount      REAL NOT NULL DEFAULT 0,
+    line_total      REAL NOT NULL DEFAULT 0,
+    total_amount    REAL NOT NULL DEFAULT 0,
+    ewb_number      TEXT NOT NULL DEFAULT '',
+    ewb_date        TEXT NOT NULL DEFAULT '',
+    ewb_valid_until TEXT NOT NULL DEFAULT '',
+    attachment_hash TEXT NOT NULL DEFAULT '',
+    fingerprint     TEXT NOT NULL,
+    input_hash      TEXT NOT NULL,
+    verdict         TEXT NOT NULL CHECK (verdict IN ('PASS', 'SUSPECT', 'UNVERIFIED')),
+    external_status TEXT NOT NULL DEFAULT '',
+    findings_json   TEXT NOT NULL DEFAULT '[]',
+    submitted_by    TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE freight_rate_cards (
     id                      TEXT PRIMARY KEY,
     tenant_id               TEXT NOT NULL,
@@ -1184,7 +1892,7 @@ CREATE TABLE freight_rate_cards (
     effective_to            DATETIME,
     is_active               INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     created_at              DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at              DATETIME NOT NULL DEFAULT (datetime('now')), client_id TEXT,
     FOREIGN KEY (tenant_id) REFERENCES tenants(id),
     FOREIGN KEY (route_id) REFERENCES routes(id)
 );
@@ -1293,7 +2001,7 @@ CREATE TABLE fuel_issues (
     issued_at         DATETIME NOT NULL DEFAULT (datetime('now')),
     created_by        TEXT NOT NULL DEFAULT '',
     created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at        DATETIME NOT NULL DEFAULT (datetime('now')), engine_hours REAL,
     FOREIGN KEY (fuel_station_id) REFERENCES vehicles(id),
     FOREIGN KEY (pump_point_id) REFERENCES vehicle_measuring_points(id),
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id),
@@ -1309,6 +2017,40 @@ CREATE TABLE fuel_prices (
     petrol_price REAL NOT NULL DEFAULT 0,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE gear_inefficiency_flags (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    vehicle_id      TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    driver_id       TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    trip_id         TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    flag_type       TEXT NOT NULL CHECK (flag_type IN ('over_rev','lugging','gear_hunting','wrong_gear','excessive_downshift','idle_in_gear')),
+    severity        TEXT NOT NULL DEFAULT 'medium' CHECK (severity IN ('low','medium','high','critical')),
+    predicted_gear  INTEGER CHECK (predicted_gear IS NULL OR predicted_gear >= 0),
+    actual_gear     INTEGER CHECK (actual_gear IS NULL OR actual_gear >= 0),
+    confidence      REAL NOT NULL DEFAULT 1.0 CHECK (confidence BETWEEN 0 AND 1),
+    coaching_status TEXT NOT NULL DEFAULT 'open' CHECK (coaching_status IN ('open','acknowledged','coached','dismissed')),
+    coached_by      TEXT REFERENCES users(id) ON DELETE SET NULL,
+    coached_at      DATETIME,
+    notes           TEXT NOT NULL DEFAULT '',
+    detected_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE gear_shift_events (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    vehicle_id      TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    driver_id       TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    trip_id         TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    from_gear       INTEGER NOT NULL CHECK (from_gear >= 0),
+    to_gear         INTEGER NOT NULL CHECK (to_gear >= 0),
+    rpm             REAL CHECK (rpm IS NULL OR rpm >= 0),
+    speed_kmh       REAL CHECK (speed_kmh IS NULL OR speed_kmh >= 0),
+    engine_load_pct REAL CHECK (engine_load_pct IS NULL OR engine_load_pct BETWEEN 0 AND 100),
+    source          TEXT NOT NULL DEFAULT 'telemetry' CHECK (source IN ('telemetry','obd','manual','video')),
+    provider_msg_id TEXT,
+    occurred_at     DATETIME NOT NULL,
+    received_at     DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE geofence_events (
     id          TEXT PRIMARY KEY,
     tenant_id   TEXT NOT NULL DEFAULT '1',
@@ -1323,6 +2065,31 @@ CREATE TABLE geofence_events (
     longitude   REAL,
     details     TEXT,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE geofence_suggestions (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    name               TEXT NOT NULL DEFAULT '',
+    kind               TEXT NOT NULL DEFAULT 'depot'
+                       CHECK (kind IN ('pickup', 'drop', 'depot', 'restricted', 'no_entry')),
+    shape              TEXT NOT NULL DEFAULT 'circle'
+                       CHECK (shape IN ('circle', 'polygon')),
+    center_lat         REAL NOT NULL,
+    center_lng         REAL NOT NULL,
+    radius_m           REAL NOT NULL CHECK (radius_m > 0),
+    stop_count         INTEGER NOT NULL DEFAULT 0 CHECK (stop_count >= 0),
+    dwell_seconds      INTEGER NOT NULL DEFAULT 0 CHECK (dwell_seconds >= 0),
+    vehicle_count      INTEGER NOT NULL DEFAULT 0 CHECK (vehicle_count >= 0),
+    sample_vehicle_ids TEXT NOT NULL DEFAULT '',
+    first_seen         DATETIME,
+    last_seen          DATETIME,
+    status             TEXT NOT NULL DEFAULT 'pending'
+                       CHECK (status IN ('pending', 'approved', 'rejected')),
+    geofence_id        TEXT REFERENCES geofences(id) ON DELETE SET NULL,
+    reviewed_by        TEXT,
+    reviewed_at        DATETIME,
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE geofences (
     id          TEXT PRIMARY KEY,
@@ -1341,6 +2108,42 @@ CREATE TABLE geofences (
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE hire_slips (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    hire_slip_number TEXT NOT NULL,
+    trip_id          TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    vehicle_id       TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    broker_name      TEXT NOT NULL DEFAULT '',
+    broker_gstin     TEXT NOT NULL DEFAULT '',
+    broker_contact   TEXT NOT NULL DEFAULT '',
+    hire_rate        REAL NOT NULL DEFAULT 0 CHECK (hire_rate >= 0),
+    advance_amount   REAL NOT NULL DEFAULT 0 CHECK (advance_amount >= 0),
+    tds_rate         REAL NOT NULL DEFAULT 0 CHECK (tds_rate >= 0 AND tds_rate <= 100),
+    tds_amount       REAL NOT NULL DEFAULT 0 CHECK (tds_amount >= 0),
+    balance_amount   REAL NOT NULL DEFAULT 0,
+    status           TEXT NOT NULL DEFAULT 'DRAFT'
+                     CHECK (status IN ('DRAFT','ISSUED','SETTLED','CANCELLED')),
+    remarks          TEXT NOT NULL DEFAULT '',
+    created_by       TEXT NOT NULL DEFAULT '',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, hire_slip_number)
+);
+CREATE TABLE hos_violations (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    driver_id    TEXT NOT NULL,
+    rule         TEXT NOT NULL,
+    severity     TEXT NOT NULL DEFAULT 'medium' CHECK (severity IN ('low','medium','high')),
+    detail       TEXT NOT NULL DEFAULT '',
+    window_start DATETIME NOT NULL,
+    window_end   DATETIME NOT NULL,
+    detected_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','resolved')),
+    dedupe_key   TEXT NOT NULL,
+    FOREIGN KEY (driver_id) REFERENCES drivers(id)
+);
 CREATE TABLE hsn_sac_master (
     code        TEXT PRIMARY KEY,
     description TEXT NOT NULL,
@@ -1349,6 +2152,72 @@ CREATE TABLE hsn_sac_master (
     cess_rate   REAL NOT NULL DEFAULT 0,
     active      INTEGER NOT NULL DEFAULT 1,
     created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE import_jobs (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    template_id   TEXT REFERENCES import_templates(id) ON DELETE SET NULL,
+    entity_type   TEXT NOT NULL,
+    source_file   TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','parsing','validating','importing','completed','failed','cancelled')),
+    total_rows    INTEGER NOT NULL DEFAULT 0 CHECK (total_rows >= 0),
+    valid_rows    INTEGER NOT NULL DEFAULT 0 CHECK (valid_rows >= 0),
+    error_rows    INTEGER NOT NULL DEFAULT 0 CHECK (error_rows >= 0),
+    imported_rows INTEGER NOT NULL DEFAULT 0 CHECK (imported_rows >= 0),
+    error_message TEXT,
+    started_at    DATETIME,
+    finished_at   DATETIME,
+    created_by    TEXT NOT NULL DEFAULT '',
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE import_rows (
+    id                TEXT PRIMARY KEY,
+    tenant_id         TEXT NOT NULL,
+    job_id            TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+    row_number        INTEGER NOT NULL CHECK (row_number >= 1),
+    status            TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','valid','invalid','imported','skipped')),
+    raw_json          TEXT NOT NULL DEFAULT '{}',
+    normalized_json   TEXT,
+    validation_errors TEXT NOT NULL DEFAULT '[]',
+    entity_id         TEXT,
+    created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (job_id, row_number)
+);
+CREATE TABLE import_templates (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    file_format TEXT NOT NULL DEFAULT 'csv' CHECK (file_format IN ('csv','xlsx','json')),
+    column_map  TEXT NOT NULL DEFAULT '{}',
+    options_json TEXT NOT NULL DEFAULT '{}',
+    version     INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+    is_active   INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    created_by  TEXT NOT NULL DEFAULT '',
+    created_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, name, version)
+);
+CREATE TABLE in_cab_voice_queue (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    vehicle_id    TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    driver_id     TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    alert_id      TEXT REFERENCES alerts(id) ON DELETE SET NULL,
+    alert_code    TEXT NOT NULL DEFAULT '',
+    template_id   TEXT REFERENCES voice_alert_templates(id) ON DELETE SET NULL,
+    language      TEXT NOT NULL DEFAULT 'en',
+    rendered_text TEXT NOT NULL,
+    priority      TEXT NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW','NORMAL','HIGH','CRITICAL')),
+    status        TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','PLAYING','PLAYED','ACKED','EXPIRED','FAILED')),
+    dedupe_key    TEXT NOT NULL DEFAULT '',
+    scheduled_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    played_at     DATETIME,
+    acked_at      DATETIME,
+    expires_at    DATETIME,
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE incidents (
     id          TEXT PRIMARY KEY,
@@ -1360,6 +2229,99 @@ CREATE TABLE incidents (
     root_cause  TEXT NOT NULL DEFAULT '',
     created     TEXT NOT NULL,
     resolved_at TEXT
+);
+CREATE TABLE inspection_items (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    inspection_id    TEXT NOT NULL REFERENCES inspections(id) ON DELETE CASCADE,
+    template_item_id TEXT REFERENCES inspection_template_items(id) ON DELETE SET NULL,
+    seq              INTEGER NOT NULL CHECK (seq > 0),
+    label            TEXT NOT NULL,
+    item_type        TEXT NOT NULL DEFAULT 'pass_fail' CHECK (item_type IN ('pass_fail','yes_no','numeric','text','photo','signature')),
+    answer           TEXT NOT NULL DEFAULT '',
+    passed           INTEGER CHECK (passed IS NULL OR passed IN (0,1)),
+    severity         TEXT CHECK (severity IS NULL OR severity IN ('low','medium','high','critical')),
+    notes            TEXT NOT NULL DEFAULT '',
+    work_order_id    TEXT REFERENCES work_orders(id) ON DELETE SET NULL,
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (inspection_id, seq)
+);
+CREATE TABLE inspection_media (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    inspection_id      TEXT NOT NULL REFERENCES inspections(id) ON DELETE CASCADE,
+    inspection_item_id TEXT REFERENCES inspection_items(id) ON DELETE CASCADE,
+    file_url           TEXT NOT NULL,
+    media_type         TEXT NOT NULL DEFAULT 'photo' CHECK (media_type IN ('photo','video','signature','document','audio')),
+    captured_at        DATETIME,
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE inspection_template_items (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    template_id     TEXT NOT NULL REFERENCES inspection_templates(id) ON DELETE CASCADE,
+    seq             INTEGER NOT NULL CHECK (seq > 0),
+    label           TEXT NOT NULL,
+    item_type       TEXT NOT NULL DEFAULT 'pass_fail' CHECK (item_type IN ('pass_fail','yes_no','numeric','text','photo','signature')),
+    mandatory       INTEGER NOT NULL DEFAULT 1 CHECK (mandatory IN (0,1)),
+    photo_required  INTEGER NOT NULL DEFAULT 0 CHECK (photo_required IN (0,1)),
+    fail_severity   TEXT NOT NULL DEFAULT 'medium' CHECK (fail_severity IN ('low','medium','high','critical')),
+    help_text       TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (template_id, seq)
+);
+CREATE TABLE inspection_templates (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    name            TEXT NOT NULL,
+    asset_class     TEXT NOT NULL DEFAULT 'prime_mover' CHECK (asset_class IN ('prime_mover','trailer','equipment','bus','car','other')),
+    inspection_type TEXT NOT NULL DEFAULT 'pre_trip' CHECK (inspection_type IN ('pre_trip','post_trip','periodic','safety','incident','other')),
+    version         INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+    active          INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+    description     TEXT NOT NULL DEFAULT '',
+    created_by      TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, name, version)
+);
+CREATE TABLE inspections (
+    id                      TEXT PRIMARY KEY,
+    tenant_id               TEXT NOT NULL,
+    template_id             TEXT NOT NULL REFERENCES inspection_templates(id),
+    vehicle_id              TEXT NOT NULL REFERENCES vehicles(id),
+    driver_id               TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    trip_id                 TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    status                  TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','approved','rejected')),
+    result                  TEXT CHECK (result IS NULL OR result IN ('pass','fail','conditional')),
+    odometer_km             REAL CHECK (odometer_km IS NULL OR odometer_km >= 0),
+    engine_hours            REAL CHECK (engine_hours IS NULL OR engine_hours >= 0),
+    gps_lat                 REAL CHECK (gps_lat IS NULL OR gps_lat BETWEEN -90 AND 90),
+    gps_lng                 REAL CHECK (gps_lng IS NULL OR gps_lng BETWEEN -180 AND 180),
+    driver_signature_url    TEXT NOT NULL DEFAULT '',
+    inspector_signature_url TEXT NOT NULL DEFAULT '',
+    signed_at               DATETIME,
+    reviewed_by             TEXT REFERENCES users(id) ON DELETE SET NULL,
+    reviewed_at             DATETIME,
+    review_notes            TEXT NOT NULL DEFAULT '',
+    started_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    submitted_at            DATETIME,
+    created_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at              DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE integration_sync_states (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    adapter        TEXT NOT NULL,
+    entity         TEXT NOT NULL,
+    direction      TEXT NOT NULL CHECK (direction IN ('in','out')),
+    cursor         TEXT,
+    status         TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle','running','error','paused')),
+    last_synced_at DATETIME,
+    last_error     TEXT,
+    error_count    INTEGER NOT NULL DEFAULT 0 CHECK (error_count >= 0),
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, adapter, entity, direction)
 );
 CREATE TABLE invoice_line_items (
     id          TEXT PRIMARY KEY,
@@ -1409,10 +2371,43 @@ CREATE TABLE "invoices" (
     irn_ack_date   TEXT,
     signed_qr      TEXT,
     ewb_number     TEXT,
-    irn_cancelled_at TIMESTAMP,
+    irn_cancelled_at TIMESTAMP, client_id TEXT,
     FOREIGN KEY (booking_id) REFERENCES bookings(id),
     FOREIGN KEY (customer_id) REFERENCES customers(id),
     FOREIGN KEY (trip_id) REFERENCES trips(id)
+);
+CREATE TABLE journal_vouchers (
+    id                      TEXT PRIMARY KEY,
+    tenant_id               TEXT NOT NULL,
+    voucher_no              TEXT NOT NULL,
+    voucher_type            TEXT NOT NULL DEFAULT 'journal'
+                            CHECK (voucher_type IN ('journal', 'receipt', 'payment', 'contra', 'sales', 'purchase', 'reversal')),
+    source_table            TEXT,
+    source_id               TEXT,
+    entry_date              DATE NOT NULL,
+    period_id               TEXT REFERENCES accounting_periods(id) ON DELETE SET NULL,
+    status                  TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'posted', 'reversed', 'void')),
+    reversal_of_voucher_id  TEXT REFERENCES journal_vouchers(id) ON DELETE SET NULL,
+    posted_at               DATETIME,
+    posted_by               TEXT,
+    created_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, voucher_no)
+);
+CREATE TABLE ledger_posting_outbox (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    source_table    TEXT NOT NULL,
+    source_id       TEXT NOT NULL,
+    payload         TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'processing', 'done', 'failed')),
+    attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    claimed_at      DATETIME,
+    last_error      TEXT,
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE load_board_bids (
     id                      TEXT PRIMARY KEY,
@@ -1428,7 +2423,7 @@ CREATE TABLE load_board_bids (
     remarks                 TEXT,
     submitted_at            DATETIME NOT NULL DEFAULT (datetime('now')),
     decided_at              DATETIME
-);
+, vendor_id TEXT, vendor_user_id TEXT);
 CREATE TABLE load_board_listings (
     id                      TEXT PRIMARY KEY,
     tenant_id               TEXT NOT NULL,
@@ -1448,11 +2443,180 @@ CREATE TABLE load_board_listings (
     updated_at              DATETIME NOT NULL DEFAULT (datetime('now')),
     CHECK (sto_id IS NOT NULL OR booking_id IS NOT NULL)
 );
+CREATE TABLE load_plan_items (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    load_plan_id        TEXT NOT NULL REFERENCES load_plans(id) ON DELETE CASCADE,
+    handling_unit_code  TEXT NOT NULL DEFAULT '',
+    source_type         TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source_type IN ('BOOKING','STO','MANUAL')),
+    source_booking_id   TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+    source_sto_id       TEXT REFERENCES stock_transfer_orders(id) ON DELETE SET NULL,
+    material_code       TEXT NOT NULL DEFAULT '',
+    description         TEXT NOT NULL DEFAULT '',
+    length_mm           REAL NOT NULL DEFAULT 0 CHECK (length_mm >= 0),
+    width_mm            REAL NOT NULL DEFAULT 0 CHECK (width_mm >= 0),
+    height_mm           REAL NOT NULL DEFAULT 0 CHECK (height_mm >= 0),
+    weight_kg           REAL NOT NULL DEFAULT 0 CHECK (weight_kg >= 0),
+    position_x_mm       REAL NOT NULL DEFAULT 0,
+    position_y_mm       REAL NOT NULL DEFAULT 0,
+    position_z_mm       REAL NOT NULL DEFAULT 0,
+    rotation_deg        INTEGER NOT NULL DEFAULT 0 CHECK (rotation_deg >= 0 AND rotation_deg < 360),
+    stack_level         INTEGER NOT NULL DEFAULT 0 CHECK (stack_level >= 0),
+    unload_sequence     INTEGER NOT NULL DEFAULT 0 CHECK (unload_sequence >= 0),
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (source_booking_id IS NULL OR source_sto_id IS NULL)
+);
+CREATE TABLE load_plans (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    plan_number        TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'DRAFT'
+                       CHECK (status IN ('DRAFT','PLANNING','PLANNED','DISPATCHED','IN_TRANSIT','COMPLETED','CANCELLED')),
+    facility_id        TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    bay_code           TEXT NOT NULL DEFAULT '',
+    bay_length_mm      REAL CHECK (bay_length_mm IS NULL OR bay_length_mm > 0),
+    bay_width_mm       REAL CHECK (bay_width_mm IS NULL OR bay_width_mm > 0),
+    bay_height_mm      REAL CHECK (bay_height_mm IS NULL OR bay_height_mm > 0),
+    max_payload_kg     REAL CHECK (max_payload_kg IS NULL OR max_payload_kg > 0),
+    payload_weight_kg  REAL NOT NULL DEFAULT 0 CHECK (payload_weight_kg >= 0),
+    payload_volume_m3  REAL NOT NULL DEFAULT 0 CHECK (payload_volume_m3 >= 0),
+    utilization_pct    REAL NOT NULL DEFAULT 0 CHECK (utilization_pct BETWEEN 0 AND 100),
+    trip_id            TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    vehicle_id         TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    notes              TEXT NOT NULL DEFAULT '',
+    created_by         TEXT REFERENCES users(id) ON DELETE SET NULL,
+    planned_at         DATETIME,
+    dispatched_at      DATETIME,
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, plan_number)
+);
+CREATE TABLE loading_challans (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    challan_number  TEXT NOT NULL,
+    trip_id         TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    vehicle_id      TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    driver_id       TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    facility_id     TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    loaded_at       DATETIME,
+    handed_over_at  DATETIME,
+    handed_over_to  TEXT NOT NULL DEFAULT '',
+    received_by     TEXT NOT NULL DEFAULT '',
+    total_packages  INTEGER NOT NULL DEFAULT 0 CHECK (total_packages >= 0),
+    total_weight_kg REAL NOT NULL DEFAULT 0 CHECK (total_weight_kg >= 0),
+    status          TEXT NOT NULL DEFAULT 'DRAFT'
+                    CHECK (status IN ('DRAFT','LOADED','HANDED_OVER','CANCELLED')),
+    remarks         TEXT NOT NULL DEFAULT '',
+    created_by      TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, challan_number)
+);
 CREATE TABLE login_throttle (
     email_key    TEXT PRIMARY KEY,
     failures     INTEGER NOT NULL DEFAULT 0,
     locked_until DATETIME,
     updated_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE lorry_arrivals (
+    id                TEXT PRIMARY KEY,
+    tenant_id         TEXT NOT NULL,
+    arrival_number    TEXT NOT NULL,
+    trip_id           TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    vehicle_id        TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    facility_id       TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    yard_visit_id     TEXT REFERENCES yard_visits(id) ON DELETE SET NULL,
+    gate_pass_number  TEXT NOT NULL DEFAULT '',
+    reported_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    detention_start_at DATETIME,
+    expected_packages INTEGER NOT NULL DEFAULT 0 CHECK (expected_packages >= 0),
+    received_packages INTEGER NOT NULL DEFAULT 0 CHECK (received_packages >= 0),
+    shortage_packages INTEGER NOT NULL DEFAULT 0 CHECK (shortage_packages >= 0),
+    damaged_packages  INTEGER NOT NULL DEFAULT 0 CHECK (damaged_packages >= 0),
+    status            TEXT NOT NULL DEFAULT 'REPORTED'
+                      CHECK (status IN ('REPORTED','DETAINED','CLOSED','CANCELLED')),
+    remarks           TEXT NOT NULL DEFAULT '',
+    created_by        TEXT NOT NULL DEFAULT '',
+    created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, arrival_number)
+);
+CREATE TABLE low_fuel_alert_events (
+    id                   TEXT PRIMARY KEY,
+    tenant_id            TEXT NOT NULL,
+    vehicle_id           TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    alert_id             TEXT REFERENCES alerts(id) ON DELETE SET NULL,
+    driver_id            TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    trip_id              TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    event_type           TEXT NOT NULL CHECK (event_type IN ('raised','cleared','suppressed','sensor_fault','threshold_changed')),
+    fuel_level_pct       REAL CHECK (fuel_level_pct IS NULL OR fuel_level_pct BETWEEN 0 AND 100),
+    smoothed_level_pct   REAL CHECK (smoothed_level_pct IS NULL OR smoothed_level_pct BETWEEN 0 AND 100),
+    threshold_pct        REAL NOT NULL CHECK (threshold_pct BETWEEN 0 AND 100),
+    rearm_pct            REAL CHECK (rearm_pct IS NULL OR rearm_pct BETWEEN 0 AND 100),
+    tank_capacity_litres REAL CHECK (tank_capacity_litres IS NULL OR tank_capacity_litres > 0),
+    estimated_litres     REAL CHECK (estimated_litres IS NULL OR estimated_litres >= 0),
+    source               TEXT NOT NULL DEFAULT 'telemetry' CHECK (source IN ('telemetry','manual','backfill')),
+    latitude             REAL,
+    longitude            REAL,
+    details              TEXT NOT NULL DEFAULT '{}',
+    occurred_at          DATETIME NOT NULL,
+    created_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE low_fuel_alert_states (
+    vehicle_id         TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id          TEXT NOT NULL,
+    state              TEXT NOT NULL DEFAULT 'normal' CHECK (state IN ('normal','warning')),
+    smoothed_level_pct REAL CHECK (smoothed_level_pct IS NULL OR smoothed_level_pct BETWEEN 0 AND 100),
+    last_level_pct     REAL CHECK (last_level_pct IS NULL OR last_level_pct BETWEEN 0 AND 100),
+    last_level_raw     REAL,
+    level_unit         TEXT CHECK (level_unit IN ('percent','litres')),
+    consecutive_below  INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_below >= 0),
+    consecutive_above  INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_above >= 0),
+    below_since        DATETIME,
+    active_alert_id    TEXT UNIQUE REFERENCES alerts(id) ON DELETE SET NULL,
+    last_evaluated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE lr_trip_links (
+    tenant_id TEXT NOT NULL,
+    lr_id     TEXT NOT NULL REFERENCES lrs(id) ON DELETE CASCADE,
+    trip_id   TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    linked_by TEXT NOT NULL DEFAULT '',
+    linked_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (lr_id, trip_id)
+);
+CREATE TABLE lrs (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    lr_number           TEXT NOT NULL,
+    booking_id          TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+    loading_challan_id  TEXT REFERENCES loading_challans(id) ON DELETE SET NULL,
+    consignor_name      TEXT NOT NULL DEFAULT '',
+    consignor_gstin     TEXT NOT NULL DEFAULT '',
+    consignor_address   TEXT NOT NULL DEFAULT '',
+    consignee_name      TEXT NOT NULL DEFAULT '',
+    consignee_gstin     TEXT NOT NULL DEFAULT '',
+    consignee_address   TEXT NOT NULL DEFAULT '',
+    material_code       TEXT NOT NULL DEFAULT '',
+    material_description TEXT NOT NULL DEFAULT '',
+    packages            INTEGER NOT NULL DEFAULT 0 CHECK (packages >= 0),
+    weight_kg           REAL NOT NULL DEFAULT 0 CHECK (weight_kg >= 0),
+    declared_value      REAL NOT NULL DEFAULT 0 CHECK (declared_value >= 0),
+    freight_amount      REAL NOT NULL DEFAULT 0 CHECK (freight_amount >= 0),
+    freight_paid_by     TEXT NOT NULL DEFAULT 'TO_PAY'
+                        CHECK (freight_paid_by IN ('CONSIGNOR','CONSIGNEE','TO_PAY')),
+    eway_bill_number    TEXT NOT NULL DEFAULT '',
+    invoice_number      TEXT NOT NULL DEFAULT '',
+    vehicle_id          TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    driver_id           TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    status              TEXT NOT NULL DEFAULT 'DRAFT'
+                        CHECK (status IN ('DRAFT','ISSUED','IN_TRANSIT','DELIVERED','CANCELLED')),
+    remarks             TEXT NOT NULL DEFAULT '',
+    created_by          TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, lr_number)
 );
 CREATE TABLE maintenance_plans (
     id                    TEXT PRIMARY KEY,
@@ -1471,7 +2635,7 @@ CREATE TABLE maintenance_plans (
     next_due_date         DATETIME,
     status                TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
     created_at            DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at            DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at            DATETIME NOT NULL DEFAULT (datetime('now')), cycle_interval_hours REAL, last_scheduled_hours REAL, next_due_hours REAL,
     UNIQUE(tenant_id, plan_number)
 );
 CREATE TABLE maintenance_records (
@@ -1485,7 +2649,7 @@ CREATE TABLE maintenance_records (
     vendor        TEXT,
     notes         TEXT,
     recorded_by   TEXT,
-    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, tenant_id TEXT NOT NULL DEFAULT '1',
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, tenant_id TEXT NOT NULL DEFAULT '1', engine_hours REAL,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id),
     FOREIGN KEY (schedule_id) REFERENCES maintenance_schedules(id)
 );
@@ -1502,7 +2666,7 @@ CREATE TABLE maintenance_schedules (
     due_at        DATETIME,                           -- absolute date threshold
     active        INTEGER NOT NULL DEFAULT 1,
     created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, interval_hours REAL, last_done_hours REAL, due_hours REAL,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
 );
 CREATE TABLE money_ledger (
@@ -1517,7 +2681,7 @@ CREATE TABLE money_ledger (
     memo         TEXT,
     created_by   TEXT,
     created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+, voucher_id TEXT, account_id TEXT, line_no INTEGER, cost_center_type TEXT, cost_center_id TEXT);
 CREATE TABLE note_sequences (
     financial_year TEXT NOT NULL,
     tenant_id      TEXT NOT NULL,
@@ -1565,6 +2729,29 @@ CREATE TABLE ops_alerts (
     resolved_at     DATETIME,
     resolution_note TEXT,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE order_intake_staging (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    channel            TEXT NOT NULL CHECK (channel IN ('api', 'csv', 'email')),
+    external_reference TEXT NOT NULL DEFAULT '',
+    idempotency_key    TEXT NOT NULL,
+    content_hash       TEXT NOT NULL,
+    raw_payload        TEXT NOT NULL DEFAULT '{}',
+    mapping_json       TEXT NOT NULL DEFAULT '{}',
+    normalized_json    TEXT NOT NULL DEFAULT '{}',
+    status             TEXT NOT NULL DEFAULT 'received'
+                       CHECK (status IN ('received', 'validated', 'rejected', 'converted')),
+    errors_json        TEXT NOT NULL DEFAULT '[]',
+    booking_id         TEXT NOT NULL DEFAULT '',
+    reject_reason      TEXT NOT NULL DEFAULT '',
+    source_meta        TEXT NOT NULL DEFAULT '{}',
+    created_by         TEXT NOT NULL DEFAULT '',
+    received_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    validated_at       DATETIME,
+    converted_at       DATETIME,
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE outbox_events (
     id TEXT PRIMARY KEY,
@@ -1667,6 +2854,30 @@ CREATE TABLE parts (
     updated_at         DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id)
 );
+CREATE TABLE payment_requests (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    invoice_id     TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    customer_id    TEXT NOT NULL DEFAULT '',
+    channel        TEXT NOT NULL CHECK (channel IN ('email','whatsapp','sms')),
+    trigger_kind   TEXT NOT NULL DEFAULT 'manual'
+                   CHECK (trigger_kind IN ('manual','before_due','on_due','overdue')),
+    recipient      TEXT NOT NULL,
+    template       TEXT NOT NULL DEFAULT 'payment_request',
+    amount_minor   INTEGER NOT NULL DEFAULT 0 CHECK (amount_minor >= 0),
+    due_date       DATETIME,
+    dedupe_key     TEXT NOT NULL,
+    outbox_id      TEXT,
+    status         TEXT NOT NULL DEFAULT 'queued'
+                   CHECK (status IN ('queued','sent','failed','opened','paid','cancelled')),
+    provider_state TEXT NOT NULL DEFAULT '',
+    outcome        TEXT NOT NULL DEFAULT '',
+    sent_at        DATETIME,
+    resolved_at    DATETIME,
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, dedupe_key)
+);
 CREATE TABLE payments (
     id              TEXT PRIMARY KEY,
     invoice_id      TEXT NOT NULL,
@@ -1696,8 +2907,94 @@ CREATE TABLE payout_instructions (
     initiated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
     completed_at       DATETIME,
     created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now')), settlement_batch_id TEXT,
     FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
+);
+CREATE TABLE payroll_budgets (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    period     TEXT NOT NULL, -- YYYY-MM
+    category   TEXT NOT NULL CHECK (category IN ('driver_salary','fuel','maintenance','kharcha','other')),
+    amount     REAL NOT NULL DEFAULT 0 CHECK (amount >= 0),
+    notes      TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, period, category)
+);
+CREATE TABLE payroll_salary_lines (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    run_id     TEXT NOT NULL,
+    line_type  TEXT NOT NULL CHECK (line_type IN ('earning','deduction')),
+    component  TEXT NOT NULL DEFAULT '',
+    label      TEXT NOT NULL DEFAULT '',
+    amount     REAL NOT NULL, -- signed: earnings positive, deductions negative
+    ref_id     TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (run_id) REFERENCES payroll_salary_runs(id) ON DELETE CASCADE
+);
+CREATE TABLE payroll_salary_runs (
+    id                     TEXT PRIMARY KEY,
+    tenant_id              TEXT NOT NULL,
+    driver_id              TEXT NOT NULL,
+    period                 TEXT NOT NULL, -- YYYY-MM
+    structure_id           TEXT NOT NULL DEFAULT '',
+    base_amount            REAL NOT NULL DEFAULT 0,
+    per_day_amount         REAL NOT NULL DEFAULT 0,
+    per_km_amount          REAL NOT NULL DEFAULT 0,
+    days_in_month          INTEGER NOT NULL DEFAULT 0,
+    payable_days           REAL NOT NULL DEFAULT 0,
+    total_km               REAL NOT NULL DEFAULT 0,
+    bonus_amount           REAL NOT NULL DEFAULT 0,
+    penalties_deducted     REAL NOT NULL DEFAULT 0,
+    advances_deducted      REAL NOT NULL DEFAULT 0,
+    gross_amount           REAL NOT NULL DEFAULT 0,
+    total_deductions       REAL NOT NULL DEFAULT 0,
+    net_amount             REAL NOT NULL DEFAULT 0,
+    status                 TEXT NOT NULL DEFAULT 'draft'
+                           CHECK (status IN ('draft','pending_approval','approved','rejected','paid','failed')),
+    created_by             TEXT NOT NULL DEFAULT '',
+    submitted_at           DATETIME,
+    approved_by            TEXT NOT NULL DEFAULT '',
+    approved_at            DATETIME,
+    rejected_by            TEXT NOT NULL DEFAULT '',
+    rejected_at            DATETIME,
+    reject_reason          TEXT NOT NULL DEFAULT '',
+    payout_instruction_id  TEXT NOT NULL DEFAULT '',
+    paid_at                DATETIME,
+    payslip_json           TEXT NOT NULL DEFAULT '{}',
+    created_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, driver_id, period),
+    FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
+);
+CREATE TABLE payroll_salary_structures (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    driver_id      TEXT NOT NULL DEFAULT '', -- '' = tenant default
+    base_monthly   REAL NOT NULL DEFAULT 0 CHECK (base_monthly >= 0),
+    per_day        REAL NOT NULL DEFAULT 0 CHECK (per_day >= 0),
+    per_km         REAL NOT NULL DEFAULT 0 CHECK (per_km >= 0),
+    currency       TEXT NOT NULL DEFAULT 'INR',
+    effective_from TEXT NOT NULL DEFAULT '', -- YYYY-MM-DD
+    is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    created_by     TEXT NOT NULL DEFAULT '',
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, driver_id)
+);
+CREATE TABLE payroll_tripsheet_adjustments (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    driver_id  TEXT NOT NULL,
+    period     TEXT NOT NULL, -- YYYY-MM
+    kind       TEXT NOT NULL CHECK (kind IN ('bonus','deduction')),
+    amount     REAL NOT NULL CHECK (amount > 0),
+    reason     TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (driver_id) REFERENCES drivers(id) ON DELETE CASCADE
 );
 CREATE TABLE permissions (
@@ -1776,6 +3073,28 @@ CREATE TABLE planner_runs (
     created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
     committed_at DATETIME
 );
+CREATE TABLE pnl_ai_reports (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL DEFAULT '1',
+    title           TEXT NOT NULL DEFAULT '',
+    dimension       TEXT NOT NULL DEFAULT 'all',
+    from_date       DATE NOT NULL,
+    to_date         DATE NOT NULL,
+    filters_json    TEXT NOT NULL DEFAULT '{}',
+    snapshot_json   TEXT NOT NULL DEFAULT '{}',
+    snapshot_hash   TEXT NOT NULL,
+    model           TEXT NOT NULL DEFAULT '',
+    ai_available    INTEGER NOT NULL DEFAULT 0,
+    narrative       TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'pending_approval'
+                    CHECK (status IN ('pending_approval', 'approved', 'rejected')),
+    requested_by    TEXT NOT NULL DEFAULT '',
+    approved_by     TEXT NOT NULL DEFAULT '',
+    approved_at     DATETIME,
+    rejected_reason TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE pnl_daily (
     id              TEXT PRIMARY KEY,
     tenant_id       TEXT NOT NULL DEFAULT '1',
@@ -1792,6 +3111,26 @@ CREATE TABLE pnl_daily (
     vehicle_count   INTEGER NOT NULL DEFAULT 0,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (tenant_id, snapshot_date)
+);
+CREATE TABLE pnl_dimension_daily (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL DEFAULT '1',
+    snapshot_date    DATE NOT NULL,
+    dimension        TEXT NOT NULL CHECK (dimension IN ('route', 'vehicle')),
+    dimension_id     TEXT NOT NULL,
+    dimension_label  TEXT NOT NULL DEFAULT '',
+    revenue          REAL NOT NULL DEFAULT 0.0,
+    fuel_cost        REAL NOT NULL DEFAULT 0.0,
+    kharcha_cost     REAL NOT NULL DEFAULT 0.0,
+    settlement_cost  REAL NOT NULL DEFAULT 0.0,
+    toll_cost        REAL NOT NULL DEFAULT 0.0,
+    maintenance_cost REAL NOT NULL DEFAULT 0.0,
+    direct_cost      REAL NOT NULL DEFAULT 0.0,
+    margin           REAL NOT NULL DEFAULT 0.0,
+    trip_count       INTEGER NOT NULL DEFAULT 0,
+    created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, snapshot_date, dimension, dimension_id)
 );
 CREATE TABLE privacy_dsar_requests (
     id              TEXT PRIMARY KEY,
@@ -1814,6 +3153,28 @@ CREATE TABLE provider_events (
     processed_at      DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 );
+CREATE TABLE ptt_messages (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    vehicle_id       TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    device_id        TEXT REFERENCES telemetry_devices(id) ON DELETE SET NULL,
+    driver_id        TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    trip_id          TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    direction        TEXT NOT NULL CHECK (direction IN ('DRIVER_TO_DISPATCH','DISPATCH_TO_DRIVER')),
+    audio_url        TEXT NOT NULL DEFAULT '',
+    audio_bytes      INTEGER NOT NULL DEFAULT 0 CHECK (audio_bytes >= 0),
+    duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
+    transcript       TEXT NOT NULL DEFAULT '',
+    language         TEXT NOT NULL DEFAULT 'en',
+    priority         TEXT NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW','NORMAL','HIGH','URGENT')),
+    status           TEXT NOT NULL DEFAULT 'QUEUED' CHECK (status IN ('QUEUED','SENT','DELIVERED','PLAYED','FAILED','CANCELLED')),
+    idempotency_key  TEXT NOT NULL DEFAULT '',
+    sent_at          DATETIME,
+    delivered_at     DATETIME,
+    played_at        DATETIME,
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now'))
+, attempts INTEGER NOT NULL DEFAULT 0, eligible_after DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00', expires_at DATETIME);
 CREATE TABLE razorpay_orders (
     order_id     TEXT PRIMARY KEY,
     tenant_id    TEXT NOT NULL,
@@ -1821,6 +3182,34 @@ CREATE TABLE razorpay_orders (
     amount_paise INTEGER NOT NULL,
     currency     TEXT NOT NULL DEFAULT 'INR',
     created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE reconciliation_items (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    source        TEXT NOT NULL CHECK (source IN ('bank_statement','razorpay','tally','sap','manual','other')),
+    source_ref    TEXT NOT NULL,
+    direction     TEXT NOT NULL DEFAULT 'in' CHECK (direction IN ('in','out')),
+    amount_minor  INTEGER NOT NULL CHECK (amount_minor >= 0),
+    currency      TEXT NOT NULL DEFAULT 'INR',
+    occurred_at   DATETIME NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','proposed','matched','ignored','resolved')),
+    raw_json      TEXT NOT NULL DEFAULT '{}',
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE reconciliation_proposals (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    item_id       TEXT NOT NULL REFERENCES reconciliation_items(id) ON DELETE CASCADE,
+    confidence    REAL NOT NULL DEFAULT 0 CHECK (confidence BETWEEN 0 AND 1),
+    match_type    TEXT NOT NULL CHECK (match_type IN ('exact','fuzzy','rule','manual')),
+    status        TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','accepted','rejected','superseded')),
+    target_table  TEXT NOT NULL DEFAULT '',
+    target_id     TEXT NOT NULL DEFAULT '',
+    score_details TEXT NOT NULL DEFAULT '{}',
+    decided_by    TEXT NOT NULL DEFAULT '',
+    decided_at    DATETIME,
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE reefer_temperature_excursions (
     id                        TEXT PRIMARY KEY,
@@ -1914,7 +3303,7 @@ CREATE TABLE rfq_bids (
                        CHECK (status IN ('SUBMITTED', 'COUNTER_OFFERED', 'ACCEPTED', 'REJECTED', 'WITHDRAWN')),
     submitted_at       DATETIME NOT NULL DEFAULT (datetime('now')),
     decided_at         DATETIME,
-    decided_by         TEXT NOT NULL DEFAULT '',
+    decided_by         TEXT NOT NULL DEFAULT '', vendor_id TEXT, vendor_user_id TEXT,
     FOREIGN KEY (tenant_id) REFERENCES tenants(id)
 );
 CREATE TABLE rfqs (
@@ -2004,6 +3393,21 @@ CREATE TABLE rule_overrides (
     channels    TEXT,
     is_active   INTEGER NOT NULL DEFAULT 1,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+, tenant_id TEXT, entity_type TEXT NOT NULL DEFAULT 'vehicle', rearm_threshold REAL, debounce_samples INTEGER, recipients TEXT);
+CREATE TABLE secondary_job_daily_rollups (
+    tenant_id        TEXT NOT NULL,
+    rollup_date      DATE NOT NULL,
+    leg_type         TEXT NOT NULL DEFAULT 'primary',
+    job_count        INTEGER NOT NULL DEFAULT 0 CHECK (job_count >= 0),
+    completed_count  INTEGER NOT NULL DEFAULT 0 CHECK (completed_count >= 0),
+    distance_km      REAL NOT NULL DEFAULT 0 CHECK (distance_km >= 0),
+    expense_minor    INTEGER NOT NULL DEFAULT 0,
+    toll_minor       INTEGER NOT NULL DEFAULT 0,
+    settlement_minor INTEGER NOT NULL DEFAULT 0,
+    margin_minor     INTEGER NOT NULL DEFAULT 0,
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (tenant_id, rollup_date, leg_type)
 );
 CREATE TABLE sessions (
     id         TEXT PRIMARY KEY,
@@ -2014,6 +3418,35 @@ CREATE TABLE sessions (
     ip_address TEXT,
     created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE settlement_batch_lines (
+    id                     TEXT PRIMARY KEY,
+    tenant_id              TEXT NOT NULL,
+    batch_id               TEXT NOT NULL REFERENCES settlement_batches(id) ON DELETE CASCADE,
+    payout_instruction_id  TEXT REFERENCES payout_instructions(id) ON DELETE SET NULL,
+    source_type            TEXT NOT NULL DEFAULT 'payout_instruction' CHECK (source_type IN ('payout_instruction','invoice','expense','adjustment','other')),
+    source_ref             TEXT NOT NULL,
+    description            TEXT NOT NULL DEFAULT '',
+    amount_minor           INTEGER NOT NULL,
+    currency               TEXT NOT NULL DEFAULT 'INR',
+    created_at             DATETIME NOT NULL DEFAULT (datetime('now')), payout_mode TEXT NOT NULL DEFAULT 'IMPS', payout_vpa TEXT NOT NULL DEFAULT '',
+    UNIQUE (batch_id, source_ref)
+);
+CREATE TABLE settlement_batches (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    batch_number  TEXT NOT NULL,
+    provider      TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','processing','paid','partially_paid','failed','cancelled')),
+    currency      TEXT NOT NULL DEFAULT 'INR',
+    total_minor   INTEGER NOT NULL DEFAULT 0,
+    line_count    INTEGER NOT NULL DEFAULT 0 CHECK (line_count >= 0),
+    created_by    TEXT NOT NULL DEFAULT '',
+    submitted_at  DATETIME,
+    settled_at    DATETIME,
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, batch_number)
 );
 CREATE TABLE settlement_lines (
     id             TEXT PRIMARY KEY,
@@ -2043,6 +3476,41 @@ CREATE TABLE share_links (
     revoked_at         DATETIME,                      -- NULL = active
     FOREIGN KEY (trip_id) REFERENCES trips(id),
     FOREIGN KEY (created_by) REFERENCES users(id)
+);
+CREATE TABLE sim_positions (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    device_id       TEXT NOT NULL REFERENCES sim_tracking_devices(id) ON DELETE CASCADE,
+    vehicle_id      TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    driver_id       TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    source          TEXT NOT NULL CHECK (source IN ('cell_tower','wifi','gps_fallback','network','manual')),
+    latitude        REAL NOT NULL,
+    longitude       REAL NOT NULL,
+    accuracy_m      REAL CHECK (accuracy_m IS NULL OR accuracy_m >= 0),
+    mcc             TEXT,
+    mnc             TEXT,
+    lac             TEXT,
+    cell_id         TEXT,
+    signal_dbm      INTEGER,
+    provider_msg_id TEXT,
+    observed_at     DATETIME NOT NULL,
+    received_at     DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE sim_tracking_devices (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    kind         TEXT NOT NULL DEFAULT 'sim' CHECK (kind IN ('sim','gps_tracker','obd_dongle','mobile_app')),
+    imei         TEXT,
+    msisdn       TEXT,
+    iccid        TEXT,
+    carrier      TEXT NOT NULL DEFAULT '',
+    driver_id    TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    vehicle_id   TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    status       TEXT NOT NULL DEFAULT 'inventory' CHECK (status IN ('inventory','assigned','active','suspended','retired')),
+    activated_at DATETIME,
+    last_seen_at DATETIME,
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at   DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE stock_transfer_orders (
     id                      TEXT PRIMARY KEY,
@@ -2138,7 +3606,7 @@ CREATE TABLE telemetry_devices (
     last_seen_at       DATETIME,
     device_secret_hash TEXT,
     created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, device_model TEXT NOT NULL DEFAULT '', sim_mobile_number TEXT, sim_provider TEXT, sim_expiry_date DATE,
     FOREIGN KEY (vehicle_id)  REFERENCES vehicles(id),
     FOREIGN KEY (customer_id) REFERENCES customers(id)
 );
@@ -2304,6 +3772,44 @@ CREATE TABLE tenants (
     created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE tpms_latest_readings (
+    tenant_id   TEXT NOT NULL,
+    sensor_id   TEXT NOT NULL,
+    reading_id  TEXT NOT NULL REFERENCES tpms_readings(id) ON DELETE CASCADE,
+    observed_at DATETIME NOT NULL,
+    updated_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (tenant_id, sensor_id)
+);
+CREATE TABLE tpms_readings (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    sensor_id     TEXT NOT NULL,
+    tyre_id       TEXT REFERENCES tyres(id) ON DELETE SET NULL,
+    vehicle_id    TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    axle_position TEXT NOT NULL DEFAULT '',
+    pressure_kpa  REAL NOT NULL,
+    temp_c        REAL NOT NULL,
+    battery_pct   INTEGER CHECK (battery_pct IS NULL OR battery_pct BETWEEN 0 AND 100),
+    observed_at   DATETIME NOT NULL,
+    received_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE trailer_couplings (
+    id                       TEXT PRIMARY KEY,
+    tenant_id                TEXT NOT NULL,
+    trailer_id               TEXT NOT NULL REFERENCES vehicles(id),
+    prime_mover_id           TEXT NOT NULL REFERENCES vehicles(id),
+    status                   TEXT NOT NULL DEFAULT 'coupled' CHECK (status IN ('coupled','uncoupled')),
+    coupled_at               DATETIME NOT NULL DEFAULT (datetime('now')),
+    uncoupled_at             DATETIME,
+    prime_mover_odometer_km  REAL CHECK (prime_mover_odometer_km IS NULL OR prime_mover_odometer_km >= 0),
+    trailer_odometer_km      REAL CHECK (trailer_odometer_km IS NULL OR trailer_odometer_km >= 0),
+    uncoupled_odometer_km    REAL CHECK (uncoupled_odometer_km IS NULL OR uncoupled_odometer_km >= 0),
+    remarks                  TEXT NOT NULL DEFAULT '',
+    created_at               DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at               DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (trailer_id != prime_mover_id),
+    CHECK (uncoupled_at IS NULL OR uncoupled_at >= coupled_at)
+);
 CREATE TABLE trip_detentions (
     id               TEXT PRIMARY KEY,
     tenant_id        TEXT NOT NULL DEFAULT '1',
@@ -2395,7 +3901,7 @@ CREATE TABLE "trips" (
     status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'scheduled', 'assigned', 'started', 'reached_pickup', 'in_transit', 'delivered', 'completed', 'cancelled')),
     remarks       TEXT,
     created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at    DATETIME NOT NULL DEFAULT (datetime('now')), tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, started_at DATETIME, reached_pickup_at DATETIME, in_transit_at DATETIME, delivered_at DATETIME, completed_at DATETIME, eway_bill_ref TEXT, pod_url TEXT, final_settlement_amount REAL NOT NULL DEFAULT 0.0, pod_photo_url TEXT, pod_signature_url TEXT, pod_consignee_name TEXT, pod_consignee_phone TEXT, pod_otp_verified INTEGER NOT NULL DEFAULT 0, pod_captured_at DATETIME, pod_lat REAL, pod_lng REAL, pod_notes TEXT, estimated_margin REAL NOT NULL DEFAULT 0, fuel_consumed_liters REAL NOT NULL DEFAULT 0, toll_costs REAL NOT NULL DEFAULT 0, last_pnl_update DATETIME, fuel_cost_low REAL NOT NULL DEFAULT 0, fuel_cost_high REAL NOT NULL DEFAULT 0, margin_low REAL NOT NULL DEFAULT 0, margin_high REAL NOT NULL DEFAULT 0, pnl_confidence TEXT NOT NULL DEFAULT 'unavailable', fuel_cost_status TEXT NOT NULL DEFAULT 'pending_verification', pod_signature_data TEXT, pod_quantity_short REAL DEFAULT 0, pod_damage_qty REAL DEFAULT 0, pod_refusal_reason TEXT, pod_scan_value TEXT, pod_otp TEXT, pod_otp_expires_at TEXT, idempotency_key TEXT, close_odometer REAL, start_odometer REAL, gate_facility_id TEXT,
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now')), tenant_id TEXT DEFAULT '1' NOT NULL, version INTEGER NOT NULL DEFAULT 1, started_at DATETIME, reached_pickup_at DATETIME, in_transit_at DATETIME, delivered_at DATETIME, completed_at DATETIME, eway_bill_ref TEXT, pod_url TEXT, final_settlement_amount REAL NOT NULL DEFAULT 0.0, pod_photo_url TEXT, pod_signature_url TEXT, pod_consignee_name TEXT, pod_consignee_phone TEXT, pod_otp_verified INTEGER NOT NULL DEFAULT 0, pod_captured_at DATETIME, pod_lat REAL, pod_lng REAL, pod_notes TEXT, estimated_margin REAL NOT NULL DEFAULT 0, fuel_consumed_liters REAL NOT NULL DEFAULT 0, toll_costs REAL NOT NULL DEFAULT 0, last_pnl_update DATETIME, fuel_cost_low REAL NOT NULL DEFAULT 0, fuel_cost_high REAL NOT NULL DEFAULT 0, margin_low REAL NOT NULL DEFAULT 0, margin_high REAL NOT NULL DEFAULT 0, pnl_confidence TEXT NOT NULL DEFAULT 'unavailable', fuel_cost_status TEXT NOT NULL DEFAULT 'pending_verification', pod_signature_data TEXT, pod_quantity_short REAL DEFAULT 0, pod_damage_qty REAL DEFAULT 0, pod_refusal_reason TEXT, pod_scan_value TEXT, pod_otp TEXT, pod_otp_expires_at TEXT, idempotency_key TEXT, close_odometer REAL, start_odometer REAL, gate_facility_id TEXT, trailer_id TEXT REFERENCES vehicles(id), parent_trip_id TEXT, leg_type TEXT NOT NULL DEFAULT 'primary', leg_sequence INTEGER NOT NULL DEFAULT 1,
     FOREIGN KEY (booking_id) REFERENCES bookings(id),
     FOREIGN KEY (driver_id) REFERENCES drivers(id),
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id),
@@ -2437,6 +3943,61 @@ CREATE TABLE tyre_inspections (
     FOREIGN KEY (tenant_id) REFERENCES tenants(id),
     FOREIGN KEY (tyre_id) REFERENCES tyres(id),
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
+);
+CREATE TABLE tyre_pressure_specs (
+    tyre_id               TEXT PRIMARY KEY REFERENCES tyres(id) ON DELETE CASCADE,
+    tenant_id             TEXT NOT NULL,
+    sensor_id             TEXT,
+    recommended_kpa       REAL NOT NULL DEFAULT 690,
+    min_kpa               REAL,
+    max_temp_c            REAL NOT NULL DEFAULT 80,
+    offline_after_seconds INTEGER NOT NULL DEFAULT 86400 CHECK (offline_after_seconds > 0),
+    created_at            DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at            DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE tyre_rfid_readers (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    facility_id   TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    code          TEXT NOT NULL,
+    reader_type   TEXT NOT NULL DEFAULT 'fixed'
+                  CHECK (reader_type IN ('fixed', 'handheld', 'gate', 'mobile')),
+    serial_number TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'active'
+                  CHECK (status IN ('active', 'inactive', 'maintenance')),
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, code)
+);
+CREATE TABLE tyre_rfid_reads (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    reader_id       TEXT NOT NULL REFERENCES tyre_rfid_readers(id) ON DELETE CASCADE,
+    epc             TEXT NOT NULL,
+    tyre_id         TEXT REFERENCES tyres(id) ON DELETE SET NULL,
+    vehicle_id      TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    read_at         DATETIME NOT NULL,
+    direction       TEXT NOT NULL DEFAULT 'unknown'
+                    CHECK (direction IN ('in', 'out', 'unknown')),
+    rssi            INTEGER,
+    match_status    TEXT NOT NULL DEFAULT 'unmatched'
+                    CHECK (match_status IN ('matched', 'unmatched', 'mismatch', 'ignored')),
+    mismatch_reason TEXT,
+    alert_id        TEXT REFERENCES alerts(id) ON DELETE SET NULL,
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (reader_id, epc, read_at)
+);
+CREATE TABLE tyre_rfid_tags (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    tyre_id    TEXT NOT NULL REFERENCES tyres(id) ON DELETE CASCADE,
+    epc        TEXT NOT NULL,
+    tid        TEXT,
+    status     TEXT NOT NULL DEFAULT 'active'
+               CHECK (status IN ('active', 'retired')),
+    bound_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    unbound_at DATETIME,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE tyres (
     id                     TEXT PRIMARY KEY,
@@ -2516,11 +4077,31 @@ CREATE TABLE vehicle_claims (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE vehicle_commands (
+CREATE TABLE vehicle_command_events (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    command_id   TEXT NOT NULL REFERENCES vehicle_commands(id) ON DELETE CASCADE,
+    vehicle_id   TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    event_type   TEXT NOT NULL CHECK (event_type IN (
+        'requested', 'approved', 'rejected', 'dispatched', 'acknowledged',
+        'executed', 'failed', 'cancelled', 'expired', 'overridden'
+    )),
+    from_status  TEXT CHECK (from_status IS NULL OR from_status IN (
+        'pending', 'transmitted', 'acknowledged', 'executed', 'failed', 'cancelled'
+    )),
+    to_status    TEXT CHECK (to_status IS NULL OR to_status IN (
+        'pending', 'transmitted', 'acknowledged', 'executed', 'failed', 'cancelled'
+    )),
+    actor        TEXT NOT NULL DEFAULT '',
+    details_json TEXT NOT NULL DEFAULT '{}',
+    occurred_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE "vehicle_commands" (
     id                TEXT PRIMARY KEY,
     tenant_id         TEXT NOT NULL DEFAULT '1',
     vehicle_id        TEXT NOT NULL,
-    command_type      TEXT NOT NULL CHECK (command_type IN ('E_STOP', 'HOLD_POSITION', 'RESUME_MISSION', 'SET_SPEED_LIMIT', 'REROUTE', 'RETURN_TO_BASE')),
+    command_type      TEXT NOT NULL CHECK (command_type IN ('E_STOP', 'HOLD_POSITION', 'RESUME_MISSION', 'SET_SPEED_LIMIT', 'REROUTE', 'RETURN_TO_BASE', 'LOCKDOWN', 'UNLOCK')),
     parameters_json   TEXT NOT NULL DEFAULT '{}',
     status            TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'transmitted', 'acknowledged', 'executed', 'failed', 'cancelled')),
     issued_by         TEXT NOT NULL,
@@ -2528,6 +4109,20 @@ CREATE TABLE vehicle_commands (
     acknowledged_at   DATETIME,
     executed_at       DATETIME,
     error_message     TEXT,
+    reason_code       TEXT,
+    source_alert_id   TEXT,
+    request_mode      TEXT,
+    approval_status   TEXT,
+    approved_by       TEXT,
+    approved_at       DATETIME,
+    approval_note     TEXT,
+    dispatched_at     DATETIME,
+    attempt_count     INTEGER,
+    last_attempt_at   DATETIME,
+    device_command_id TEXT,
+    result_code       TEXT,
+    override_of_command_id TEXT,
+    expires_at        DATETIME,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
 );
 CREATE TABLE vehicle_compliance_documents (
@@ -2602,6 +4197,18 @@ CREATE TABLE vehicle_ev_telemetry_latest (
     last_sync_at              DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id)
 );
+CREATE TABLE vehicle_gear_profiles (
+    vehicle_id      TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id       TEXT NOT NULL,
+    gear_count      INTEGER NOT NULL DEFAULT 6 CHECK (gear_count BETWEEN 1 AND 24),
+    top_gear        INTEGER CHECK (top_gear IS NULL OR top_gear BETWEEN 1 AND 24),
+    optimal_rpm_min REAL CHECK (optimal_rpm_min IS NULL OR optimal_rpm_min >= 0),
+    optimal_rpm_max REAL CHECK (optimal_rpm_max IS NULL OR optimal_rpm_max >= 0),
+    over_rev_rpm    REAL CHECK (over_rev_rpm IS NULL OR over_rev_rpm >= 0),
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (optimal_rpm_min IS NULL OR optimal_rpm_max IS NULL OR optimal_rpm_max >= optimal_rpm_min)
+);
 CREATE TABLE vehicle_geofences (
     vehicle_id   TEXT NOT NULL,
     geofence_id  TEXT NOT NULL,
@@ -2629,6 +4236,30 @@ CREATE TABLE vehicle_latest_position (
     driver_id    TEXT,
     trip_id      TEXT, satellites INTEGER, battery_level REAL, external_voltage REAL, gsm_signal INTEGER, motion INTEGER, valid INTEGER NOT NULL DEFAULT 1,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
+);
+CREATE TABLE vehicle_load_profiles (
+    vehicle_id          TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id           TEXT NOT NULL,
+    cargo_length_mm     INTEGER CHECK (cargo_length_mm IS NULL OR cargo_length_mm > 0),
+    cargo_width_mm      INTEGER CHECK (cargo_width_mm IS NULL OR cargo_width_mm > 0),
+    cargo_height_mm     INTEGER CHECK (cargo_height_mm IS NULL OR cargo_height_mm > 0),
+    payload_capacity_kg REAL CHECK (payload_capacity_kg IS NULL OR payload_capacity_kg >= 0),
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE vehicle_lockdown_states (
+    vehicle_id        TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id         TEXT NOT NULL,
+    status            TEXT NOT NULL DEFAULT 'clear'
+                      CHECK (status IN ('clear', 'lock_requested', 'locked', 'unlock_requested', 'released')),
+    reason            TEXT NOT NULL DEFAULT '',
+    source_alert_id   TEXT REFERENCES alerts(id) ON DELETE SET NULL,
+    active_command_id TEXT REFERENCES vehicle_commands(id) ON DELETE SET NULL,
+    locked_at         DATETIME,
+    unlocked_at       DATETIME,
+    last_command_at   DATETIME,
+    created_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at        DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE vehicle_measurements (
   id TEXT PRIMARY KEY,
@@ -2659,6 +4290,14 @@ CREATE TABLE vehicle_measuring_points (
   description TEXT NOT NULL DEFAULT '',
   created_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE vehicle_ops_profiles (
+    vehicle_id    TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id     TEXT NOT NULL,
+    asset_class   TEXT NOT NULL DEFAULT 'prime_mover',
+    asset_subtype TEXT,
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now'))
+, engine_hours REAL NOT NULL DEFAULT 0);
 CREATE TABLE vehicle_ownership (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
@@ -2705,6 +4344,47 @@ CREATE TABLE vehicle_reefer_telemetry_latest (
     reefer_battery_v          REAL NOT NULL DEFAULT 12.6,
     has_active_excursion      INTEGER NOT NULL DEFAULT 0 CHECK (has_active_excursion IN (0, 1)),
     last_sync_at              DATETIME NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+CREATE TABLE vehicle_risk_scores (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    vehicle_id         TEXT NOT NULL,
+    score              INTEGER NOT NULL CHECK (score BETWEEN 0 AND 100),
+    band               TEXT NOT NULL CHECK (band IN ('low','medium','high','critical')),
+    factors            TEXT NOT NULL DEFAULT '[]', -- JSON [{key,label,weight,normalized,contribution,detail}]
+    recommended_action TEXT NOT NULL DEFAULT '',
+    computed_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, vehicle_id),
+    FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
+);
+CREATE TABLE vehicle_sim_latest_positions (
+    vehicle_id  TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id   TEXT NOT NULL,
+    device_id   TEXT REFERENCES sim_tracking_devices(id) ON DELETE SET NULL,
+    source      TEXT NOT NULL CHECK (source IN ('cell_tower','wifi','gps_fallback','network','manual')),
+    latitude    REAL NOT NULL,
+    longitude   REAL NOT NULL,
+    accuracy_m  REAL CHECK (accuracy_m IS NULL OR accuracy_m >= 0),
+    mcc         TEXT,
+    mnc         TEXT,
+    lac         TEXT,
+    cell_id     TEXT,
+    signal_dbm  INTEGER,
+    observed_at DATETIME NOT NULL,
+    updated_at  DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE vehicle_truck_profiles (
+    vehicle_id     TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    tenant_id      TEXT NOT NULL,
+    vehicle_class  TEXT NOT NULL DEFAULT 'truck_2axle',
+    axle_count     INTEGER NOT NULL DEFAULT 2 CHECK (axle_count BETWEEN 1 AND 12),
+    height_m       REAL NOT NULL DEFAULT 0 CHECK (height_m >= 0 AND height_m <= 6),
+    weight_kg      REAL NOT NULL DEFAULT 0 CHECK (weight_kg >= 0 AND weight_kg <= 100000),
+    length_m       REAL NOT NULL DEFAULT 0 CHECK (length_m >= 0 AND length_m <= 30),
+    hazmat_allowed INTEGER NOT NULL DEFAULT 0 CHECK (hazmat_allowed IN (0, 1)),
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id)
 );
 CREATE TABLE "vehicles" (
@@ -2772,6 +4452,60 @@ CREATE TABLE "vehicles" (
 , standard_kmpl REAL CHECK (standard_kmpl IS NULL OR standard_kmpl > 0),
     UNIQUE (tenant_id, registration_number)
 );
+CREATE TABLE vendor_documents (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL,
+    vendor_id           TEXT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+    document_type       TEXT NOT NULL
+                        CHECK (document_type IN ('GST_CERTIFICATE','PAN_CARD','TRANSPORT_LICENSE','INSURANCE','AGREEMENT','BANK_PROOF','OTHER')),
+    document_number     TEXT NOT NULL DEFAULT '',
+    file_url            TEXT NOT NULL DEFAULT '',
+    issued_at           DATE,
+    expires_at          DATE,
+    verification_status TEXT NOT NULL DEFAULT 'PENDING'
+                        CHECK (verification_status IN ('PENDING','VERIFIED','REJECTED','EXPIRED')),
+    verified_by         TEXT REFERENCES users(id) ON DELETE SET NULL,
+    verified_at         DATETIME,
+    rejection_reason    TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE vendor_users (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    vendor_id    TEXT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    portal_role  TEXT NOT NULL DEFAULT 'VIEWER'
+                 CHECK (portal_role IN ('OWNER','ADMIN','DISPATCHER','VIEWER','DRIVER')),
+    status       TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (vendor_id, user_id)
+);
+CREATE TABLE vendors (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    vendor_code        TEXT NOT NULL,
+    name               TEXT NOT NULL,
+    vendor_type        TEXT NOT NULL DEFAULT 'CARRIER'
+                       CHECK (vendor_type IN ('CARRIER','BROKER','SUPPLIER','WORKSHOP','OTHER')),
+    status             TEXT NOT NULL DEFAULT 'ACTIVE'
+                       CHECK (status IN ('ACTIVE','INACTIVE','SUSPENDED','BLACKLISTED','DELETED')),
+    blacklist_reason   TEXT NOT NULL DEFAULT '',
+    blacklisted_at     DATETIME,
+    contact_person     TEXT NOT NULL DEFAULT '',
+    contact_email      TEXT NOT NULL DEFAULT '',
+    contact_phone      TEXT NOT NULL DEFAULT '',
+    gstin              TEXT NOT NULL DEFAULT '',
+    pan                TEXT NOT NULL DEFAULT '',
+    address            TEXT NOT NULL DEFAULT '',
+    city               TEXT NOT NULL DEFAULT '',
+    state              TEXT NOT NULL DEFAULT '',
+    pincode            TEXT NOT NULL DEFAULT '',
+    created_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at         DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, vendor_code)
+);
 CREATE TABLE verification_attempts (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
@@ -2784,6 +4518,68 @@ CREATE TABLE verification_attempts (
     completed_at DATETIME,
     failure_code TEXT,
     failure_reason TEXT
+);
+CREATE TABLE video_evidence (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    event_id            TEXT NOT NULL,
+    vehicle_id          TEXT NOT NULL DEFAULT '',
+    driver_id           TEXT,
+    trip_id             TEXT,
+    event_type          TEXT NOT NULL DEFAULT '',
+    severity            TEXT NOT NULL DEFAULT '',
+    event_time          DATETIME,
+    clip_url            TEXT NOT NULL DEFAULT '',
+    thumbnail_url       TEXT NOT NULL DEFAULT '',
+    clip_sha256         TEXT NOT NULL DEFAULT '',
+    thumbnail_sha256    TEXT NOT NULL DEFAULT '',
+    snapshot_sha256     TEXT NOT NULL DEFAULT '',
+    hash_scope          TEXT NOT NULL DEFAULT 'REFERENCE' CHECK (hash_scope IN ('REFERENCE')),
+    retention_class     TEXT NOT NULL DEFAULT 'EVIDENCE' CHECK (retention_class IN ('EVIDENCE', 'LEGAL_HOLD', 'INSURANCE', 'AUTHORITY')),
+    legal_hold          INTEGER NOT NULL DEFAULT 0 CHECK (legal_hold IN (0, 1)),
+    legal_hold_reason   TEXT NOT NULL DEFAULT '',
+    legal_hold_by       TEXT NOT NULL DEFAULT '',
+    legal_hold_at       DATETIME,
+    chain_head_hash     TEXT NOT NULL DEFAULT '',
+    created_by          TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (event_id)
+);
+CREATE TABLE video_evidence_chain (
+    id                  TEXT PRIMARY KEY,
+    evidence_id         TEXT NOT NULL REFERENCES video_evidence(id) ON DELETE CASCADE,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    seq                 INTEGER NOT NULL CHECK (seq > 0),
+    action              TEXT NOT NULL,
+    actor               TEXT NOT NULL DEFAULT '',
+    detail              TEXT NOT NULL DEFAULT '',
+    prev_hash           TEXT NOT NULL,
+    hash                TEXT NOT NULL,
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (evidence_id, seq)
+);
+CREATE TABLE video_evidence_exports (
+    id                  TEXT PRIMARY KEY,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    evidence_ids        TEXT NOT NULL,
+    format              TEXT NOT NULL DEFAULT 'ZIP' CHECK (format IN ('ZIP')),
+    manifest_sha256     TEXT NOT NULL,
+    archive_sha256      TEXT NOT NULL,
+    exported_by         TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE video_face_match_assessments (
+    event_id            TEXT PRIMARY KEY REFERENCES video_safety_events(id) ON DELETE CASCADE,
+    tenant_id           TEXT NOT NULL REFERENCES tenants(id),
+    driver_id           TEXT,
+    trip_id             TEXT,
+    trip_driver_id      TEXT,
+    driver_mismatch     INTEGER NOT NULL DEFAULT 0 CHECK (driver_mismatch IN (0, 1)),
+    reason              TEXT NOT NULL DEFAULT '',
+    face_embedding      TEXT,
+    face_embedding_dim  INTEGER NOT NULL DEFAULT 0 CHECK (face_embedding_dim >= 0),
+    face_embedding_model TEXT NOT NULL DEFAULT '',
+    created_at          DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE video_livestream_sessions (
     id                        TEXT PRIMARY KEY,
@@ -2824,8 +4620,80 @@ CREATE TABLE video_safety_events (
     reviewed_by               TEXT NOT NULL DEFAULT '',
     reviewed_at               DATETIME,
     created_at                DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at                DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at                DATETIME NOT NULL DEFAULT (datetime('now')), gaze_zone TEXT, head_yaw_deg REAL
+    CHECK (head_yaw_deg IS NULL OR head_yaw_deg BETWEEN -180.0 AND 180.0), head_pitch_deg REAL
+    CHECK (head_pitch_deg IS NULL OR head_pitch_deg BETWEEN -90.0 AND 90.0), head_roll_deg REAL
+    CHECK (head_roll_deg IS NULL OR head_roll_deg BETWEEN -180.0 AND 180.0), gaze_off_road_seconds REAL
+    CHECK (gaze_off_road_seconds IS NULL OR gaze_off_road_seconds >= 0), distraction_confidence REAL
+    CHECK (distraction_confidence IS NULL OR distraction_confidence BETWEEN 0.0 AND 1.0),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+CREATE TABLE voice_alert_templates (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    alert_code    TEXT NOT NULL,
+    language      TEXT NOT NULL DEFAULT 'en',
+    title         TEXT NOT NULL DEFAULT '',
+    body_template TEXT NOT NULL,
+    tts_voice     TEXT NOT NULL DEFAULT '',
+    priority      TEXT NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW','NORMAL','HIGH','CRITICAL')),
+    enabled       INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, alert_code, language)
+);
+CREATE TABLE voice_escalation_levels (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    alert_type    TEXT NOT NULL,
+    severity      TEXT NOT NULL DEFAULT 'warning' CHECK (severity IN ('info','warning','critical')),
+    level         INTEGER NOT NULL CHECK (level > 0),
+    after_seconds INTEGER NOT NULL CHECK (after_seconds >= 0),
+    action        TEXT NOT NULL DEFAULT 'VOICE' CHECK (action IN ('VOICE','NOTIFY','CALL','SMS','ESCALATE')),
+    template_id   TEXT REFERENCES voice_alert_templates(id) ON DELETE SET NULL,
+    target_role   TEXT NOT NULL DEFAULT 'dispatcher',
+    enabled       INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+    created_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at    DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, alert_type, severity, level)
+);
+CREATE TABLE voice_escalation_log (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    alert_id       TEXT REFERENCES alerts(id) ON DELETE SET NULL,
+    level_id       TEXT REFERENCES voice_escalation_levels(id) ON DELETE SET NULL,
+    level          INTEGER NOT NULL CHECK (level > 0),
+    driver_id      TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    vehicle_id     TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    language       TEXT NOT NULL DEFAULT 'en',
+    action         TEXT NOT NULL DEFAULT 'VOICE' CHECK (action IN ('VOICE','NOTIFY','CALL','SMS','ESCALATE')),
+    status         TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','SENT','PLAYED','ACKED','FAILED','SKIPPED')),
+    voice_queue_id TEXT REFERENCES in_cab_voice_queue(id) ON DELETE SET NULL,
+    details        TEXT NOT NULL DEFAULT '{}',
+    triggered_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE weigh_tickets (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    facility_id     TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    visit_id        TEXT REFERENCES yard_visits(id) ON DELETE SET NULL,
+    vehicle_id      TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    trip_id         TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    ticket_number   TEXT NOT NULL,
+    external_ref    TEXT,
+    gross_weight_kg REAL NOT NULL CHECK (gross_weight_kg > 0),
+    tare_weight_kg  REAL NOT NULL DEFAULT 0 CHECK (tare_weight_kg >= 0),
+    net_weight_kg   REAL NOT NULL CHECK (net_weight_kg >= 0),
+    tolerance_kg    REAL NOT NULL DEFAULT 0 CHECK (tolerance_kg >= 0),
+    uom             TEXT NOT NULL DEFAULT 'KG' CHECK (uom IN ('KG','TO')),
+    weighed_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    weighed_by      TEXT REFERENCES users(id) ON DELETE SET NULL,
+    notes           TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, ticket_number),
+    CHECK (gross_weight_kg >= tare_weight_kg),
+    CHECK (ABS(net_weight_kg - (gross_weight_kg - tare_weight_kg)) <= tolerance_kg)
 );
 CREATE TABLE work_orders (
     id             TEXT PRIMARY KEY,
@@ -2844,7 +4712,7 @@ CREATE TABLE work_orders (
     due_at         DATETIME,
     closed_at      DATETIME,
     created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
-    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')), plan_id TEXT REFERENCES maintenance_plans(id), due_km REAL,
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now')), plan_id TEXT REFERENCES maintenance_plans(id), due_km REAL, due_hours REAL,
     FOREIGN KEY (vehicle_id) REFERENCES vehicles(id),
     FOREIGN KEY (schedule_id) REFERENCES maintenance_schedules(id),
     FOREIGN KEY (trip_id) REFERENCES trips(id)
@@ -2854,14 +4722,156 @@ CREATE TABLE worker_leases (
     holder     TEXT NOT NULL,
     expires_at INTEGER NOT NULL
 );
+CREATE TABLE workflow_decisions (
+    id              TEXT PRIMARY KEY,
+    tenant_id       TEXT NOT NULL,
+    instance_id     TEXT NOT NULL REFERENCES workflow_instances(id) ON DELETE CASCADE,
+    step_id         TEXT NOT NULL REFERENCES workflow_steps(id) ON DELETE CASCADE,
+    decision        TEXT NOT NULL CHECK (decision IN ('APPROVE','REJECT','RETURN')),
+    decider_user_id TEXT NOT NULL REFERENCES users(id),
+    comments        TEXT NOT NULL DEFAULT '',
+    decided_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (instance_id, step_id, decider_user_id)
+);
+CREATE TABLE workflow_definitions (
+    id             TEXT PRIMARY KEY,
+    tenant_id      TEXT NOT NULL,
+    name           TEXT NOT NULL DEFAULT '',
+    document_type  TEXT NOT NULL
+                   CHECK (document_type IN ('BOOKING','TRIP','INVOICE','PAYMENT','EXPENSE','STO','LOAD_PLAN','PURCHASE_ORDER','VENDOR','OTHER')),
+    facility_id    TEXT REFERENCES facilities(id) ON DELETE CASCADE,
+    version        INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+    is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    description    TEXT NOT NULL DEFAULT '',
+    created_by     TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at     DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at     DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE workflow_instances (
+    id                     TEXT PRIMARY KEY,
+    tenant_id              TEXT NOT NULL,
+    workflow_definition_id TEXT NOT NULL REFERENCES workflow_definitions(id),
+    document_type          TEXT NOT NULL,
+    document_id            TEXT NOT NULL,
+    facility_id            TEXT REFERENCES facilities(id) ON DELETE SET NULL,
+    status                 TEXT NOT NULL DEFAULT 'PENDING'
+                           CHECK (status IN ('PENDING','IN_PROGRESS','APPROVED','REJECTED','CANCELLED')),
+    current_step_id        TEXT REFERENCES workflow_steps(id) ON DELETE SET NULL,
+    maker_user_id          TEXT REFERENCES users(id) ON DELETE SET NULL,
+    started_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    completed_at           DATETIME,
+    created_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at             DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE workflow_steps (
+    id                     TEXT PRIMARY KEY,
+    tenant_id              TEXT NOT NULL,
+    workflow_definition_id TEXT NOT NULL REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+    step_order             INTEGER NOT NULL CHECK (step_order >= 1),
+    name                   TEXT NOT NULL DEFAULT '',
+    approver_role          TEXT,
+    approver_user_id       TEXT REFERENCES users(id) ON DELETE SET NULL,
+    required_approvals     INTEGER NOT NULL DEFAULT 1 CHECK (required_approvals >= 1),
+    is_maker_step          INTEGER NOT NULL DEFAULT 0 CHECK (is_maker_step IN (0,1)),
+    sla_hours              INTEGER CHECK (sla_hours IS NULL OR sla_hours > 0),
+    created_at             DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (workflow_definition_id, step_order),
+    CHECK (approver_role IS NOT NULL OR approver_user_id IS NOT NULL)
+);
+CREATE TABLE yard_gate_events (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    facility_id      TEXT NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
+    visit_id         TEXT REFERENCES yard_visits(id) ON DELETE SET NULL,
+    vehicle_id       TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    driver_id        TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    event_type       TEXT NOT NULL
+                     CHECK (event_type IN ('ENTRY','EXIT','DENIED','MANUAL_OVERRIDE')),
+    gate_code        TEXT NOT NULL DEFAULT '',
+    gate_pass_number TEXT NOT NULL DEFAULT '',
+    occurred_at      DATETIME NOT NULL DEFAULT (datetime('now')),
+    recorded_by      TEXT REFERENCES users(id) ON DELETE SET NULL,
+    notes            TEXT NOT NULL DEFAULT '',
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE yard_slot_assignments (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    slot_id      TEXT NOT NULL REFERENCES yard_slots(id) ON DELETE CASCADE,
+    visit_id     TEXT REFERENCES yard_visits(id) ON DELETE SET NULL,
+    vehicle_id   TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    assigned_at  DATETIME NOT NULL DEFAULT (datetime('now')),
+    released_at  DATETIME,
+    assigned_by  TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at   DATETIME NOT NULL DEFAULT (datetime('now')),
+    CHECK (released_at IS NULL OR released_at >= assigned_at)
+);
+CREATE TABLE yard_slots (
+    id                    TEXT PRIMARY KEY,
+    tenant_id             TEXT NOT NULL,
+    facility_id           TEXT NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
+    slot_code             TEXT NOT NULL,
+    zone                  TEXT NOT NULL DEFAULT '',
+    slot_type             TEXT NOT NULL DEFAULT 'PARKING'
+                          CHECK (slot_type IN ('PARKING','LOADING','UNLOADING','STAGING','WEIGHBRIDGE','MAINTENANCE','QUARANTINE')),
+    status                TEXT NOT NULL DEFAULT 'AVAILABLE'
+                          CHECK (status IN ('AVAILABLE','BLOCKED','MAINTENANCE')),
+    max_vehicle_length_mm REAL CHECK (max_vehicle_length_mm IS NULL OR max_vehicle_length_mm > 0),
+    notes                 TEXT NOT NULL DEFAULT '',
+    created_at            DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at            DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, facility_id, slot_code)
+);
+CREATE TABLE yard_visits (
+    id               TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    facility_id      TEXT NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
+    vehicle_id       TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    driver_id        TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+    trip_id          TEXT REFERENCES trips(id) ON DELETE SET NULL,
+    booking_id       TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+    purpose          TEXT NOT NULL DEFAULT 'OTHER'
+                     CHECK (purpose IN ('LOADING','UNLOADING','PARKING','MAINTENANCE','WEIGHING','OTHER')),
+    status           TEXT NOT NULL DEFAULT 'OPEN'
+                     CHECK (status IN ('OPEN','CLOSED','CANCELLED')),
+    gate_pass_number TEXT NOT NULL DEFAULT '',
+    entered_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    exited_at        DATETIME,
+    created_at       DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at       DATETIME NOT NULL DEFAULT (datetime('now'))
+);
 
 CREATE INDEX idx_access_reviews_tenant_due
     ON access_reviews(tenant_id, status, due_at);
 CREATE INDEX idx_accmap_entity ON accounting_mapping(entity_type, entity_id);
+CREATE INDEX idx_account_balances_period
+    ON account_balances (period_id, account_id);
+CREATE INDEX idx_account_heads_parent
+    ON account_heads (parent_id);
+CREATE INDEX idx_account_heads_tenant_type
+    ON account_heads (tenant_id, account_type, is_active);
+CREATE INDEX idx_accounting_gl_rule_tenant
+    ON accounting_gl_rule (tenant_id, event_type);
+CREATE INDEX idx_accounting_mapping_tenant_external
+    ON accounting_mapping (tenant_id, external_type);
+CREATE INDEX idx_accounting_periods_tenant_status
+    ON accounting_periods (tenant_id, status, start_date DESC);
 CREATE INDEX idx_accsync_idem ON accounting_sync_log(idempotency_key);
 CREATE INDEX idx_accsync_status ON accounting_sync_log(status);
 CREATE INDEX idx_accsync_tenant_status
     ON accounting_sync_log (tenant_id, status, created_at);
+CREATE INDEX idx_address_book_customer
+    ON address_book_entries (customer_id);
+CREATE INDEX idx_address_book_facility
+    ON address_book_entries (facility_id);
+CREATE INDEX idx_address_book_tags_tag
+    ON address_book_tags (tag);
+CREATE INDEX idx_address_book_tenant_party
+    ON address_book_entries (tenant_id, party_type, is_active);
+CREATE INDEX idx_address_book_usage_context
+    ON address_book_usage_events (context_type, context_id);
+CREATE INDEX idx_address_book_usage_entry
+    ON address_book_usage_events (entry_id, used_at DESC);
 CREATE INDEX idx_advances_driver_status
   ON driver_advance_requests(driver_id, status);
 CREATE INDEX idx_advances_settlement
@@ -2890,11 +4900,101 @@ CREATE UNIQUE INDEX idx_bookings_idempotency
 CREATE INDEX idx_bookings_pickup_facility
     ON bookings(tenant_id, pickup_facility_id) WHERE pickup_facility_id IS NOT NULL;
 CREATE INDEX idx_bookings_tenant ON bookings(tenant_id);
+CREATE INDEX idx_bookings_tenant_client ON bookings (tenant_id, client_id);
 CREATE INDEX idx_bookings_tenant_status_pickup
     ON bookings(tenant_id, status, pickup_date DESC);
 CREATE INDEX idx_breach_incidents_detected_at ON breach_incidents(detected_at);
 CREATE INDEX idx_breach_incidents_tenant_status
     ON breach_incidents(tenant_id, status);
+CREATE INDEX idx_call_attempts_tenant_time
+    ON call_attempts (tenant_id, started_at DESC);
+CREATE INDEX idx_call_jobs_dispatch_offer
+    ON call_jobs (dispatch_offer_id);
+CREATE INDEX idx_call_jobs_queue
+    ON call_jobs (status, next_attempt_at);
+CREATE INDEX idx_call_jobs_tenant_created
+    ON call_jobs (tenant_id, created_at DESC);
+CREATE INDEX idx_cargo_lock_devices_tenant_status
+    ON cargo_lock_devices (tenant_id, status);
+CREATE INDEX idx_cargo_lock_devices_vehicle
+    ON cargo_lock_devices (vehicle_id);
+CREATE INDEX idx_cargo_lock_events_lock_time
+    ON cargo_lock_events (lock_id, occurred_at DESC);
+CREATE INDEX idx_cargo_lock_events_vehicle_time
+    ON cargo_lock_events (vehicle_id, occurred_at DESC);
+CREATE INDEX idx_cargo_lock_rules_lock
+    ON cargo_lock_unlock_rules (lock_id, enabled);
+CREATE INDEX idx_client_contacts_client ON client_contacts (tenant_id, client_id);
+CREATE INDEX idx_client_contracts_client_validity
+    ON client_contracts (tenant_id, client_id, valid_from, valid_to);
+CREATE INDEX idx_clients_tenant_status ON clients (tenant_id, status);
+CREATE INDEX idx_coaching_assets_locale
+    ON coaching_module_assets (tenant_id, locale);
+CREATE INDEX idx_coaching_assets_module
+    ON coaching_module_assets (tenant_id, module_id, asset_type);
+CREATE INDEX idx_coaching_assignments_driver
+    ON coaching_assignments (tenant_id, driver_id, status);
+CREATE INDEX idx_coaching_assignments_driver_created
+    ON coaching_assignments (tenant_id, driver_id, created_at);
+CREATE INDEX idx_coaching_assignments_due
+    ON coaching_assignments (status, due_at);
+CREATE INDEX idx_coaching_assignments_module
+    ON coaching_assignments (tenant_id, module_id, status);
+CREATE INDEX idx_coaching_invitations_assignment
+    ON coaching_invitations (assignment_id);
+CREATE INDEX idx_coaching_invitations_driver
+    ON coaching_invitations (tenant_id, driver_id);
+CREATE INDEX idx_coaching_invitations_expiry
+    ON coaching_invitations (delivery_status, expires_at);
+CREATE INDEX idx_coaching_localizations_tenant_locale
+    ON coaching_module_localizations (tenant_id, locale);
+CREATE INDEX idx_coaching_modules_tenant_status
+    ON coaching_modules (tenant_id, status, category);
+CREATE INDEX idx_coaching_monitor_driver
+    ON coaching_monitor_windows (tenant_id, driver_id, window_end DESC);
+CREATE INDEX idx_coaching_monitor_outcome
+    ON coaching_monitor_windows (tenant_id, outcome, evaluated_at);
+CREATE INDEX idx_coaching_report_runs_status
+    ON coaching_report_runs (status, week_start);
+CREATE INDEX idx_coaching_reports_delivery
+    ON coaching_reports (delivery_status, created_at);
+CREATE INDEX idx_coaching_reports_driver_week
+    ON coaching_reports (driver_id, week_start DESC);
+CREATE INDEX idx_coaching_reports_tenant_week
+    ON coaching_reports (tenant_id, week_start);
+CREATE INDEX idx_coaching_risk_events_lookup
+    ON coaching_module_risk_events (tenant_id, event_source, event_type);
+CREATE UNIQUE INDEX idx_collection_cases_active_invoice
+    ON collection_cases (invoice_id)
+    WHERE status IN ('open','contacting','promised','escalated');
+CREATE INDEX idx_collection_cases_tenant_customer
+    ON collection_cases (tenant_id, customer_id);
+CREATE INDEX idx_collection_cases_tenant_status
+    ON collection_cases (tenant_id, status, next_action_at);
+CREATE INDEX idx_collection_link_allocations_link
+    ON collection_payment_link_allocations (tenant_id, link_id, created_at);
+CREATE INDEX idx_collection_link_bills_invoice
+    ON collection_payment_link_bills (tenant_id, invoice_id);
+CREATE INDEX idx_collection_link_bills_link
+    ON collection_payment_link_bills (link_id, position);
+CREATE INDEX idx_collection_messages_case_time
+    ON collection_messages (case_id, created_at DESC);
+CREATE UNIQUE INDEX idx_collection_messages_provider_dedupe
+    ON collection_messages (provider, provider_message_id)
+    WHERE provider_message_id IS NOT NULL;
+CREATE INDEX idx_collection_messages_tenant_status
+    ON collection_messages (tenant_id, status);
+CREATE INDEX idx_collection_outcomes_tenant_outcome
+    ON collection_outcomes (tenant_id, outcome, recorded_at DESC);
+CREATE UNIQUE INDEX idx_collection_outcomes_terminal_case
+    ON collection_outcomes (case_id)
+    WHERE outcome IN ('paid','written_off','closed');
+CREATE INDEX idx_collection_payment_links_customer
+    ON collection_payment_links (tenant_id, customer_id, status, created_at DESC);
+CREATE INDEX idx_collection_runs_tenant_status
+    ON collection_runs (tenant_id, status, started_at DESC);
+CREATE INDEX idx_collection_tds_customer
+    ON collection_tds_receivables (tenant_id, customer_id, status, created_at DESC);
 CREATE INDEX idx_comm_outbox_poll ON comm_outbox(status, next_attempt_at);
 CREATE INDEX idx_comm_outbox_tenant ON comm_outbox(tenant_id, created_at);
 CREATE INDEX idx_compliance_checks_entity 
@@ -2911,6 +5011,10 @@ CREATE INDEX idx_counter_offers_listing
 CREATE INDEX idx_counter_offers_rfq
     ON counter_offers(tenant_id, rfq_id);
 CREATE INDEX idx_credit_debit_notes_tenant_invoice ON credit_debit_notes(tenant_id, invoice_id);
+CREATE INDEX idx_ct_rec_feedback_tenant_rec
+    ON controltower_recommendation_feedback (tenant_id, recommendation_id);
+CREATE INDEX idx_ct_rec_feedback_tenant_time
+    ON controltower_recommendation_feedback (tenant_id, acted_at DESC);
 CREATE UNIQUE INDEX idx_cust_bk_details_idemp
 ON customer_booking_details(tenant_id, idempotency_key)
 WHERE idempotency_key IS NOT NULL;
@@ -2956,6 +5060,8 @@ CREATE UNIQUE INDEX idx_dpv_tenant_vehicle_active
     WHERE unassigned_at IS NULL;
 CREATE INDEX idx_dpv_tenant_vehicle_history
     ON driver_preferred_vehicles(tenant_id, vehicle_id, assigned_at DESC);
+CREATE INDEX idx_driver_attendance_period
+    ON driver_attendance (tenant_id, driver_id, attendance_date);
 CREATE INDEX idx_driver_commands_driver ON driver_commands(tenant_id, driver_id, executed_at);
 CREATE INDEX idx_driver_compliance_documents_driver ON driver_compliance_documents(tenant_id, driver_id, document_type);
 CREATE INDEX idx_driver_expenses_driver ON driver_expenses(driver_id);
@@ -2967,6 +5073,8 @@ CREATE INDEX idx_driver_expenses_tenant_date
 CREATE INDEX idx_driver_expenses_trip ON driver_expenses(trip_id);
 CREATE INDEX idx_driver_expenses_verify
   ON driver_expenses(verification_state, created_at DESC);
+CREATE INDEX idx_driver_gear_usage_daily_tenant_date
+    ON driver_gear_usage_daily(tenant_id, usage_date DESC);
 CREATE INDEX idx_driver_identities_driver ON driver_identities(tenant_id, driver_id);
 CREATE INDEX idx_driver_issues_driver ON driver_issues(driver_id, created_at);
 CREATE INDEX idx_driver_issues_tenant ON driver_issues(tenant_id);
@@ -2988,13 +5096,35 @@ CREATE INDEX idx_drivers_tenant_status ON drivers(tenant_id, status);
 CREATE INDEX idx_drvdocs_driver ON driver_documents(driver_id);
 CREATE UNIQUE INDEX idx_dtc_dedupe ON dtc_events(vehicle_id, dtc_code, occurred_at);
 CREATE INDEX idx_dtc_vehicle ON dtc_events(vehicle_id, occurred_at);
+CREATE INDEX idx_duty_records_driver
+    ON driver_duty_records (tenant_id, driver_id, started_at DESC);
+CREATE INDEX idx_duty_records_tenant_time
+    ON driver_duty_records (tenant_id, started_at DESC);
 CREATE INDEX idx_dva_tenant_driver ON driver_vehicle_assignments(tenant_id, driver_id, status);
 CREATE INDEX idx_dva_tenant_vehicle ON driver_vehicle_assignments(tenant_id, vehicle_id, status);
 CREATE INDEX idx_email_send_log_provider_day
     ON email_send_log(provider, status, created_at);
 CREATE INDEX idx_email_send_log_tenant
     ON email_send_log(tenant_id, created_at);
+CREATE INDEX idx_engine_runtime_driver_time
+    ON engine_runtime_sessions(driver_id, engine_on_at DESC) WHERE driver_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_engine_runtime_open_machine
+    ON engine_runtime_sessions(machine_id) WHERE engine_off_at IS NULL;
+CREATE INDEX idx_engine_runtime_tenant_machine_time
+    ON engine_runtime_sessions(tenant_id, machine_id, engine_on_at DESC);
 CREATE INDEX idx_engine_state_tenant ON engine_state(tenant_id);
+CREATE INDEX idx_epod_actions_exception
+    ON epod_exception_actions (tenant_id, exception_id, created_at);
+CREATE INDEX idx_epod_exceptions_due
+    ON epod_exceptions (tenant_id, due_at);
+CREATE INDEX idx_epod_exceptions_queue
+    ON epod_exceptions (tenant_id, status, severity, created_at DESC);
+CREATE INDEX idx_epod_exceptions_stop
+    ON epod_exceptions (tenant_id, stop_id);
+CREATE INDEX idx_equipment_site_assignments_facility
+    ON equipment_site_assignments(facility_id) WHERE facility_id IS NOT NULL;
+CREATE INDEX idx_equipment_site_assignments_tenant_machine
+    ON equipment_site_assignments(tenant_id, machine_id, active_from DESC);
 CREATE INDEX idx_error_reports_fingerprint ON error_reports (fingerprint);
 CREATE INDEX idx_error_reports_request ON error_reports (request_id);
 CREATE INDEX idx_error_reports_tenant_sev ON error_reports (tenant_id, severity, last_seen);
@@ -3027,8 +5157,27 @@ CREATE INDEX idx_fastag_tags_vehicle ON fastag_tags(vehicle_number);
 CREATE INDEX idx_fastag_txn_recon ON fastag_transactions(reconciled, tenant_id);
 CREATE INDEX idx_fastag_txn_tag ON fastag_transactions(tag_id, txn_timestamp);
 CREATE INDEX idx_fastag_txn_trip ON fastag_transactions(trip_id);
+CREATE INDEX idx_fdv_tenant_attachment
+    ON freight_document_verifications (tenant_id, attachment_hash)
+    WHERE attachment_hash != '';
+CREATE INDEX idx_fdv_tenant_created
+    ON freight_document_verifications (tenant_id, created_at DESC);
+CREATE INDEX idx_fdv_tenant_fingerprint
+    ON freight_document_verifications (tenant_id, fingerprint);
+CREATE INDEX idx_fdv_tenant_number
+    ON freight_document_verifications (tenant_id, doc_type, document_number);
 CREATE INDEX idx_feature_flags_tenant ON feature_flags (tenant_id);
 CREATE INDEX idx_files_tenant_uploadable ON files(tenant_id, uploadable_type, uploadable_id);
+CREATE INDEX idx_firmware_releases_tenant_model
+    ON firmware_releases (tenant_id, device_model, status);
+CREATE INDEX idx_fota_campaigns_tenant_status
+    ON fota_campaigns (tenant_id, status, scheduled_at);
+CREATE INDEX idx_fota_job_events_job_time
+    ON fota_job_events (job_id, occurred_at);
+CREATE INDEX idx_fota_jobs_device
+    ON fota_update_jobs (device_id, created_at DESC);
+CREATE INDEX idx_fota_jobs_tenant_status
+    ON fota_update_jobs (tenant_id, status);
 CREATE INDEX idx_founder_audit_actor    ON founder_audit(tenant_id, actor_id, created_at);
 CREATE INDEX idx_founder_audit_resource ON founder_audit(tenant_id, resource_type, resource_id);
 CREATE INDEX idx_founder_signals_type ON founder_signals(tenant_id, signal_type, created_at);
@@ -3042,6 +5191,7 @@ CREATE INDEX idx_freight_audits_tenant_trip
     ON freight_audits(tenant_id, trip_id);
 CREATE INDEX idx_freight_deductions_audit
     ON freight_audit_deductions(tenant_id, audit_id);
+CREATE INDEX idx_freight_rate_cards_tenant_client ON freight_rate_cards (tenant_id, client_id);
 CREATE INDEX idx_freight_rates_lookup
     ON freight_rate_cards(tenant_id, route_id, vehicle_type, is_active);
 CREATE INDEX idx_freight_rates_tenant_contract
@@ -3065,29 +5215,124 @@ CREATE INDEX idx_fuel_txns_recon
     ON fuel_card_transactions(tenant_id, reconciliation_status);
 CREATE INDEX idx_fuel_txns_tenant_time
     ON fuel_card_transactions(tenant_id, txn_time);
+CREATE INDEX idx_gear_inefficiency_flags_tenant_driver
+    ON gear_inefficiency_flags(tenant_id, driver_id, coaching_status, detected_at DESC);
+CREATE INDEX idx_gear_inefficiency_flags_vehicle
+    ON gear_inefficiency_flags(vehicle_id, detected_at DESC);
+CREATE UNIQUE INDEX idx_gear_shift_events_provider_msg
+    ON gear_shift_events(vehicle_id, provider_msg_id) WHERE provider_msg_id IS NOT NULL AND provider_msg_id != '';
+CREATE INDEX idx_gear_shift_events_tenant_driver_time
+    ON gear_shift_events(tenant_id, driver_id, occurred_at DESC);
+CREATE INDEX idx_gear_shift_events_trip
+    ON gear_shift_events(trip_id, occurred_at DESC) WHERE trip_id IS NOT NULL;
+CREATE INDEX idx_gear_shift_events_vehicle_time
+    ON gear_shift_events(vehicle_id, occurred_at DESC);
 CREATE INDEX idx_geofence_events_tenant ON geofence_events(tenant_id);
 CREATE INDEX idx_geofence_events_vehicle ON geofence_events(vehicle_id, created_at);
+CREATE INDEX idx_geofence_suggestions_geofence
+    ON geofence_suggestions (geofence_id);
+CREATE INDEX idx_geofence_suggestions_tenant_status
+    ON geofence_suggestions (tenant_id, status, created_at DESC);
 CREATE INDEX idx_geofences_tenant_active ON geofences(tenant_id, is_active);
+CREATE INDEX idx_hire_slips_tenant_status
+    ON hire_slips(tenant_id, status, created_at DESC);
+CREATE INDEX idx_hire_slips_trip
+    ON hire_slips(tenant_id, trip_id) WHERE trip_id IS NOT NULL;
+CREATE INDEX idx_hos_violations_driver
+    ON hos_violations (tenant_id, driver_id, detected_at DESC);
+CREATE INDEX idx_hos_violations_status
+    ON hos_violations (tenant_id, status, detected_at DESC);
 CREATE INDEX idx_hsn_sac_type ON hsn_sac_master(type, active);
+CREATE INDEX idx_import_jobs_tenant_status
+    ON import_jobs (tenant_id, status, created_at DESC);
+CREATE INDEX idx_import_rows_tenant_job_status
+    ON import_rows (tenant_id, job_id, status);
+CREATE INDEX idx_import_templates_tenant_entity
+    ON import_templates (tenant_id, entity_type, is_active);
 CREATE INDEX idx_incidents_status_tenant ON incidents (status, tenant_id);
+CREATE INDEX idx_inspection_items_work_order
+    ON inspection_items(work_order_id) WHERE work_order_id IS NOT NULL;
+CREATE INDEX idx_inspection_media_inspection
+    ON inspection_media(inspection_id, created_at DESC);
+CREATE INDEX idx_inspection_templates_tenant_class
+    ON inspection_templates(tenant_id, asset_class, active);
+CREATE INDEX idx_inspections_driver
+    ON inspections(driver_id, started_at DESC) WHERE driver_id IS NOT NULL;
+CREATE INDEX idx_inspections_tenant_status
+    ON inspections(tenant_id, status, started_at DESC);
+CREATE INDEX idx_inspections_tenant_vehicle_time
+    ON inspections(tenant_id, vehicle_id, started_at DESC);
+CREATE INDEX idx_integration_sync_states_tenant_status
+    ON integration_sync_states (tenant_id, adapter, status);
 CREATE INDEX idx_invoice_line_items_tenant ON invoice_line_items(tenant_id);
 CREATE INDEX idx_invoices_due_date ON invoices(due_date);
 CREATE UNIQUE INDEX idx_invoices_irn ON invoices(irn) WHERE irn IS NOT NULL;
 CREATE INDEX idx_invoices_status ON invoices(status);
 CREATE INDEX idx_invoices_tenant ON invoices(tenant_id);
+CREATE INDEX idx_invoices_tenant_client ON invoices (tenant_id, client_id);
 CREATE UNIQUE INDEX idx_invoices_tenant_number ON invoices(tenant_id, invoice_number);
 CREATE INDEX idx_invoices_tenant_payment_status ON invoices(tenant_id, payment_status);
 CREATE UNIQUE INDEX idx_invoices_tenant_trip_unique
     ON invoices(tenant_id, trip_id)
     WHERE trip_id IS NOT NULL AND trip_id != '';
+CREATE INDEX idx_journal_vouchers_period
+    ON journal_vouchers (tenant_id, period_id, status);
+CREATE INDEX idx_journal_vouchers_source
+    ON journal_vouchers (source_table, source_id);
+CREATE INDEX idx_ledger_posting_outbox_claim
+    ON ledger_posting_outbox (status, claimed_at);
+CREATE INDEX idx_ledger_posting_outbox_due
+    ON ledger_posting_outbox (status, next_attempt_at);
 CREATE INDEX idx_line_items_hsn ON invoice_line_items(hsn_sac_code);
 CREATE INDEX idx_line_items_invoice ON invoice_line_items(invoice_id);
+CREATE INDEX idx_load_board_bids_vendor
+    ON load_board_bids(tenant_id, vendor_id) WHERE vendor_id IS NOT NULL;
+CREATE INDEX idx_load_plan_items_booking
+    ON load_plan_items(source_booking_id) WHERE source_booking_id IS NOT NULL;
+CREATE INDEX idx_load_plan_items_plan
+    ON load_plan_items(load_plan_id, unload_sequence);
+CREATE INDEX idx_load_plan_items_sto
+    ON load_plan_items(source_sto_id) WHERE source_sto_id IS NOT NULL;
+CREATE INDEX idx_load_plan_items_tenant
+    ON load_plan_items(tenant_id, created_at DESC);
+CREATE INDEX idx_load_plans_tenant_status
+    ON load_plans(tenant_id, status, created_at DESC);
+CREATE INDEX idx_load_plans_trip
+    ON load_plans(tenant_id, trip_id) WHERE trip_id IS NOT NULL;
+CREATE INDEX idx_load_plans_vehicle
+    ON load_plans(tenant_id, vehicle_id) WHERE vehicle_id IS NOT NULL;
 CREATE INDEX idx_loadboard_bids_listing
     ON load_board_bids(tenant_id, listing_id, status);
 CREATE INDEX idx_loadboard_tenant_status
     ON load_board_listings(tenant_id, status, expires_at);
+CREATE INDEX idx_loading_challans_tenant_status
+    ON loading_challans(tenant_id, status, created_at DESC);
+CREATE INDEX idx_loading_challans_trip
+    ON loading_challans(tenant_id, trip_id) WHERE trip_id IS NOT NULL;
 CREATE INDEX idx_login_throttle_updated
     ON login_throttle(updated_at);
+CREATE INDEX idx_lorry_arrivals_tenant_status
+    ON lorry_arrivals(tenant_id, status, reported_at DESC);
+CREATE INDEX idx_lorry_arrivals_trip
+    ON lorry_arrivals(tenant_id, trip_id) WHERE trip_id IS NOT NULL;
+CREATE INDEX idx_low_fuel_events_alert
+    ON low_fuel_alert_events (alert_id);
+CREATE INDEX idx_low_fuel_events_tenant_time
+    ON low_fuel_alert_events (tenant_id, occurred_at DESC);
+CREATE INDEX idx_low_fuel_events_vehicle_time
+    ON low_fuel_alert_events (vehicle_id, occurred_at DESC);
+CREATE INDEX idx_low_fuel_state_active
+    ON low_fuel_alert_states (tenant_id, state) WHERE state = 'warning';
+CREATE INDEX idx_low_fuel_state_sweep
+    ON low_fuel_alert_states (state, last_evaluated_at);
+CREATE INDEX idx_lr_trip_links_tenant_trip
+    ON lr_trip_links(tenant_id, trip_id);
+CREATE INDEX idx_lrs_booking
+    ON lrs(tenant_id, booking_id) WHERE booking_id IS NOT NULL;
+CREATE INDEX idx_lrs_challan
+    ON lrs(tenant_id, loading_challan_id) WHERE loading_challan_id IS NOT NULL;
+CREATE INDEX idx_lrs_tenant_status
+    ON lrs(tenant_id, status, created_at DESC);
 CREATE INDEX idx_maint_plans_tenant_status  ON maintenance_plans(tenant_id, status);
 CREATE INDEX idx_maint_plans_tenant_vehicle ON maintenance_plans(tenant_id, vehicle_id);
 CREATE INDEX idx_maint_rec_vehicle ON maintenance_records(vehicle_id, performed_at);
@@ -3105,6 +5350,8 @@ CREATE INDEX idx_ops_alerts_status ON ops_alerts(tenant_id, status);
 CREATE INDEX idx_ops_alerts_type   ON ops_alerts(tenant_id, alert_type);
 CREATE INDEX idx_optimization_jobs_status ON route_optimization_jobs(status);
 CREATE INDEX idx_optimization_jobs_tenant ON route_optimization_jobs(tenant_id, created_at);
+CREATE INDEX idx_order_intake_inbox
+    ON order_intake_staging (tenant_id, status, created_at DESC);
 CREATE INDEX idx_outbox_published_created_at ON outbox_events(created_at) WHERE published_at IS NOT NULL;
 CREATE INDEX idx_outbox_unpublished ON outbox_events(published_at) WHERE published_at IS NULL;
 CREATE INDEX idx_part_bills_tenant_facility
@@ -3131,6 +5378,12 @@ CREATE INDEX idx_parts_tenant_category
     ON parts(tenant_id, category);
 CREATE UNIQUE INDEX idx_parts_tenant_number
     ON parts(tenant_id, part_number);
+CREATE INDEX idx_payment_requests_invoice
+    ON payment_requests (tenant_id, invoice_id, created_at DESC);
+CREATE INDEX idx_payment_requests_outbox
+    ON payment_requests (outbox_id);
+CREATE INDEX idx_payment_requests_status
+    ON payment_requests (tenant_id, status, created_at);
 CREATE UNIQUE INDEX idx_payments_idempotency ON payments(tenant_id, idempotency_key);
 CREATE INDEX idx_payments_invoice ON payments(invoice_id);
 CREATE UNIQUE INDEX idx_payments_razorpay_payment
@@ -3140,10 +5393,19 @@ CREATE INDEX idx_payments_tenant_date ON payments(tenant_id, payment_date);
 CREATE UNIQUE INDEX idx_payments_webhook_event
     ON payments(tenant_id, webhook_event_id)
     WHERE webhook_event_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_payout_instructions_batch_driver
+    ON payout_instructions (settlement_batch_id, driver_id)
+    WHERE settlement_batch_id IS NOT NULL;
 CREATE INDEX idx_payout_instructions_driver
 ON payout_instructions(tenant_id, driver_id, status);
 CREATE UNIQUE INDEX idx_payout_instructions_idemp
 ON payout_instructions(tenant_id, idempotency_key);
+CREATE INDEX idx_payroll_salary_lines_run
+    ON payroll_salary_lines (tenant_id, run_id);
+CREATE INDEX idx_payroll_salary_runs_period
+    ON payroll_salary_runs (tenant_id, period, status);
+CREATE INDEX idx_payroll_tripsheet_adj_period
+    ON payroll_tripsheet_adjustments (tenant_id, driver_id, period);
 CREATE INDEX idx_planned_routes_driver  ON planned_routes(tenant_id, driver_id)  WHERE driver_id IS NOT NULL;
 CREATE INDEX idx_planned_routes_run     ON planned_routes(tenant_id, run_id);
 CREATE INDEX idx_planned_routes_vehicle ON planned_routes(tenant_id, vehicle_id) WHERE vehicle_id IS NOT NULL;
@@ -3155,7 +5417,13 @@ CREATE INDEX idx_planned_stops_status    ON planned_stops(status);
 CREATE INDEX idx_planner_runs_job_id     ON planner_runs(job_id) WHERE job_id IS NOT NULL;
 CREATE INDEX idx_planner_runs_status     ON planner_runs(tenant_id, status);
 CREATE INDEX idx_planner_runs_tenant    ON planner_runs(tenant_id, created_at DESC);
+CREATE INDEX idx_pnl_ai_reports_hash
+    ON pnl_ai_reports (tenant_id, snapshot_hash);
+CREATE INDEX idx_pnl_ai_reports_tenant_status
+    ON pnl_ai_reports (tenant_id, status, created_at DESC);
 CREATE INDEX idx_pnl_daily_tenant_date ON pnl_daily(tenant_id, snapshot_date);
+CREATE INDEX idx_pnl_dim_tenant_dim_date
+    ON pnl_dimension_daily (tenant_id, dimension, snapshot_date);
 CREATE INDEX idx_positions_device_time ON telemetry_positions(device_time DESC);
 CREATE INDEX idx_positions_imei_time ON telemetry_positions(imei, device_time DESC);
 CREATE INDEX idx_positions_raw_event ON telemetry_positions(raw_event_id);
@@ -3168,6 +5436,15 @@ CREATE INDEX idx_privacy_dsar_requests_tenant_user
     ON privacy_dsar_requests(tenant_id, user_id, request_type);
 CREATE UNIQUE INDEX idx_provider_events_provider_id
 ON provider_events(provider, provider_event_id);
+CREATE INDEX idx_ptt_messages_driver_time
+    ON ptt_messages (driver_id, created_at DESC);
+CREATE UNIQUE INDEX idx_ptt_messages_idempotency
+    ON ptt_messages (tenant_id, idempotency_key)
+    WHERE idempotency_key != '';
+CREATE INDEX idx_ptt_messages_tenant_vehicle_time
+    ON ptt_messages (tenant_id, vehicle_id, created_at DESC);
+CREATE INDEX idx_ptt_messages_trip
+    ON ptt_messages (trip_id);
 CREATE INDEX idx_quarantine_status ON device_quarantine(status, created_at);
 CREATE UNIQUE INDEX idx_raw_dedup ON telemetry_raw_events(imei, provider_msg_id)
     WHERE provider_msg_id IS NOT NULL;
@@ -3176,6 +5453,15 @@ CREATE INDEX idx_raw_imei_time ON telemetry_raw_events(imei, device_time DESC);
 CREATE INDEX idx_raw_received ON telemetry_raw_events(received_at);
 CREATE INDEX idx_razorpay_orders_invoice
     ON razorpay_orders (tenant_id, invoice_id);
+CREATE UNIQUE INDEX idx_reconciliation_items_source_ref
+    ON reconciliation_items (tenant_id, source, source_ref);
+CREATE INDEX idx_reconciliation_items_tenant_status
+    ON reconciliation_items (tenant_id, status, occurred_at DESC);
+CREATE UNIQUE INDEX idx_reconciliation_proposals_accepted_item
+    ON reconciliation_proposals (item_id)
+    WHERE status = 'accepted';
+CREATE INDEX idx_reconciliation_proposals_tenant_status
+    ON reconciliation_proposals (tenant_id, status, created_at DESC);
 CREATE INDEX idx_reefer_excursions_tenant_veh
     ON reefer_temperature_excursions(tenant_id, vehicle_id, status);
 CREATE INDEX idx_reefer_profiles_tenant
@@ -3194,20 +5480,49 @@ CREATE INDEX idx_report_schedules_tenant_active
     ON report_schedules(tenant_id, is_active);
 CREATE INDEX idx_rfq_bids_rfq
     ON rfq_bids(tenant_id, rfq_id, status);
+CREATE INDEX idx_rfq_bids_vendor
+    ON rfq_bids(tenant_id, vendor_id) WHERE vendor_id IS NOT NULL;
 CREATE INDEX idx_rfqs_tenant_lane
     ON rfqs(tenant_id, origin_city, destination_city);
 CREATE INDEX idx_rfqs_tenant_status
     ON rfqs(tenant_id, status, bid_deadline);
 CREATE UNIQUE INDEX idx_routes_tenant_normalized
     ON routes (tenant_id, source_normalized, dest_normalized);
+CREATE INDEX idx_rule_overrides_scope
+    ON rule_overrides (rule_id, tenant_id, entity_type, entity_id);
 CREATE INDEX idx_safety_scorecard_tenant_driver
     ON driver_safety_scorecards(tenant_id, driver_id, period_start);
+CREATE INDEX idx_secondary_rollups_leg
+    ON secondary_job_daily_rollups (leg_type, rollup_date DESC);
 CREATE INDEX idx_sessions_expires_at ON sessions(expires_at);
 CREATE UNIQUE INDEX idx_sessions_token_hash ON sessions(token_hash);
+CREATE INDEX idx_settlement_batch_lines_tenant_batch
+    ON settlement_batch_lines (tenant_id, batch_id);
+CREATE INDEX idx_settlement_batches_tenant_status
+    ON settlement_batches (tenant_id, status, created_at DESC);
 CREATE INDEX idx_settlement_lines_settlement ON settlement_lines(settlement_id);
 CREATE INDEX idx_settlement_lines_trip ON settlement_lines(trip_id);
 CREATE INDEX idx_share_links_expires ON share_links(expires_at);
 CREATE INDEX idx_share_links_trip   ON share_links(trip_id);
+CREATE INDEX idx_sim_devices_driver
+    ON sim_tracking_devices(driver_id) WHERE driver_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_sim_devices_imei
+    ON sim_tracking_devices(imei) WHERE imei IS NOT NULL AND imei != '';
+CREATE UNIQUE INDEX idx_sim_devices_tenant_iccid
+    ON sim_tracking_devices (tenant_id, iccid)
+    WHERE iccid IS NOT NULL AND iccid != '';
+CREATE UNIQUE INDEX idx_sim_devices_tenant_msisdn
+    ON sim_tracking_devices(tenant_id, msisdn) WHERE msisdn IS NOT NULL AND msisdn != '';
+CREATE INDEX idx_sim_devices_tenant_status
+    ON sim_tracking_devices(tenant_id, status);
+CREATE INDEX idx_sim_devices_vehicle
+    ON sim_tracking_devices(vehicle_id) WHERE vehicle_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_sim_positions_provider_msg
+    ON sim_positions(device_id, provider_msg_id) WHERE provider_msg_id IS NOT NULL AND provider_msg_id != '';
+CREATE INDEX idx_sim_positions_tenant_time
+    ON sim_positions(tenant_id, observed_at DESC);
+CREATE INDEX idx_sim_positions_vehicle_time
+    ON sim_positions(vehicle_id, observed_at DESC) WHERE vehicle_id IS NOT NULL;
 CREATE INDEX idx_snapshots_timestamp ON telemetry_snapshots(timestamp DESC);
 CREATE INDEX idx_sto_tenant_status
     ON stock_transfer_orders(tenant_id, status, required_delivery_date);
@@ -3234,6 +5549,18 @@ CREATE UNIQUE INDEX idx_tenant_subscriptions_active ON tenant_subscriptions(tena
 CREATE UNIQUE INDEX idx_tenant_usage_events_idem ON tenant_usage_events(tenant_id, idempotency_key);
 CREATE INDEX idx_tenant_usage_events_tenant_time ON tenant_usage_events(tenant_id, timestamp);
 CREATE UNIQUE INDEX idx_tenant_usage_meters_period ON tenant_usage_meters(tenant_id, quota_key, period_start, period_end);
+CREATE INDEX idx_tpms_readings_tyre
+    ON tpms_readings (tenant_id, tyre_id, observed_at DESC);
+CREATE INDEX idx_tpms_readings_vehicle
+    ON tpms_readings (tenant_id, vehicle_id, observed_at DESC);
+CREATE UNIQUE INDEX idx_trailer_couplings_active_tractor
+    ON trailer_couplings(prime_mover_id) WHERE status = 'coupled';
+CREATE UNIQUE INDEX idx_trailer_couplings_active_trailer
+    ON trailer_couplings(trailer_id) WHERE status = 'coupled';
+CREATE INDEX idx_trailer_couplings_tenant_status
+    ON trailer_couplings(tenant_id, status, coupled_at DESC);
+CREATE INDEX idx_trailer_couplings_trailer_time
+    ON trailer_couplings(trailer_id, coupled_at DESC);
 CREATE INDEX idx_trip_detentions_tenant ON trip_detentions(tenant_id);
 CREATE INDEX idx_trip_detentions_trip ON trip_detentions(trip_id);
 CREATE INDEX idx_trip_esg_tenant
@@ -3251,6 +5578,8 @@ CREATE UNIQUE INDEX idx_trips_idempotency
 CREATE INDEX idx_trips_tenant ON trips(tenant_id);
 CREATE INDEX idx_trips_tenant_status_departure
     ON trips(tenant_id, status, departure_time DESC);
+CREATE INDEX idx_trips_trailer
+    ON trips(trailer_id) WHERE trailer_id IS NOT NULL;
 CREATE INDEX idx_trips_vehicle_tenant_departure
     ON trips(vehicle_id, tenant_id, departure_time);
 CREATE INDEX idx_tyre_act_tenant
@@ -3261,6 +5590,20 @@ CREATE INDEX idx_tyre_insp_tenant
     ON tyre_inspections(tenant_id, inspection_date DESC);
 CREATE INDEX idx_tyre_insp_tyre
     ON tyre_inspections(tyre_id, inspection_date DESC);
+CREATE INDEX idx_tyre_pressure_specs_tenant
+    ON tyre_pressure_specs (tenant_id);
+CREATE INDEX idx_tyre_rfid_readers_facility
+    ON tyre_rfid_readers (tenant_id, facility_id, status);
+CREATE INDEX idx_tyre_rfid_reads_alert
+    ON tyre_rfid_reads (alert_id);
+CREATE INDEX idx_tyre_rfid_reads_tenant_time
+    ON tyre_rfid_reads (tenant_id, read_at DESC);
+CREATE INDEX idx_tyre_rfid_reads_tyre
+    ON tyre_rfid_reads (tyre_id, read_at DESC);
+CREATE INDEX idx_tyre_rfid_reads_vehicle
+    ON tyre_rfid_reads (vehicle_id, read_at DESC);
+CREATE INDEX idx_tyre_rfid_tags_tenant_tyre
+    ON tyre_rfid_tags (tenant_id, tyre_id);
 CREATE UNIQUE INDEX idx_tyres_tenant_serial
     ON tyres(tenant_id, serial_number);
 CREATE INDEX idx_tyres_tenant_status
@@ -3279,15 +5622,51 @@ CREATE INDEX idx_users_tenant ON users(tenant_id);
 CREATE INDEX idx_vcd_vehicle ON vehicle_compliance_documents(tenant_id, vehicle_id, document_type, is_current);
 CREATE INDEX idx_vehdocs_vehicle ON vehicle_documents(vehicle_id);
 CREATE INDEX idx_vehicle_claims_driver ON vehicle_claims(tenant_id, driver_id);
+CREATE INDEX idx_vehicle_command_events_command
+    ON vehicle_command_events (command_id, occurred_at);
+CREATE INDEX idx_vehicle_command_events_vehicle
+    ON vehicle_command_events (tenant_id, vehicle_id, occurred_at DESC);
 CREATE INDEX idx_vehicle_commands_status ON vehicle_commands(status);
 CREATE INDEX idx_vehicle_commands_tenant_veh ON vehicle_commands(tenant_id, vehicle_id, created_at DESC);
+CREATE INDEX idx_vehicle_gear_profiles_tenant
+    ON vehicle_gear_profiles(tenant_id);
 CREATE INDEX idx_vehicle_geofences_tenant ON vehicle_geofences(tenant_id);
 CREATE INDEX idx_vehicle_latest_position_tenant ON vehicle_latest_position(tenant_id);
 CREATE UNIQUE INDEX idx_vehicle_latest_position_tenant_vehicle
     ON vehicle_latest_position(tenant_id, vehicle_id);
+CREATE INDEX idx_vehicle_load_profiles_tenant
+    ON vehicle_load_profiles(tenant_id);
+CREATE INDEX idx_vehicle_lockdown_states_command
+    ON vehicle_lockdown_states (active_command_id);
+CREATE INDEX idx_vehicle_lockdown_states_tenant_status
+    ON vehicle_lockdown_states (tenant_id, status);
+CREATE INDEX idx_vehicle_ops_profiles_tenant_class
+    ON vehicle_ops_profiles(tenant_id, asset_class);
 CREATE INDEX idx_vehicle_ownership_vehicle ON vehicle_ownership(tenant_id, vehicle_id);
+CREATE INDEX idx_vehicle_risk_scores_band
+    ON vehicle_risk_scores (tenant_id, band, score DESC);
+CREATE INDEX idx_vehicle_risk_scores_vehicle
+    ON vehicle_risk_scores (tenant_id, vehicle_id);
+CREATE INDEX idx_vehicle_sim_latest_tenant
+    ON vehicle_sim_latest_positions(tenant_id, observed_at DESC);
+CREATE INDEX idx_vehicle_truck_profiles_tenant
+    ON vehicle_truck_profiles(tenant_id);
 CREATE INDEX idx_vehicles_tenant ON vehicles(tenant_id);
 CREATE INDEX idx_vehicles_tenant_status ON vehicles(tenant_id, status);
+CREATE INDEX idx_vendor_documents_tenant_expiry
+    ON vendor_documents(tenant_id, expires_at) WHERE expires_at IS NOT NULL;
+CREATE INDEX idx_vendor_documents_tenant_verification
+    ON vendor_documents(tenant_id, verification_status);
+CREATE INDEX idx_vendor_documents_vendor_type
+    ON vendor_documents(vendor_id, document_type);
+CREATE INDEX idx_vendor_users_tenant_user
+    ON vendor_users(tenant_id, user_id);
+CREATE INDEX idx_vendor_users_vendor_role
+    ON vendor_users(vendor_id, portal_role);
+CREATE INDEX idx_vendors_tenant_gstin
+    ON vendors(tenant_id, gstin) WHERE gstin != '';
+CREATE INDEX idx_vendors_tenant_status
+    ON vendors(tenant_id, status, vendor_type);
 CREATE INDEX idx_verification_attempts_entity ON verification_attempts(tenant_id, entity_type, entity_id);
 CREATE INDEX idx_video_events_event_time ON video_safety_events(event_time);
 CREATE INDEX idx_video_events_tenant_driver
@@ -3296,10 +5675,44 @@ CREATE INDEX idx_video_events_tenant_review_sev
     ON video_safety_events(tenant_id, review_status, severity);
 CREATE INDEX idx_video_events_tenant_veh_time
     ON video_safety_events(tenant_id, vehicle_id, event_time);
+CREATE INDEX idx_video_evidence_chain_tenant
+    ON video_evidence_chain(tenant_id, evidence_id, seq);
+CREATE INDEX idx_video_evidence_exports_tenant
+    ON video_evidence_exports(tenant_id, created_at DESC);
+CREATE INDEX idx_video_evidence_tenant_created
+    ON video_evidence(tenant_id, created_at DESC);
+CREATE INDEX idx_video_evidence_tenant_hold
+    ON video_evidence(tenant_id, legal_hold);
+CREATE INDEX idx_video_face_match_tenant
+    ON video_face_match_assessments(tenant_id, driver_mismatch);
 CREATE INDEX idx_video_livestream_created_at ON video_livestream_sessions(started_at);
 CREATE INDEX idx_video_livestream_tenant_veh
     ON video_livestream_sessions(tenant_id, vehicle_id, status);
 CREATE INDEX idx_vlp_trip ON vehicle_latest_position(trip_id);
+CREATE INDEX idx_voice_escalation_levels_lookup
+    ON voice_escalation_levels (tenant_id, alert_type, severity, enabled);
+CREATE INDEX idx_voice_escalation_log_alert
+    ON voice_escalation_log (alert_id, triggered_at);
+CREATE INDEX idx_voice_escalation_log_queue
+    ON voice_escalation_log (voice_queue_id);
+CREATE INDEX idx_voice_escalation_log_vehicle
+    ON voice_escalation_log (vehicle_id, triggered_at DESC);
+CREATE UNIQUE INDEX idx_voice_queue_active_dedupe
+    ON in_cab_voice_queue (tenant_id, dedupe_key)
+    WHERE dedupe_key != '' AND status IN ('PENDING','PLAYING');
+CREATE INDEX idx_voice_queue_driver_status
+    ON in_cab_voice_queue (driver_id, status);
+CREATE INDEX idx_voice_queue_tenant_vehicle_status
+    ON in_cab_voice_queue (tenant_id, vehicle_id, status, scheduled_at);
+CREATE INDEX idx_voice_templates_tenant_code
+    ON voice_alert_templates (tenant_id, alert_code, language);
+CREATE UNIQUE INDEX idx_weigh_tickets_external_ref
+    ON weigh_tickets(tenant_id, external_ref)
+    WHERE external_ref IS NOT NULL AND external_ref != '';
+CREATE INDEX idx_weigh_tickets_tenant_vehicle
+    ON weigh_tickets(tenant_id, vehicle_id, weighed_at DESC);
+CREATE INDEX idx_weigh_tickets_visit
+    ON weigh_tickets(visit_id, weighed_at DESC);
 CREATE UNIQUE INDEX idx_work_orders_open_dedupe
     ON work_orders (tenant_id, vehicle_id, COALESCE(schedule_id, ''))
     WHERE status IN ('open', 'assigned', 'in_progress', 'on_hold');
@@ -3308,7 +5721,116 @@ CREATE INDEX idx_work_orders_tenant_status
 CREATE INDEX idx_work_orders_vehicle
     ON work_orders(vehicle_id, status);
 CREATE INDEX idx_worker_leases_expiry ON worker_leases(expires_at);
+CREATE INDEX idx_workflow_decisions_instance
+    ON workflow_decisions(instance_id, decided_at DESC);
+CREATE INDEX idx_workflow_decisions_tenant
+    ON workflow_decisions(tenant_id, decided_at DESC);
+CREATE UNIQUE INDEX idx_workflow_def_active
+    ON workflow_definitions(tenant_id, document_type, COALESCE(facility_id, ''))
+    WHERE is_active = 1;
+CREATE INDEX idx_workflow_def_tenant_type
+    ON workflow_definitions(tenant_id, document_type, is_active);
+CREATE UNIQUE INDEX idx_workflow_def_version
+    ON workflow_definitions(tenant_id, document_type, COALESCE(facility_id, ''), version);
+CREATE INDEX idx_workflow_instances_document
+    ON workflow_instances(tenant_id, document_type, document_id, created_at DESC);
+CREATE UNIQUE INDEX idx_workflow_instances_open
+    ON workflow_instances(tenant_id, document_type, document_id)
+    WHERE status IN ('PENDING','IN_PROGRESS');
+CREATE INDEX idx_workflow_instances_status
+    ON workflow_instances(tenant_id, status, created_at DESC);
+CREATE INDEX idx_workflow_steps_tenant
+    ON workflow_steps(tenant_id, workflow_definition_id);
+CREATE INDEX idx_yard_gate_events_tenant_time
+    ON yard_gate_events(tenant_id, facility_id, occurred_at DESC);
+CREATE INDEX idx_yard_gate_events_visit
+    ON yard_gate_events(visit_id, occurred_at DESC);
+CREATE UNIQUE INDEX idx_yard_slot_assignments_slot_active
+    ON yard_slot_assignments(slot_id) WHERE released_at IS NULL;
+CREATE INDEX idx_yard_slot_assignments_tenant_slot
+    ON yard_slot_assignments(tenant_id, slot_id, released_at);
+CREATE INDEX idx_yard_slot_assignments_tenant_vehicle
+    ON yard_slot_assignments(tenant_id, vehicle_id, released_at);
+CREATE UNIQUE INDEX idx_yard_slot_assignments_vehicle_active
+    ON yard_slot_assignments(vehicle_id) WHERE released_at IS NULL;
+CREATE INDEX idx_yard_slots_tenant_facility
+    ON yard_slots(tenant_id, facility_id, status, slot_type);
+CREATE INDEX idx_yard_visits_tenant_facility
+    ON yard_visits(tenant_id, facility_id, status, entered_at DESC);
+CREATE INDEX idx_yard_visits_trip
+    ON yard_visits(trip_id) WHERE trip_id IS NOT NULL;
+CREATE INDEX idx_yard_visits_vehicle
+    ON yard_visits(vehicle_id, entered_at DESC);
+CREATE UNIQUE INDEX idx_yard_visits_vehicle_open
+    ON yard_visits(vehicle_id) WHERE status = 'OPEN';
+CREATE UNIQUE INDEX uq_address_book_default_customer
+    ON address_book_entries (tenant_id, customer_id)
+    WHERE is_default = 1 AND customer_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_address_book_default_facility
+    ON address_book_entries (tenant_id, facility_id)
+    WHERE is_default = 1 AND facility_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_call_attempts_provider_call
+    ON call_attempts (provider_call_id) WHERE provider_call_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_call_jobs_alert_phone_live
+    ON call_jobs (tenant_id, alert_id, recipient_phone)
+    WHERE purpose = 'alert_ivr' AND alert_id IS NOT NULL AND recipient_phone != ''
+      AND status IN ('queued','dialing','in_progress');
+CREATE UNIQUE INDEX uq_call_jobs_dispatch_live
+    ON call_jobs (tenant_id, dispatch_offer_id)
+    WHERE purpose = 'dispatch_ai' AND dispatch_offer_id IS NOT NULL
+      AND status IN ('queued','dialing','in_progress');
+CREATE UNIQUE INDEX uq_coaching_assignments_trigger_event
+    ON coaching_assignments (tenant_id, trigger_event_id, module_id)
+    WHERE trigger_event_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_collection_payment_links_code
+    ON collection_payment_links (tenant_id, link_code);
+CREATE UNIQUE INDEX uq_epod_exceptions_live
+    ON epod_exceptions (tenant_id, dedupe_key)
+    WHERE status IN ('open', 'acknowledged');
 CREATE UNIQUE INDEX uq_error_reports_fp_tenant ON error_reports (fingerprint, tenant_id);
+CREATE UNIQUE INDEX uq_hos_violations_dedupe
+    ON hos_violations (tenant_id, dedupe_key);
+CREATE UNIQUE INDEX uq_journal_vouchers_reversal
+    ON journal_vouchers (reversal_of_voucher_id) WHERE reversal_of_voucher_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_journal_vouchers_source_live
+    ON journal_vouchers (tenant_id, source_table, source_id)
+    WHERE source_table <> '' AND status <> 'void';
+CREATE UNIQUE INDEX uq_ledger_posting_outbox_live
+    ON ledger_posting_outbox (tenant_id, source_table, source_id)
+    WHERE status IN ('pending', 'processing');
+CREATE UNIQUE INDEX uq_load_plans_trip_live
+    ON load_plans (trip_id)
+    WHERE trip_id IS NOT NULL AND status NOT IN ('COMPLETED','CANCELLED');
+CREATE UNIQUE INDEX uq_money_ledger_voucher_line
+    ON money_ledger (voucher_id, line_no) WHERE voucher_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_order_intake_content
+    ON order_intake_staging (tenant_id, content_hash)
+    WHERE status IN ('received', 'validated', 'converted');
+CREATE UNIQUE INDEX uq_order_intake_external_ref
+    ON order_intake_staging (tenant_id, channel, external_reference)
+    WHERE external_reference <> '' AND status <> 'rejected';
+CREATE UNIQUE INDEX uq_order_intake_idempotency
+    ON order_intake_staging (tenant_id, idempotency_key);
+CREATE UNIQUE INDEX uq_tpms_readings_sensor_time
+    ON tpms_readings (tenant_id, sensor_id, observed_at);
+CREATE UNIQUE INDEX uq_trips_parent_leg
+    ON trips (tenant_id, parent_trip_id, leg_sequence) WHERE parent_trip_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_tyre_pressure_specs_sensor
+    ON tyre_pressure_specs (tenant_id, sensor_id)
+    WHERE sensor_id IS NOT NULL AND sensor_id != '';
+CREATE UNIQUE INDEX uq_tyre_rfid_readers_serial
+    ON tyre_rfid_readers (serial_number) WHERE serial_number != '';
+CREATE UNIQUE INDEX uq_tyre_rfid_tags_active_epc
+    ON tyre_rfid_tags (epc) WHERE status = 'active';
+CREATE UNIQUE INDEX uq_tyre_rfid_tags_active_tyre
+    ON tyre_rfid_tags (tyre_id) WHERE status = 'active';
+CREATE UNIQUE INDEX uq_vehicle_commands_inflight_lockdown
+    ON vehicle_commands (vehicle_id, command_type)
+    WHERE command_type IN ('LOCKDOWN', 'UNLOCK')
+      AND status IN ('pending', 'transmitted', 'acknowledged');
+CREATE UNIQUE INDEX uq_voice_escalation_log_live
+    ON voice_escalation_log (alert_id, level)
+    WHERE alert_id IS NOT NULL AND status IN ('PENDING','SENT','PLAYED');
 
 CREATE TRIGGER sync_user_role_on_delete
 AFTER DELETE ON users
@@ -3345,6 +5867,104 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for access_reviews.tenant_id') END;
+END;
+CREATE TRIGGER trg_account_balances_tenant_fk_insert
+BEFORE INSERT ON account_balances
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for account_balances.tenant_id') END;
+END;
+CREATE TRIGGER trg_account_balances_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON account_balances
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for account_balances.tenant_id') END;
+END;
+CREATE TRIGGER trg_account_heads_tenant_fk_insert
+BEFORE INSERT ON account_heads
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for account_heads.tenant_id') END;
+END;
+CREATE TRIGGER trg_account_heads_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON account_heads
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for account_heads.tenant_id') END;
+END;
+CREATE TRIGGER trg_accounting_gl_rule_tenant_fk_insert
+BEFORE INSERT ON accounting_gl_rule
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_gl_rule.tenant_id') END;
+END;
+CREATE TRIGGER trg_accounting_gl_rule_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON accounting_gl_rule
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_gl_rule.tenant_id') END;
+END;
+CREATE TRIGGER trg_accounting_mapping_tenant_fk_insert
+BEFORE INSERT ON accounting_mapping
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_mapping.tenant_id') END;
+END;
+CREATE TRIGGER trg_accounting_mapping_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON accounting_mapping
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_mapping.tenant_id') END;
+END;
+CREATE TRIGGER trg_accounting_periods_tenant_fk_insert
+BEFORE INSERT ON accounting_periods
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_periods.tenant_id') END;
+END;
+CREATE TRIGGER trg_accounting_periods_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON accounting_periods
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for accounting_periods.tenant_id') END;
+END;
+CREATE TRIGGER trg_address_book_entries_tenant_fk_insert
+BEFORE INSERT ON address_book_entries
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for address_book_entries.tenant_id') END;
+END;
+CREATE TRIGGER trg_address_book_entries_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON address_book_entries
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for address_book_entries.tenant_id') END;
+END;
+CREATE TRIGGER trg_address_book_usage_events_tenant_fk_insert
+BEFORE INSERT ON address_book_usage_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for address_book_usage_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_address_book_usage_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON address_book_usage_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for address_book_usage_events.tenant_id') END;
 END;
 CREATE TRIGGER trg_alerts_tenant_fk_insert
 BEFORE INSERT ON alerts
@@ -3438,6 +6058,314 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for breach_incidents.tenant_id') END;
 END;
+CREATE TRIGGER trg_call_attempts_tenant_fk_insert
+BEFORE INSERT ON call_attempts
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for call_attempts.tenant_id') END;
+END;
+CREATE TRIGGER trg_call_attempts_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON call_attempts
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for call_attempts.tenant_id') END;
+END;
+CREATE TRIGGER trg_call_jobs_tenant_fk_insert
+BEFORE INSERT ON call_jobs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for call_jobs.tenant_id') END;
+END;
+CREATE TRIGGER trg_call_jobs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON call_jobs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for call_jobs.tenant_id') END;
+END;
+CREATE TRIGGER trg_cargo_lock_devices_tenant_fk_insert
+BEFORE INSERT ON cargo_lock_devices
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for cargo_lock_devices.tenant_id') END;
+END;
+CREATE TRIGGER trg_cargo_lock_devices_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON cargo_lock_devices
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for cargo_lock_devices.tenant_id') END;
+END;
+CREATE TRIGGER trg_cargo_lock_events_tenant_fk_insert
+BEFORE INSERT ON cargo_lock_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for cargo_lock_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_cargo_lock_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON cargo_lock_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for cargo_lock_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_cargo_lock_unlock_rules_tenant_fk_insert
+BEFORE INSERT ON cargo_lock_unlock_rules
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for cargo_lock_unlock_rules.tenant_id') END;
+END;
+CREATE TRIGGER trg_cargo_lock_unlock_rules_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON cargo_lock_unlock_rules
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for cargo_lock_unlock_rules.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_assignments_tenant_fk_insert
+BEFORE INSERT ON coaching_assignments
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_assignments.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_assignments_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_assignments
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_assignments.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_invitations_tenant_fk_insert
+BEFORE INSERT ON coaching_invitations
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_invitations.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_invitations_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_invitations
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_invitations.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_assets_tenant_fk_insert
+BEFORE INSERT ON coaching_module_assets
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_assets.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_assets_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_module_assets
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_assets.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_localizations_tenant_fk_insert
+BEFORE INSERT ON coaching_module_localizations
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_localizations.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_localizations_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_module_localizations
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_localizations.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_risk_events_tenant_fk_insert
+BEFORE INSERT ON coaching_module_risk_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_risk_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_module_risk_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_module_risk_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_module_risk_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_modules_tenant_fk_insert
+BEFORE INSERT ON coaching_modules
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_modules.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_modules_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_modules
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_modules.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_monitor_windows_tenant_fk_insert
+BEFORE INSERT ON coaching_monitor_windows
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_monitor_windows.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_monitor_windows_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_monitor_windows
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_monitor_windows.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_report_runs_tenant_fk_insert
+BEFORE INSERT ON coaching_report_runs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_report_runs.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_report_runs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_report_runs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_report_runs.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_reports_tenant_fk_insert
+BEFORE INSERT ON coaching_reports
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_reports.tenant_id') END;
+END;
+CREATE TRIGGER trg_coaching_reports_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON coaching_reports
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for coaching_reports.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_cases_tenant_fk_insert
+BEFORE INSERT ON collection_cases
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_cases.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_cases_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_cases
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_cases.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_link_allocations_tenant_fk_insert
+BEFORE INSERT ON collection_payment_link_allocations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_allocations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_link_allocations_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_payment_link_allocations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_allocations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_link_bills_tenant_fk_insert
+BEFORE INSERT ON collection_payment_link_bills
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_bills.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_link_bills_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_payment_link_bills
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_link_bills.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_messages_tenant_fk_insert
+BEFORE INSERT ON collection_messages
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_messages.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_messages_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_messages
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_messages.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_outcomes_tenant_fk_insert
+BEFORE INSERT ON collection_outcomes
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_outcomes.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_outcomes_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_outcomes
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_outcomes.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_payment_links_tenant_fk_insert
+BEFORE INSERT ON collection_payment_links
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_links.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_payment_links_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_payment_links
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_payment_links.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_runs_tenant_fk_insert
+BEFORE INSERT ON collection_runs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_runs.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_runs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_runs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for collection_runs.tenant_id') END;
+END;
+CREATE TRIGGER trg_collection_tds_receivables_tenant_fk_insert
+BEFORE INSERT ON collection_tds_receivables
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_tds_receivables.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_collection_tds_receivables_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON collection_tds_receivables
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'collection_tds_receivables.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_company_config_tenant_fk_insert
 BEFORE INSERT ON company_config
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -3479,6 +6407,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for credit_debit_notes.tenant_id') END;
+END;
+CREATE TRIGGER trg_ct_rec_feedback_tenant_fk_insert
+BEFORE INSERT ON controltower_recommendation_feedback
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'controltower_recommendation_feedback.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_ct_rec_feedback_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON controltower_recommendation_feedback
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'controltower_recommendation_feedback.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_custom_reports_tenant_fk_insert
 BEFORE INSERT ON custom_reports
@@ -3606,6 +6548,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for driver_advance_requests.tenant_id') END;
 END;
+CREATE TRIGGER trg_driver_attendance_tenant_fk_insert
+BEFORE INSERT ON driver_attendance
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_attendance.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_driver_attendance_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON driver_attendance
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_attendance.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_driver_expenses_tenant_fk_insert
 BEFORE INSERT ON driver_expenses
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -3619,6 +6575,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for driver_expenses.tenant_id') END;
+END;
+CREATE TRIGGER trg_driver_gear_usage_daily_tenant_fk_insert
+BEFORE INSERT ON driver_gear_usage_daily
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for driver_gear_usage_daily.tenant_id') END;
+END;
+CREATE TRIGGER trg_driver_gear_usage_daily_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON driver_gear_usage_daily
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for driver_gear_usage_daily.tenant_id') END;
 END;
 CREATE TRIGGER trg_driver_issues_tenant_fk_insert
 BEFORE INSERT ON driver_issues
@@ -3662,6 +6632,34 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for drivers.tenant_id') END;
 END;
+CREATE TRIGGER trg_duty_records_tenant_fk_insert
+BEFORE INSERT ON driver_duty_records
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_duty_records.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_duty_records_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON driver_duty_records
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'driver_duty_records.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_engine_runtime_sessions_tenant_fk_insert
+BEFORE INSERT ON engine_runtime_sessions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for engine_runtime_sessions.tenant_id') END;
+END;
+CREATE TRIGGER trg_engine_runtime_sessions_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON engine_runtime_sessions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for engine_runtime_sessions.tenant_id') END;
+END;
 CREATE TRIGGER trg_engine_state_tenant_fk_insert
 BEFORE INSERT ON engine_state
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -3675,6 +6673,30 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for engine_state.tenant_id') END;
+END;
+CREATE TRIGGER trg_epod_actions_no_delete
+BEFORE DELETE ON epod_exception_actions
+BEGIN
+  SELECT RAISE(ABORT, 'epod exception actions are append-only');
+END;
+CREATE TRIGGER trg_epod_actions_no_update
+BEFORE UPDATE ON epod_exception_actions
+BEGIN
+  SELECT RAISE(ABORT, 'epod exception actions are append-only');
+END;
+CREATE TRIGGER trg_equipment_site_assignments_tenant_fk_insert
+BEFORE INSERT ON equipment_site_assignments
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for equipment_site_assignments.tenant_id') END;
+END;
+CREATE TRIGGER trg_equipment_site_assignments_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON equipment_site_assignments
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for equipment_site_assignments.tenant_id') END;
 END;
 CREATE TRIGGER trg_error_reports_tenant_fk_insert
 BEFORE INSERT ON error_reports
@@ -3872,6 +6894,62 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for files.tenant_id') END;
 END;
+CREATE TRIGGER trg_firmware_releases_tenant_fk_insert
+BEFORE INSERT ON firmware_releases
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for firmware_releases.tenant_id') END;
+END;
+CREATE TRIGGER trg_firmware_releases_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON firmware_releases
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for firmware_releases.tenant_id') END;
+END;
+CREATE TRIGGER trg_fota_campaigns_tenant_fk_insert
+BEFORE INSERT ON fota_campaigns
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for fota_campaigns.tenant_id') END;
+END;
+CREATE TRIGGER trg_fota_campaigns_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON fota_campaigns
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for fota_campaigns.tenant_id') END;
+END;
+CREATE TRIGGER trg_fota_job_events_tenant_fk_insert
+BEFORE INSERT ON fota_job_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for fota_job_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_fota_job_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON fota_job_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for fota_job_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_fota_update_jobs_tenant_fk_insert
+BEFORE INSERT ON fota_update_jobs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for fota_update_jobs.tenant_id') END;
+END;
+CREATE TRIGGER trg_fota_update_jobs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON fota_update_jobs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for fota_update_jobs.tenant_id') END;
+END;
 CREATE TRIGGER trg_founder_audit_tenant_fk_insert
 BEFORE INSERT ON founder_audit
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -3998,6 +7076,34 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for fuel_card_transactions.tenant_id') END;
 END;
+CREATE TRIGGER trg_gear_inefficiency_flags_tenant_fk_insert
+BEFORE INSERT ON gear_inefficiency_flags
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for gear_inefficiency_flags.tenant_id') END;
+END;
+CREATE TRIGGER trg_gear_inefficiency_flags_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON gear_inefficiency_flags
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for gear_inefficiency_flags.tenant_id') END;
+END;
+CREATE TRIGGER trg_gear_shift_events_tenant_fk_insert
+BEFORE INSERT ON gear_shift_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for gear_shift_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_gear_shift_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON gear_shift_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for gear_shift_events.tenant_id') END;
+END;
 CREATE TRIGGER trg_geofence_events_tenant_fk_insert
 BEFORE INSERT ON geofence_events
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -4011,6 +7117,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for geofence_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_geofence_suggestions_tenant_fk_insert
+BEFORE INSERT ON geofence_suggestions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for geofence_suggestions.tenant_id') END;
+END;
+CREATE TRIGGER trg_geofence_suggestions_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON geofence_suggestions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for geofence_suggestions.tenant_id') END;
 END;
 CREATE TRIGGER trg_geofences_tenant_fk_insert
 BEFORE INSERT ON geofences
@@ -4026,6 +7146,90 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for geofences.tenant_id') END;
 END;
+CREATE TRIGGER trg_hire_slips_tenant_fk_insert
+BEFORE INSERT ON hire_slips
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for hire_slips.tenant_id') END;
+END;
+CREATE TRIGGER trg_hire_slips_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON hire_slips
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for hire_slips.tenant_id') END;
+END;
+CREATE TRIGGER trg_hos_violations_tenant_fk_insert
+BEFORE INSERT ON hos_violations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'hos_violations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_hos_violations_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON hos_violations
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'hos_violations.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_import_jobs_tenant_fk_insert
+BEFORE INSERT ON import_jobs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for import_jobs.tenant_id') END;
+END;
+CREATE TRIGGER trg_import_jobs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON import_jobs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for import_jobs.tenant_id') END;
+END;
+CREATE TRIGGER trg_import_rows_tenant_fk_insert
+BEFORE INSERT ON import_rows
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for import_rows.tenant_id') END;
+END;
+CREATE TRIGGER trg_import_rows_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON import_rows
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for import_rows.tenant_id') END;
+END;
+CREATE TRIGGER trg_import_templates_tenant_fk_insert
+BEFORE INSERT ON import_templates
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for import_templates.tenant_id') END;
+END;
+CREATE TRIGGER trg_import_templates_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON import_templates
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for import_templates.tenant_id') END;
+END;
+CREATE TRIGGER trg_in_cab_voice_queue_tenant_fk_insert
+BEFORE INSERT ON in_cab_voice_queue
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for in_cab_voice_queue.tenant_id') END;
+END;
+CREATE TRIGGER trg_in_cab_voice_queue_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON in_cab_voice_queue
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for in_cab_voice_queue.tenant_id') END;
+END;
 CREATE TRIGGER trg_incidents_tenant_fk_insert
 BEFORE INSERT ON incidents
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -4039,6 +7243,90 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for incidents.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_items_tenant_fk_insert
+BEFORE INSERT ON inspection_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_items_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON inspection_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_media_tenant_fk_insert
+BEFORE INSERT ON inspection_media
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_media.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_media_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON inspection_media
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_media.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_template_items_tenant_fk_insert
+BEFORE INSERT ON inspection_template_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_template_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_template_items_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON inspection_template_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_template_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_templates_tenant_fk_insert
+BEFORE INSERT ON inspection_templates
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_templates.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspection_templates_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON inspection_templates
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspection_templates.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspections_tenant_fk_insert
+BEFORE INSERT ON inspections
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspections.tenant_id') END;
+END;
+CREATE TRIGGER trg_inspections_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON inspections
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for inspections.tenant_id') END;
+END;
+CREATE TRIGGER trg_integration_sync_states_tenant_fk_insert
+BEFORE INSERT ON integration_sync_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for integration_sync_states.tenant_id') END;
+END;
+CREATE TRIGGER trg_integration_sync_states_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON integration_sync_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for integration_sync_states.tenant_id') END;
 END;
 CREATE TRIGGER trg_invoice_line_items_tenant_fk_insert
 BEFORE INSERT ON invoice_line_items
@@ -4082,6 +7370,48 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for invoices.tenant_id') END;
 END;
+CREATE TRIGGER trg_journal_vouchers_tenant_fk_insert
+BEFORE INSERT ON journal_vouchers
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for journal_vouchers.tenant_id') END;
+END;
+CREATE TRIGGER trg_journal_vouchers_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON journal_vouchers
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for journal_vouchers.tenant_id') END;
+END;
+CREATE TRIGGER trg_load_plan_items_tenant_fk_insert
+BEFORE INSERT ON load_plan_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for load_plan_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_load_plan_items_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON load_plan_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for load_plan_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_load_plans_tenant_fk_insert
+BEFORE INSERT ON load_plans
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for load_plans.tenant_id') END;
+END;
+CREATE TRIGGER trg_load_plans_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON load_plans
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for load_plans.tenant_id') END;
+END;
 CREATE TRIGGER trg_loadboard_bids_tenant_fk_insert
 BEFORE INSERT ON load_board_bids
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -4109,6 +7439,90 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for load_board_listings.tenant_id') END;
+END;
+CREATE TRIGGER trg_loading_challans_tenant_fk_insert
+BEFORE INSERT ON loading_challans
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for loading_challans.tenant_id') END;
+END;
+CREATE TRIGGER trg_loading_challans_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON loading_challans
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for loading_challans.tenant_id') END;
+END;
+CREATE TRIGGER trg_lorry_arrivals_tenant_fk_insert
+BEFORE INSERT ON lorry_arrivals
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lorry_arrivals.tenant_id') END;
+END;
+CREATE TRIGGER trg_lorry_arrivals_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON lorry_arrivals
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lorry_arrivals.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_events_tenant_fk_insert
+BEFORE INSERT ON low_fuel_alert_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON low_fuel_alert_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_states_tenant_fk_insert
+BEFORE INSERT ON low_fuel_alert_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_states.tenant_id') END;
+END;
+CREATE TRIGGER trg_low_fuel_alert_states_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON low_fuel_alert_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for low_fuel_alert_states.tenant_id') END;
+END;
+CREATE TRIGGER trg_lr_trip_links_tenant_fk_insert
+BEFORE INSERT ON lr_trip_links
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lr_trip_links.tenant_id') END;
+END;
+CREATE TRIGGER trg_lr_trip_links_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON lr_trip_links
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lr_trip_links.tenant_id') END;
+END;
+CREATE TRIGGER trg_lrs_tenant_fk_insert
+BEFORE INSERT ON lrs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lrs.tenant_id') END;
+END;
+CREATE TRIGGER trg_lrs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON lrs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for lrs.tenant_id') END;
 END;
 CREATE TRIGGER trg_maint_plans_tenant_fk_insert
 BEFORE INSERT ON maintenance_plans
@@ -4208,6 +7622,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for ops_alerts.tenant_id') END;
 END;
+CREATE TRIGGER trg_order_intake_tenant_fk_insert
+BEFORE INSERT ON order_intake_staging
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'order_intake_staging.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_order_intake_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON order_intake_staging
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'order_intake_staging.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_part_purchase_bills_tenant_fk_insert
 BEFORE INSERT ON part_purchase_bills
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -4264,6 +7692,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for parts.tenant_id') END;
 END;
+CREATE TRIGGER trg_payment_requests_tenant_fk_insert
+BEFORE INSERT ON payment_requests
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payment_requests.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payment_requests_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payment_requests
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payment_requests.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_payments_tenant_fk_insert
 BEFORE INSERT ON payments
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -4277,6 +7719,76 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for payments.tenant_id') END;
+END;
+CREATE TRIGGER trg_payroll_budgets_tenant_fk_insert
+BEFORE INSERT ON payroll_budgets
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_budgets.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_budgets_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_budgets
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_budgets.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_lines_tenant_fk_insert
+BEFORE INSERT ON payroll_salary_lines
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_lines.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_lines_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_salary_lines
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_lines.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_runs_tenant_fk_insert
+BEFORE INSERT ON payroll_salary_runs
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_runs.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_runs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_salary_runs
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_runs.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_structures_tenant_fk_insert
+BEFORE INSERT ON payroll_salary_structures
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_structures.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_salary_structures_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_salary_structures
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_salary_structures.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_tripsheet_adj_tenant_fk_insert
+BEFORE INSERT ON payroll_tripsheet_adjustments
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_tripsheet_adjustments.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_payroll_tripsheet_adj_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON payroll_tripsheet_adjustments
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'payroll_tripsheet_adjustments.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_planned_routes_tenant_fk_insert
 BEFORE INSERT ON planned_routes
@@ -4336,6 +7848,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for planner_runs.tenant_id') END;
 END;
+CREATE TRIGGER trg_pnl_ai_reports_tenant_fk_insert
+BEFORE INSERT ON pnl_ai_reports
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_ai_reports.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_pnl_ai_reports_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON pnl_ai_reports
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_ai_reports.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_pnl_daily_tenant_fk_insert
 BEFORE INSERT ON pnl_daily
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -4350,6 +7876,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for pnl_daily.tenant_id') END;
 END;
+CREATE TRIGGER trg_pnl_dimension_daily_tenant_fk_insert
+BEFORE INSERT ON pnl_dimension_daily
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_dimension_daily.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_pnl_dimension_daily_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON pnl_dimension_daily
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'pnl_dimension_daily.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
 CREATE TRIGGER trg_privacy_dsar_requests_tenant_fk_insert
 BEFORE INSERT ON privacy_dsar_requests
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -4363,6 +7903,48 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for privacy_dsar_requests.tenant_id') END;
+END;
+CREATE TRIGGER trg_ptt_messages_tenant_fk_insert
+BEFORE INSERT ON ptt_messages
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for ptt_messages.tenant_id') END;
+END;
+CREATE TRIGGER trg_ptt_messages_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON ptt_messages
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for ptt_messages.tenant_id') END;
+END;
+CREATE TRIGGER trg_reconciliation_items_tenant_fk_insert
+BEFORE INSERT ON reconciliation_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for reconciliation_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_reconciliation_items_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON reconciliation_items
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for reconciliation_items.tenant_id') END;
+END;
+CREATE TRIGGER trg_reconciliation_proposals_tenant_fk_insert
+BEFORE INSERT ON reconciliation_proposals
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for reconciliation_proposals.tenant_id') END;
+END;
+CREATE TRIGGER trg_reconciliation_proposals_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON reconciliation_proposals
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for reconciliation_proposals.tenant_id') END;
 END;
 CREATE TRIGGER trg_reefer_temp_excursions_tenant_fk_insert
 BEFORE INSERT ON reefer_temperature_excursions
@@ -4476,6 +8058,76 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for routes.tenant_id') END;
 END;
+CREATE TRIGGER trg_secondary_job_daily_rollups_tenant_fk_insert
+BEFORE INSERT ON secondary_job_daily_rollups
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for secondary_job_daily_rollups.tenant_id') END;
+END;
+CREATE TRIGGER trg_secondary_job_daily_rollups_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON secondary_job_daily_rollups
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for secondary_job_daily_rollups.tenant_id') END;
+END;
+CREATE TRIGGER trg_settlement_batch_lines_tenant_fk_insert
+BEFORE INSERT ON settlement_batch_lines
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for settlement_batch_lines.tenant_id') END;
+END;
+CREATE TRIGGER trg_settlement_batch_lines_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON settlement_batch_lines
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for settlement_batch_lines.tenant_id') END;
+END;
+CREATE TRIGGER trg_settlement_batches_tenant_fk_insert
+BEFORE INSERT ON settlement_batches
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for settlement_batches.tenant_id') END;
+END;
+CREATE TRIGGER trg_settlement_batches_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON settlement_batches
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for settlement_batches.tenant_id') END;
+END;
+CREATE TRIGGER trg_sim_positions_tenant_fk_insert
+BEFORE INSERT ON sim_positions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for sim_positions.tenant_id') END;
+END;
+CREATE TRIGGER trg_sim_positions_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON sim_positions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for sim_positions.tenant_id') END;
+END;
+CREATE TRIGGER trg_sim_tracking_devices_tenant_fk_insert
+BEFORE INSERT ON sim_tracking_devices
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for sim_tracking_devices.tenant_id') END;
+END;
+CREATE TRIGGER trg_sim_tracking_devices_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON sim_tracking_devices
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for sim_tracking_devices.tenant_id') END;
+END;
 CREATE TRIGGER trg_sto_tenant_fk_insert
 BEFORE INSERT ON stock_transfer_orders
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -4560,6 +8212,34 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tenant_company_profiles.tenant_id') END;
 END;
+CREATE TRIGGER trg_tpms_readings_tenant_fk_insert
+BEFORE INSERT ON tpms_readings
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tpms_readings.tenant_id') END;
+END;
+CREATE TRIGGER trg_tpms_readings_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON tpms_readings
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tpms_readings.tenant_id') END;
+END;
+CREATE TRIGGER trg_trailer_couplings_tenant_fk_insert
+BEFORE INSERT ON trailer_couplings
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for trailer_couplings.tenant_id') END;
+END;
+CREATE TRIGGER trg_trailer_couplings_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON trailer_couplings
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for trailer_couplings.tenant_id') END;
+END;
 CREATE TRIGGER trg_trip_detentions_tenant_fk_insert
 BEFORE INSERT ON trip_detentions
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -4601,6 +8281,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for trip_feedback.tenant_id') END;
+END;
+CREATE TRIGGER trg_trips_parent_trip_fk_insert
+BEFORE INSERT ON trips
+FOR EACH ROW WHEN NEW.parent_trip_id IS NOT NULL AND NEW.parent_trip_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM trips WHERE id = NEW.parent_trip_id)
+  THEN RAISE(ABORT, 'FK violation: trips(id) missing for trips.parent_trip_id') END;
+END;
+CREATE TRIGGER trg_trips_parent_trip_fk_update
+BEFORE UPDATE OF parent_trip_id ON trips
+FOR EACH ROW WHEN NEW.parent_trip_id IS NOT NULL AND NEW.parent_trip_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM trips WHERE id = NEW.parent_trip_id)
+  THEN RAISE(ABORT, 'FK violation: trips(id) missing for trips.parent_trip_id') END;
 END;
 CREATE TRIGGER trg_trips_tenant_fk_insert
 BEFORE INSERT ON trips
@@ -4644,6 +8338,62 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_inspections.tenant_id') END;
 END;
+CREATE TRIGGER trg_tyre_pressure_specs_tenant_fk_insert
+BEFORE INSERT ON tyre_pressure_specs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_pressure_specs.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_pressure_specs_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON tyre_pressure_specs
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_pressure_specs.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_rfid_readers_tenant_fk_insert
+BEFORE INSERT ON tyre_rfid_readers
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_rfid_readers.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_rfid_readers_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON tyre_rfid_readers
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_rfid_readers.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_rfid_reads_tenant_fk_insert
+BEFORE INSERT ON tyre_rfid_reads
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_rfid_reads.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_rfid_reads_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON tyre_rfid_reads
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_rfid_reads.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_rfid_tags_tenant_fk_insert
+BEFORE INSERT ON tyre_rfid_tags
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_rfid_tags.tenant_id') END;
+END;
+CREATE TRIGGER trg_tyre_rfid_tags_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON tyre_rfid_tags
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for tyre_rfid_tags.tenant_id') END;
+END;
 CREATE TRIGGER trg_tyres_tenant_fk_insert
 BEFORE INSERT ON tyres
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -4685,6 +8435,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for users.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_command_events_tenant_fk_insert
+BEFORE INSERT ON vehicle_command_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_command_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_command_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_command_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_command_events.tenant_id') END;
 END;
 CREATE TRIGGER trg_vehicle_commands_tenant_fk_insert
 BEFORE INSERT ON vehicle_commands
@@ -4742,6 +8506,20 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_ev_telemetry_latest.tenant_id') END;
 END;
+CREATE TRIGGER trg_vehicle_gear_profiles_tenant_fk_insert
+BEFORE INSERT ON vehicle_gear_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_gear_profiles.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_gear_profiles_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_gear_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_gear_profiles.tenant_id') END;
+END;
 CREATE TRIGGER trg_vehicle_geofences_tenant_fk_insert
 BEFORE INSERT ON vehicle_geofences
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -4769,6 +8547,48 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_latest_position.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_load_profiles_tenant_fk_insert
+BEFORE INSERT ON vehicle_load_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_load_profiles.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_load_profiles_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_load_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_load_profiles.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_lockdown_states_tenant_fk_insert
+BEFORE INSERT ON vehicle_lockdown_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_lockdown_states.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_lockdown_states_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_lockdown_states
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_lockdown_states.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_ops_profiles_tenant_fk_insert
+BEFORE INSERT ON vehicle_ops_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_ops_profiles.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_ops_profiles_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_ops_profiles
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_ops_profiles.tenant_id') END;
 END;
 CREATE TRIGGER trg_vehicle_reefer_profiles_tenant_fk_insert
 BEFORE INSERT ON vehicle_reefer_profiles
@@ -4798,6 +8618,34 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_reefer_telemetry_latest.tenant_id') END;
 END;
+CREATE TRIGGER trg_vehicle_risk_scores_tenant_fk_insert
+BEFORE INSERT ON vehicle_risk_scores
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'vehicle_risk_scores.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_vehicle_risk_scores_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_risk_scores
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'vehicle_risk_scores.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_vehicle_sim_latest_positions_tenant_fk_insert
+BEFORE INSERT ON vehicle_sim_latest_positions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_sim_latest_positions.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_sim_latest_positions_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_sim_latest_positions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_sim_latest_positions.tenant_id') END;
+END;
 CREATE TRIGGER trg_vehicles_tenant_fk_insert
 BEFORE INSERT ON vehicles
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
@@ -4811,6 +8659,58 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicles.tenant_id') END;
+END;
+CREATE TRIGGER trg_vendor_documents_tenant_fk_insert
+BEFORE INSERT ON vendor_documents
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vendor_documents.tenant_id') END;
+END;
+CREATE TRIGGER trg_vendor_documents_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vendor_documents
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vendor_documents.tenant_id') END;
+END;
+CREATE TRIGGER trg_vendor_users_tenant_fk_insert
+BEFORE INSERT ON vendor_users
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vendor_users.tenant_id') END;
+END;
+CREATE TRIGGER trg_vendor_users_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vendor_users
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vendor_users.tenant_id') END;
+END;
+CREATE TRIGGER trg_vendors_tenant_fk_insert
+BEFORE INSERT ON vendors
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vendors.tenant_id') END;
+END;
+CREATE TRIGGER trg_vendors_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vendors
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vendors.tenant_id') END;
+END;
+CREATE TRIGGER trg_video_evidence_chain_no_delete
+BEFORE DELETE ON video_evidence_chain
+BEGIN
+  SELECT RAISE(ABORT, 'video evidence custody chain is append-only');
+END;
+CREATE TRIGGER trg_video_evidence_chain_no_update
+BEFORE UPDATE ON video_evidence_chain
+BEGIN
+  SELECT RAISE(ABORT, 'video evidence custody chain is append-only');
 END;
 CREATE TRIGGER trg_video_livestream_sessions_tenant_fk_insert
 BEFORE INSERT ON video_livestream_sessions
@@ -4840,6 +8740,62 @@ BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for video_safety_events.tenant_id') END;
 END;
+CREATE TRIGGER trg_voice_alert_templates_tenant_fk_insert
+BEFORE INSERT ON voice_alert_templates
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for voice_alert_templates.tenant_id') END;
+END;
+CREATE TRIGGER trg_voice_alert_templates_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON voice_alert_templates
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for voice_alert_templates.tenant_id') END;
+END;
+CREATE TRIGGER trg_voice_escalation_levels_tenant_fk_insert
+BEFORE INSERT ON voice_escalation_levels
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for voice_escalation_levels.tenant_id') END;
+END;
+CREATE TRIGGER trg_voice_escalation_levels_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON voice_escalation_levels
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for voice_escalation_levels.tenant_id') END;
+END;
+CREATE TRIGGER trg_voice_escalation_log_tenant_fk_insert
+BEFORE INSERT ON voice_escalation_log
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for voice_escalation_log.tenant_id') END;
+END;
+CREATE TRIGGER trg_voice_escalation_log_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON voice_escalation_log
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for voice_escalation_log.tenant_id') END;
+END;
+CREATE TRIGGER trg_weigh_tickets_tenant_fk_insert
+BEFORE INSERT ON weigh_tickets
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for weigh_tickets.tenant_id') END;
+END;
+CREATE TRIGGER trg_weigh_tickets_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON weigh_tickets
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for weigh_tickets.tenant_id') END;
+END;
 CREATE TRIGGER trg_work_orders_tenant_fk_insert
 BEFORE INSERT ON work_orders
 FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
@@ -4853,4 +8809,116 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for work_orders.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_decisions_tenant_fk_insert
+BEFORE INSERT ON workflow_decisions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_decisions.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_decisions_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON workflow_decisions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_decisions.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_definitions_tenant_fk_insert
+BEFORE INSERT ON workflow_definitions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_definitions.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_definitions_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON workflow_definitions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_definitions.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_instances_tenant_fk_insert
+BEFORE INSERT ON workflow_instances
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_instances.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_instances_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON workflow_instances
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_instances.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_steps_tenant_fk_insert
+BEFORE INSERT ON workflow_steps
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_steps.tenant_id') END;
+END;
+CREATE TRIGGER trg_workflow_steps_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON workflow_steps
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for workflow_steps.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_gate_events_tenant_fk_insert
+BEFORE INSERT ON yard_gate_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_gate_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_gate_events_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON yard_gate_events
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_gate_events.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_slot_assignments_tenant_fk_insert
+BEFORE INSERT ON yard_slot_assignments
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_slot_assignments.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_slot_assignments_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON yard_slot_assignments
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_slot_assignments.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_slots_tenant_fk_insert
+BEFORE INSERT ON yard_slots
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_slots.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_slots_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON yard_slots
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_slots.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_visits_tenant_fk_insert
+BEFORE INSERT ON yard_visits
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_visits.tenant_id') END;
+END;
+CREATE TRIGGER trg_yard_visits_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON yard_visits
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for yard_visits.tenant_id') END;
 END;

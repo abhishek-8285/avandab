@@ -234,3 +234,25 @@ func TestPreferredAssignment_ActiveUniquenessAndLegacyRowShape(t *testing.T) {
 	assert.Equal(t, 1, isPrimary)
 	assert.Equal(t, "tester", assignedBy)
 }
+
+func TestPreferredAssignment_ListAssignableDriversTenantScoped(t *testing.T) {
+	db := newAssignmentTestDB(t)
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('tenant-list-test', 'Tenant List Test', 'tenant-list-test')`)
+	require.NoError(t, err)
+	seedDriverForAssign(t, db, "drv-available")
+	seedDriverForAssign(t, db, "drv-inactive")
+	seedDriverInTenant(t, db, "tenant-list-test", "drv-foreign")
+	_, err = db.Exec(`UPDATE drivers SET status='inactive' WHERE id='drv-inactive'`)
+	require.NoError(t, err)
+
+	list, err := NewAssignmentService(db).ListAssignableDrivers(context.Background(), "tenant-1")
+	require.NoError(t, err)
+	require.Len(t, list, 1, "inactive and other-tenant drivers must not be offered")
+	assert.Equal(t, "drv-available", list[0].ID)
+	assert.Equal(t, "Rahul Kumar", list[0].Name)
+	assert.Equal(t, "9876543210", list[0].Phone)
+
+	none, err := NewAssignmentService(nil).ListAssignableDrivers(context.Background(), "tenant-1")
+	require.NoError(t, err)
+	assert.Empty(t, none)
+}

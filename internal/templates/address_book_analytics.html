@@ -1,0 +1,73 @@
+{{template "page_header.html" (dict "Title" "Address Book Analytics" "Subtitle" "Where the directory is actually used, and what has gone dormant" "BackHref" "/address-book" "BackLabel" "Address Book")}}
+
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-black tabular-nums text-on-surface leading-none">{{.Summary.ActiveEntries}}</div>
+        <div class="text-xs font-medium text-secondary mt-1">Active addresses</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-black tabular-nums text-on-surface leading-none">{{.Summary.TotalUsage}}</div>
+        <div class="text-xs font-medium text-secondary mt-1">Recorded uses</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-black tabular-nums text-on-surface leading-none">{{.Summary.DormantEntries}}</div>
+        <div class="text-xs font-medium text-secondary mt-1">Dormant (90 days)</div>
+    </div>
+    <div class="bg-surface-container-lowest rounded-xl border border-border-subtle shadow-xs p-4">
+        <div class="text-xl font-black tabular-nums text-on-surface leading-none">{{.Summary.ArchivedEntries}}</div>
+        <div class="text-xs font-medium text-secondary mt-1">Archived</div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <h2 class="text-sm font-semibold text-on-surface mb-3">Most used</h2>
+        <div class="space-y-2">
+            {{range .MostUsed}}
+            <div class="flex items-center justify-between gap-3 text-sm">
+                <div class="min-w-0">
+                    <a href="/address-book/{{.ID}}/edit" class="font-semibold text-on-surface hover:text-primary truncate block">{{if .Label}}{{.Label}}{{else}}{{.AddressLine1}}{{if not .AddressLine1}}{{.PartyType}}{{end}}{{end}}</a>
+                    <div class="text-xs text-text-muted truncate">{{.PartyType}}{{if .City}} · {{.City}}{{end}}</div>
+                </div>
+                <span class="shrink-0 rounded-full bg-blue-soft px-2 py-0.5 text-[11px] font-semibold text-blue-mid tabular-nums">{{.UsageCount}} uses</span>
+            </div>
+            {{else}}
+            <p class="text-sm text-secondary">No usage recorded yet.</p>
+            {{end}}
+        </div>
+    </section>
+
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4">
+        <h2 class="text-sm font-semibold text-on-surface mb-3">By customer</h2>
+        <div class="space-y-2">
+            {{range .CustomerUsage}}
+            <div class="flex items-center justify-between gap-3 text-sm">
+                <div class="min-w-0">
+                    <div class="font-semibold text-on-surface truncate">{{if .CustomerName}}{{.CustomerName}}{{else}}{{.CustomerID}}{{end}}</div>
+                    <div class="text-xs text-text-muted">{{.EntryCount}} address{{if ne .EntryCount 1}}es{{end}}{{if .LastUsedAt}} · last {{date_only_opt .LastUsedAt}}{{end}}</div>
+                </div>
+                <span class="shrink-0 rounded-full bg-emerald-soft px-2 py-0.5 text-[11px] font-semibold text-emerald-strong tabular-nums">{{.UsageCount}} uses</span>
+            </div>
+            {{else}}
+            <p class="text-sm text-secondary">No customer addresses yet.</p>
+            {{end}}
+        </div>
+    </section>
+
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 lg:col-span-2">
+        <h2 class="text-sm font-semibold text-on-surface mb-3">Dormant <span class="font-normal text-text-muted">(never used or idle 90+ days)</span></h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {{range .Dormant}}
+            <div class="flex items-center justify-between gap-3 text-sm border border-border-subtle/70 rounded-lg px-3 py-2">
+                <div class="min-w-0">
+                    <a href="/address-book/{{.ID}}/edit" class="font-semibold text-on-surface hover:text-primary truncate block">{{if .Label}}{{.Label}}{{else}}{{.AddressLine1}}{{if not .AddressLine1}}{{.PartyType}}{{end}}{{end}}</a>
+                    <div class="text-xs text-text-muted truncate">{{.PartyType}}{{if .City}} · {{.City}}{{end}}{{if .LastUsedAt}} · last {{date_only_opt .LastUsedAt}}{{end}}</div>
+                </div>
+                <span class="shrink-0 text-[11px] font-semibold text-text-muted tabular-nums">{{.UsageCount}} uses</span>
+            </div>
+            {{else}}
+            <p class="text-sm text-secondary">Nothing dormant.</p>
+            {{end}}
+        </div>
+    </section>
+</div>

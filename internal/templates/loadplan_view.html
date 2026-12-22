@@ -1,0 +1,266 @@
+{{template "page_header.html" (dict "Title" (printf "Load Plan %s" .Plan.PlanNumber) "Subtitle" (printf "%s · %s" .Plan.Status .Plan.BayCode) "BackHref" "/load-plans" "BackLabel" "Load plans")}}
+
+{{if .FlashError}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-border-subtle text-red-strong text-sm font-medium">{{.FlashError}}</div>
+{{end}}
+
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+    <div class="xl:col-span-2 space-y-4">
+        <!-- Bay top view -->
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-on-surface">Bay top view</h2>
+                    <p class="text-xs text-text-muted">{{.BayLabel}}{{if not .HasBay}} · no bay snapshot, scaled to cargo{{end}}</p>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-text-muted">
+                    <span class="inline-block w-3 h-3 rounded-sm border border-primary bg-primary/30"></span> placed handling unit
+                </div>
+            </div>
+            <div class="relative w-full rounded-xl border border-border-subtle bg-surface-container-low overflow-hidden" style="height:420px">
+                <div class="absolute inset-0 opacity-40" style="background-image:linear-gradient(to right, var(--color-border-subtle) 1px, transparent 1px), linear-gradient(to bottom, var(--color-border-subtle) 1px, transparent 1px); background-size:10% 10%;"></div>
+                {{range .Items}}
+                <div class="absolute rounded-md text-[11px] font-semibold text-on-surface overflow-hidden p-1" style="{{.Style}}" title="{{.Label}}">
+                    {{.Label}}
+                </div>
+                {{end}}
+                {{if not .Items}}
+                <div class="absolute inset-0 flex items-center justify-center text-sm text-text-muted">No handling units placed yet.</div>
+                {{end}}
+            </div>
+        </section>
+
+        <!-- Items + placement -->
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface mb-3">Placed items</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                            <th class="px-2 py-2 font-semibold">Unit</th>
+                            <th class="px-2 py-2 font-semibold">Size (mm)</th>
+                            <th class="px-2 py-2 font-semibold">Position (mm)</th>
+                            <th class="px-2 py-2 font-semibold">Rot / stack</th>
+                            <th class="px-2 py-2 font-semibold text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{range .Items}}
+                        <tr class="border-b border-border-subtle/60 last:border-0 align-top">
+                            <td class="px-2 py-3">
+                                <div class="font-semibold text-on-surface">{{.Label}}</div>
+                                <div class="text-xs text-text-muted">{{.Item.SourceType}}{{if .Item.MaterialCode}} · {{.Item.MaterialCode}}{{end}}</div>
+                            </td>
+                            <td class="px-2 py-3 tabular-nums text-secondary">{{printf "%.0f" .Item.LengthMM}} × {{printf "%.0f" .Item.WidthMM}} × {{printf "%.0f" .Item.HeightMM}}<div class="text-xs text-text-muted">{{printf "%.1f" .Item.WeightKG}} kg</div></td>
+                            <td class="px-2 py-3">
+                                <div class="flex items-center gap-1">
+                                    <input form="place-{{.Item.ID}}" name="position_x_mm" value="{{printf "%.0f" .Item.PositionXMM}}" class="w-16 px-1.5 py-1 rounded border border-border-subtle bg-surface text-xs" aria-label="X mm">
+                                    <input form="place-{{.Item.ID}}" name="position_y_mm" value="{{printf "%.0f" .Item.PositionYMM}}" class="w-16 px-1.5 py-1 rounded border border-border-subtle bg-surface text-xs" aria-label="Y mm">
+                                    <input form="place-{{.Item.ID}}" name="position_z_mm" value="{{printf "%.0f" .Item.PositionZMM}}" class="w-16 px-1.5 py-1 rounded border border-border-subtle bg-surface text-xs" aria-label="Z mm">
+                                </div>
+                            </td>
+                            <td class="px-2 py-3">
+                                <div class="flex items-center gap-1">
+                                    <input form="place-{{.Item.ID}}" name="rotation_deg" value="{{.Item.RotationDeg}}" class="w-14 px-1.5 py-1 rounded border border-border-subtle bg-surface text-xs" aria-label="Rotation">
+                                    <input form="place-{{.Item.ID}}" name="stack_level" value="{{.Item.StackLevel}}" class="w-12 px-1.5 py-1 rounded border border-border-subtle bg-surface text-xs" aria-label="Stack level">
+                                </div>
+                            </td>
+                            <td class="px-2 py-3 text-right whitespace-nowrap">
+                                <form id="place-{{.Item.ID}}" method="POST" action="/load-plans/{{$.Plan.ID}}/items/{{.Item.ID}}/place" class="inline">
+                                    <button type="submit" class="text-xs font-semibold text-primary hover:underline">Place</button>
+                                </form>
+                                <form method="POST" action="/load-plans/{{$.Plan.ID}}/items/{{.Item.ID}}/remove" class="inline" onsubmit="return confirm('Remove this item from the plan?');">
+                                    <button type="submit" class="text-xs font-semibold text-red-mid hover:underline">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {{else}}
+                        <tr><td colspan="5" class="px-2 py-6 text-center text-text-muted">No items yet.</td></tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+
+            <h3 class="text-sm font-semibold text-on-surface mt-6 mb-3">Add cargo item</h3>
+            <form method="POST" action="/load-plans/{{.Plan.ID}}/items" class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <select name="source_type" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm" aria-label="Source">
+                    <option value="MANUAL">Manual</option>
+                    <option value="BOOKING">Booking</option>
+                    <option value="STO">STO</option>
+                </select>
+                <input name="source_booking_id" placeholder="Booking ID" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="source_sto_id" placeholder="STO ID" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="handling_unit_code" placeholder="Handling unit code" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="description" placeholder="Description" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="material_code" placeholder="Material code" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="weight_kg" placeholder="Weight kg" type="number" step="0.1" min="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="length_mm" placeholder="Length mm" type="number" step="1" min="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="width_mm" placeholder="Width mm" type="number" step="1" min="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="height_mm" placeholder="Height mm" type="number" step="1" min="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="position_x_mm" placeholder="X mm" type="number" step="1" min="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="position_y_mm" placeholder="Y mm" type="number" step="1" min="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="position_z_mm" placeholder="Z mm" type="number" step="1" min="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="rotation_deg" placeholder="Rotation" type="number" step="90" value="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <input name="stack_level" placeholder="Stack level" type="number" step="1" min="0" value="0" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+                <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition">Add item</button>
+            </form>
+        </section>
+
+        <!-- Sequence -->
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="flex items-center justify-between gap-3 mb-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-on-surface">Unload sequence</h2>
+                    <p class="text-xs text-text-muted">Trip stop order, LIFO within each stop.</p>
+                </div>
+                <form method="POST" action="/load-plans/{{.Plan.ID}}/sequence">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg border border-border-subtle text-xs font-semibold text-secondary hover:bg-surface-container-low transition">Recompute</button>
+                </form>
+            </div>
+            {{range .Groups}}
+            <div class="mb-3 last:mb-0">
+                <div class="flex items-center gap-2 text-xs font-semibold text-on-surface">
+                    <span class="inline-flex items-center rounded-full bg-surface-container-high px-2 py-0.5">Stop {{.StopSequence}}</span>
+                    {{.StopName}} <span class="text-text-muted font-normal">{{.StopType}}</span>
+                </div>
+                <ol class="mt-1.5 space-y-1">
+                    {{range .Items}}
+                    <li class="flex items-center justify-between gap-2 rounded-lg bg-surface-container-low px-3 py-1.5 text-sm">
+                        <span class="font-medium text-on-surface">{{if .HandlingUnitCode}}{{.HandlingUnitCode}}{{else}}{{.ID}}{{end}}</span>
+                        <span class="text-xs text-text-muted tabular-nums">#{{.UnloadSequence}} · stack {{.StackLevel}}</span>
+                    </li>
+                    {{end}}
+                </ol>
+            </div>
+            {{else}}
+            <p class="text-sm text-text-muted">No sequence yet.</p>
+            {{end}}
+        </section>
+
+        <!-- Fill-rate optimizer -->
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <div class="mb-3">
+                <h2 class="text-sm font-semibold text-on-surface">Fill-rate optimizer</h2>
+                <p class="text-xs text-text-muted">Deterministic best-fit packing with stacking and rotation. Preview first; apply writes a new DRAFT plan.</p>
+            </div>
+            <form method="POST" action="/load-plans/{{.Plan.ID}}/optimize" class="space-y-3">
+                <div>
+                    <div class="text-eyebrow text-text-muted mb-1.5">Candidate consignments</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        {{range .Items}}
+                        <label class="flex items-center gap-2 rounded-lg bg-surface-container-low px-2 py-1.5 text-xs text-secondary">
+                            <input type="checkbox" name="item_ids" value="{{.Item.ID}}" {{if index $.SelectedItemIDs .Item.ID}}checked{{end}}>
+                            <span class="font-medium text-on-surface">{{.Label}}</span>
+                            <span class="tabular-nums">{{printf "%.0f" .Item.WeightKG}} kg</span>
+                        </label>
+                        {{else}}
+                        <p class="text-xs text-text-muted">Add cargo items first.</p>
+                        {{end}}
+                    </div>
+                </div>
+                <div>
+                    <div class="text-eyebrow text-text-muted mb-1.5">Vehicles</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        {{range .OptimizerVehicles}}
+                        <label class="flex items-center gap-2 rounded-lg bg-surface-container-low px-2 py-1.5 text-xs text-secondary">
+                            <input type="checkbox" name="vehicle_ids" value="{{.ID}}" {{if index $.SelectedVehicleIDs .ID}}checked{{end}}>
+                            <span class="font-medium text-on-surface">{{if .BayCode}}{{.BayCode}}{{else}}{{.ID}}{{end}}</span>
+                            <span class="tabular-nums">{{printf "%.0f×%.0f×%.0f mm" .BayLengthMM .BayWidthMM .BayHeightMM}}</span>
+                        </label>
+                        {{else}}
+                        <p class="text-xs text-text-muted">No vehicle bay profiles yet.</p>
+                        {{end}}
+                    </div>
+                </div>
+                <button type="submit" class="px-4 py-1.5 rounded-lg border border-border-subtle text-xs font-semibold text-secondary hover:bg-surface-container-low transition">Preview packing</button>
+            </form>
+
+            {{if .Optimize}}
+            <div class="mt-4 space-y-3">
+                {{range .Optimize.Vehicles}}
+                <div class="rounded-xl border border-border-subtle p-3">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-on-surface">{{.VehicleID}}</span>
+                        <span class="tabular-nums text-secondary">fill {{printf "%.1f" .FillPct}}% · {{printf "%.2f" .VolumeM3}} m³ · {{printf "%.0f" .WeightKG}} kg</span>
+                    </div>
+                    <table class="w-full text-xs mt-2">
+                        <thead><tr class="text-left text-text-muted"><th class="py-1">Unit</th><th>Pos (mm)</th><th>Stack</th></tr></thead>
+                        <tbody>
+                        {{range .Items}}
+                            <tr class="border-t border-border-subtle/60">
+                                <td class="py-1 font-medium text-on-surface">{{if .HandlingUnitCode}}{{.HandlingUnitCode}}{{else}}{{.Reference}}{{end}}</td>
+                                <td class="tabular-nums text-secondary">{{printf "%.0f,%.0f,%.0f" .PositionXMM .PositionYMM .PositionZMM}} · {{.RotationDeg}}°</td>
+                                <td class="tabular-nums text-secondary">{{.StackLevel}}</td>
+                            </tr>
+                        {{end}}
+                        </tbody>
+                    </table>
+                </div>
+                {{end}}
+                {{if .Optimize.Unassigned}}
+                <div class="rounded-lg bg-surface-container-low px-3 py-2 text-xs text-text-muted">
+                    Unassigned:{{range .Optimize.Unassigned}} <span class="font-medium text-on-surface">{{.Reference}}</span> ({{.Reason}}){{end}}
+                </div>
+                {{end}}
+                <form method="POST" action="/load-plans/{{.Plan.ID}}/optimize/apply" class="flex flex-wrap items-center gap-2">
+                    {{range $id, $on := .SelectedItemIDs}}{{if $on}}<input type="hidden" name="item_ids" value="{{$id}}">{{end}}{{end}}
+                    {{range $id, $on := .SelectedVehicleIDs}}{{if $on}}<input type="hidden" name="vehicle_ids" value="{{$id}}">{{end}}{{end}}
+                    <select name="vehicle_id" class="px-2 py-1.5 rounded-lg border border-border-subtle bg-surface text-xs">
+                        {{range .Optimize.Vehicles}}<option value="{{.VehicleID}}">{{.VehicleID}} ({{printf "%.1f" .FillPct}}%)</option>{{end}}
+                    </select>
+                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition">Apply as new plan</button>
+                </form>
+            </div>
+            {{end}}
+        </section>
+    </div>
+
+    <aside class="space-y-4">
+        <!-- Utilization -->
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface mb-3">Utilization</h2>
+            {{if .Util.Overload}}
+            <div class="mb-3 rounded-lg bg-red-soft px-3 py-2 text-xs font-semibold text-red-strong">Overload: {{printf "%.1f" .Util.RawPct}}% of capacity</div>
+            {{end}}
+            <div class="space-y-3">
+                <div>
+                    <div class="flex justify-between text-xs text-secondary mb-1"><span>Volume</span><span class="tabular-nums">{{printf "%.1f" .Util.VolumePct}}%</span></div>
+                    <div class="h-2 rounded-full bg-surface-container-high overflow-hidden"><div class="h-full bg-primary" style="width:{{printf "%.1f" .Util.VolumeBar}}%"></div></div>
+                    <div class="text-[11px] text-text-muted mt-1">{{printf "%.2f" .Util.VolumeM3}} m³ loaded</div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs text-secondary mb-1"><span>Weight</span><span class="tabular-nums">{{printf "%.1f" .Util.WeightPct}}%</span></div>
+                    <div class="h-2 rounded-full bg-surface-container-high overflow-hidden"><div class="h-full bg-secondary" style="width:{{printf "%.1f" .Util.WeightBar}}%"></div></div>
+                    <div class="text-[11px] text-text-muted mt-1">{{printf "%.1f" .Util.WeightKG}} kg loaded</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Lifecycle -->
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-on-surface mb-1">Lifecycle</h2>
+            <p class="text-xs text-text-muted mb-3">Current status: <span class="font-semibold text-on-surface">{{.Plan.Status}}</span></p>
+            <div class="flex flex-wrap gap-2">
+                {{range .NextStatuses}}
+                <form method="POST" action="/load-plans/{{$.Plan.ID}}/status">
+                    <input type="hidden" name="status" value="{{.}}">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg border border-border-subtle text-xs font-semibold text-secondary hover:bg-surface-container-low transition">{{.}}</button>
+                </form>
+                {{end}}
+            </div>
+        </section>
+
+        <!-- Plan facts -->
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-5 text-sm">
+            <h2 class="text-sm font-bold text-on-surface mb-3">Plan</h2>
+            <dl class="space-y-2 text-secondary">
+                <div class="flex justify-between gap-2"><dt class="text-text-muted">Number</dt><dd class="font-mono text-xs">{{.Plan.PlanNumber}}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-text-muted">Trip</dt><dd class="font-mono text-xs">{{if .Plan.TripID}}{{.Plan.TripID}}{{else}}—{{end}}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-text-muted">Vehicle</dt><dd class="font-mono text-xs">{{if .Plan.VehicleID}}{{.Plan.VehicleID}}{{else}}—{{end}}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-text-muted">Bay</dt><dd class="tabular-nums text-xs">{{.BayLabel}}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-text-muted">Max payload</dt><dd class="tabular-nums text-xs">{{if .Plan.MaxPayloadKG}}{{printf "%.0f" (derefNum .Plan.MaxPayloadKG)}} kg{{else}}—{{end}}</dd></div>
+            </dl>
+            <a href="/load-plans/api/plans/{{.Plan.ID}}" class="mt-4 inline-flex text-xs font-semibold text-primary hover:underline">Open JSON</a>
+        </section>
+    </aside>
+</div>

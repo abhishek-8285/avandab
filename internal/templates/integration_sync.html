@@ -1,0 +1,133 @@
+<div class="space-y-5 max-w-[1600px] mx-auto">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="text-[22px] sm:text-2xl font-semibold tracking-tight text-on-surface font-display">SAP Integration Sync</h1>
+            <p class="text-sm text-secondary mt-1">Per-entity sync state, retry backoff and the idempotent message log.</p>
+        </div>
+        <div class="flex items-center gap-2">
+            {{if .AdapterConfigured}}
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full bg-emerald-soft border border-emerald-line text-emerald-strong"><span class="w-1.5 h-1.5 rounded-full bg-current opacity-60"></span>Adapter configured</span>
+            {{else}}
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full bg-rose-soft border border-rose-line text-rose-strong"><span class="w-1.5 h-1.5 rounded-full bg-current opacity-60"></span>Adapter not configured</span>
+            {{end}}
+            <a href="/api/v1/sap/status" class="text-xs font-semibold text-primary hover:underline">JSON</a>
+        </div>
+    </div>
+
+    {{if .RequestError}}
+    <div class="p-3 rounded-lg bg-rose-soft border border-rose-line text-sm font-medium text-rose-strong">{{.RequestError}}</div>
+    {{end}}
+
+    <div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-on-surface">Sync state by entity</h2>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold tabular-nums border border-border-subtle">{{len .States}} rows</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle text-sm text-on-surface">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="th-cell">Entity</th>
+                        <th class="th-cell">Direction</th>
+                        <th class="th-cell">Status</th>
+                        <th class="th-cell">Cursor</th>
+                        <th class="th-cell">Last synced</th>
+                        <th class="th-cell">Failures</th>
+                        <th class="th-cell">Last error</th>
+                        <th class="th-cell">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .States}}
+                    <tr class="hover:bg-surface-container-low/50 transition-colors">
+                        <td class="px-3 py-2 text-sm font-semibold text-on-surface">{{.Entity}}</td>
+                        <td class="px-3 py-2 text-xs font-data-mono uppercase">{{.Direction}}</td>
+                        <td class="px-3 py-2">
+                            {{if eq (printf "%s" .Status) "idle"}}
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-soft border border-emerald-line text-emerald-strong">idle</span>
+                            {{else if eq (printf "%s" .Status) "running"}}
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-blue-soft border border-blue-line text-blue-strong">running</span>
+                            {{else if eq (printf "%s" .Status) "paused"}}
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-soft border border-amber-line text-amber-mid">paused</span>
+                            {{else}}
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-soft border border-rose-line text-rose-strong">error</span>
+                            {{end}}
+                        </td>
+                        <td class="px-3 py-2 text-xs font-data-mono text-text-muted">{{if .Cursor}}{{.Cursor}}{{else}}—{{end}}</td>
+                        <td class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.LastSyncedDisplay}}</td>
+                        <td class="px-3 py-2 text-xs font-semibold tabular-nums {{if .ErrorCount}}text-rose-strong{{end}}">{{.ErrorCount}}</td>
+                        <td class="px-3 py-2 text-xs text-text-muted max-w-[18rem] truncate" title="{{.LastError}}">{{if .LastError}}{{.LastError}}{{else}}—{{end}}</td>
+                        <td class="px-3 py-2">
+                            <div class="flex items-center gap-1.5">
+                                <form method="POST" action="/accounting/sap/sync/{{.Direction}}/{{.Entity}}">
+                                    <button type="submit" class="px-2.5 py-1 rounded-full bg-primary text-on-primary text-[11px] font-semibold hover:bg-primary/90 transition cursor-pointer">Sync</button>
+                                </form>
+                                {{if eq (printf "%s" .Status) "paused"}}
+                                <form method="POST" action="/accounting/sap/resume/{{.Direction}}/{{.Entity}}">
+                                    <button type="submit" class="px-2.5 py-1 rounded-full border border-border-subtle text-[11px] font-semibold hover:bg-surface-container transition cursor-pointer">Resume</button>
+                                </form>
+                                {{else}}
+                                <form method="POST" action="/accounting/sap/pause/{{.Direction}}/{{.Entity}}">
+                                    <button type="submit" class="px-2.5 py-1 rounded-full border border-border-subtle text-[11px] font-semibold hover:bg-surface-container transition cursor-pointer">Pause</button>
+                                </form>
+                                {{end}}
+                            </div>
+                        </td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="8" class="px-4 py-10 text-center text-sm text-text-muted">No sync state yet.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-2xl shadow-sm border border-border-subtle overflow-hidden">
+        <div class="px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-on-surface">Message log</h2>
+            <span class="px-2 py-0.5 rounded-full bg-surface-container text-xs font-semibold tabular-nums border border-border-subtle">{{len .Messages}} recent</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="rtable min-w-full divide-y divide-border-subtle text-sm text-on-surface">
+                <thead class="bg-surface-container-low">
+                    <tr>
+                        <th class="th-cell">Created</th>
+                        <th class="th-cell">Dir</th>
+                        <th class="th-cell">Entity</th>
+                        <th class="th-cell">Idempotency key</th>
+                        <th class="th-cell">Status</th>
+                        <th class="th-cell">Attempts</th>
+                        <th class="th-cell">External ID</th>
+                        <th class="th-cell">Next attempt</th>
+                        <th class="th-cell"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Messages}}
+                    <tr class="hover:bg-surface-container-low/50 transition-colors">
+                        <td class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.CreatedDisplay}}</td>
+                        <td class="px-3 py-2 text-xs font-data-mono uppercase">{{.Direction}}</td>
+                        <td class="px-3 py-2 text-xs">{{.EntityType}} <span class="text-text-muted font-data-mono">{{.EntityID}}</span></td>
+                        <td class="px-3 py-2 text-xs font-data-mono max-w-[16rem] truncate" title="{{.IdempotencyKey}}">{{.IdempotencyKey}}</td>
+                        <td class="px-3 py-2">
+                            {{if eq .Status "acked"}}
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-soft border border-emerald-line text-emerald-strong">acked</span>
+                            {{else if eq .Status "failed"}}
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-soft border border-rose-line text-rose-strong">failed</span>
+                            {{else}}
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-soft border border-amber-line text-amber-mid">{{.Status}}</span>
+                            {{end}}
+                        </td>
+                        <td class="px-3 py-2 text-xs tabular-nums">{{.Attempts}}</td>
+                        <td class="px-3 py-2 text-xs font-data-mono">{{if .ExternalID}}{{.ExternalID}}{{else}}—{{end}}</td>
+                        <td class="px-3 py-2 text-xs text-text-muted tabular-nums">{{.NextAttemptDisplay}}</td>
+                        <td class="px-3 py-2 text-right"><a href="/accounting/sap/messages/{{.ID}}" class="text-xs font-semibold text-primary hover:underline">Detail</a></td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="9" class="px-4 py-10 text-center text-sm text-text-muted">No messages logged yet.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

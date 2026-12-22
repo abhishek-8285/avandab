@@ -5,11 +5,132 @@
      provider (Spec 04 §2: OSM-only, attribution mandatory, no Google tile
      scraping), poll cadence, and tenant-scoped API endpoints. Session cookies
      ride along via same-origin fetch/EventSource; no tokens in markup. -->
+{{if .SimFallbackCount}}
+<!-- Low-accuracy cell-tower fallback exists for this tenant: text-primary hover:underline the
+     registry instead of drawing LBS markers as if they were GPS. -->
+<div class="flex items-center justify-end gap-2 mb-2">
+    <a href="/sim-tracking" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-soft text-amber-strong border border-amber-500/20 hover:brightness-95 transition"
+       title="Cell-tower positions are approximate and never trigger geofences">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+        LBS fallback &middot; {{.SimFallbackCount}} vehicle{{if ne .SimFallbackCount 1}}s{{end}} &middot; low accuracy
+    </a>
+</div>
+{{end}}
 <div id="tracking-root"
      class="w-full h-full min-h-[560px] relative overflow-hidden rounded-xl border border-border-subtle"
       data-config='{"Provider":{{json .MapConfig.Provider}},"GoogleStyle":{{json .MapConfig.GoogleStyle}},"GL":{{json .MapConfig.GL}},"OSMUrl":{{json .MapConfig.OSMUrl}},"PollSec":{{json .MapConfig.PollSec}},"LiveEndpoint":{{json .LiveEndpoint}},"StreamEndpoint":"/api/v1/telemetry/stream","GeofenceEndpoint":"/api/v1/telemetry/geofences"}'>
     <noscript>{{t "db.noscript"}}</noscript>
 </div>
+
+{{if .ShowInsights}}
+<div class="mt-5 grid grid-cols-1 xl:grid-cols-2 gap-5">
+    {{/* Auto-geofencing review */}}
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4" aria-label="Suggested geofences">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+                <h2 class="text-base font-semibold text-on-surface">Suggested zones</h2>
+                <p class="text-xs text-secondary mt-0.5">Clustered from repeated stops outside existing zones. Approving creates a real geofence.</p>
+            </div>
+            {{if .CanManageGeofences}}
+            <form method="post" action="/tracking/suggestions/generate" class="flex items-center gap-2">
+                <select name="days" aria-label="Look-back window" class="text-xs rounded-lg border border-border-subtle bg-surface-container px-2 py-1.5">
+                    <option value="7">7 days</option>
+                    <option value="14">14 days</option>
+                    <option value="30">30 days</option>
+                </select>
+                <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition">Scan stops</button>
+            </form>
+            {{end}}
+        </div>
+        {{if .Suggestions}}
+        <ul class="mt-3 divide-y divide-border-subtle">
+            {{range .Suggestions}}
+            <li class="py-2.5 flex items-center gap-3 flex-wrap">
+                <div class="min-w-0 flex-1">
+                    <div class="text-sm font-semibold text-on-surface truncate">{{.Name}}</div>
+                    <div class="text-[11px] text-text-muted font-data-mono">
+                        r={{printf "%.0f" .RadiusM}} m &middot; {{.StopCount}} stops &middot; {{.DwellLabel}} &middot; {{.VehicleCount}} vehicle{{if ne .VehicleCount 1}}s{{end}}{{if .LastSeen}} &middot; last {{.LastSeen.Format "02 Jan 15:04"}}{{end}}
+                    </div>
+                </div>
+                {{if $.CanManageGeofences}}
+                <form method="post" action="/tracking/suggestions/{{.ID}}/approve">
+                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-soft text-emerald-strong border border-emerald-line hover:brightness-95 transition">Approve</button>
+                </form>
+                <form method="post" action="/tracking/suggestions/{{.ID}}/reject">
+                    <button type="submit" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-surface-container text-secondary border border-border-subtle hover:brightness-95 transition">Reject</button>
+                </form>
+                {{end}}
+            </li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="mt-3 text-xs text-text-muted italic">No pending suggestions. Run a scan after the fleet has some stop history.</p>
+        {{end}}
+    </section>
+
+    {{/* Unknown-POI stoppage analytics */}}
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4" aria-label="Stoppage analytics">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+                <h2 class="text-base font-semibold text-on-surface">Stoppage analytics</h2>
+                <p class="text-xs text-secondary mt-0.5">Dwell split between known zones and unknown POIs.</p>
+            </div>
+            <form method="get" action="/tracking" class="flex items-end gap-2 flex-wrap">
+                <label class="text-[11px] text-text-muted">Vehicle
+                    <input type="text" name="vehicle_id" value="{{.StoppageVehicleID}}" placeholder="all" class="block mt-0.5 w-24 text-xs rounded-lg border border-border-subtle bg-surface-container px-2 py-1.5">
+                </label>
+                <label class="text-[11px] text-text-muted">From
+                    <input type="date" name="from" value="{{.StoppageFrom}}" class="block mt-0.5 text-xs rounded-lg border border-border-subtle bg-surface-container px-2 py-1.5">
+                </label>
+                <label class="text-[11px] text-text-muted">To
+                    <input type="date" name="to" value="{{.StoppageTo}}" class="block mt-0.5 text-xs rounded-lg border border-border-subtle bg-surface-container px-2 py-1.5">
+                </label>
+                <button type="submit" class="px-3 py-1.5 rounded-full bg-surface-container text-secondary text-xs font-semibold border border-border-subtle hover:brightness-95 transition">Apply</button>
+            </form>
+        </div>
+        {{with .Stoppage}}
+        <div class="mt-3 flex items-center gap-4 text-xs">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Known zones <b class="font-data-mono">{{.KnownLabel}}</b></span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Unknown POIs <b class="font-data-mono">{{.UnknownLabel}}</b></span>
+        </div>
+        {{if .Rows}}
+        <div class="mt-2 overflow-x-auto">
+            <table class="rtable min-w-full text-sm">
+                <thead>
+                    <tr class="text-left text-eyebrow text-text-muted">
+                        <th class="px-2 py-1.5">Place</th>
+                        <th class="px-2 py-1.5">Type</th>
+                        <th class="px-2 py-1.5 text-right">Stops</th>
+                        <th class="px-2 py-1.5 text-right">Vehicles</th>
+                        <th class="px-2 py-1.5 text-right">Dwell</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    {{range .Rows}}
+                    <tr>
+                        <td class="px-2 py-1.5">
+                            <span class="font-medium text-on-surface">{{.Name}}</span>
+                            {{if .SuggestionID}}<span class="ml-1 text-[11px] px-1.5 py-0.5 rounded-full bg-amber-soft text-amber-strong border border-amber-500/20">suggested</span>{{end}}
+                        </td>
+                        <td class="px-2 py-1.5">
+                            {{if eq .Kind "zone"}}<span class="text-[11px] font-semibold text-emerald-strong">Known zone</span>
+                            {{else}}<span class="text-[11px] font-semibold text-amber-strong">Unknown POI</span>{{end}}
+                        </td>
+                        <td class="px-2 py-1.5 text-right font-data-mono tabular-nums">{{.StopCount}}</td>
+                        <td class="px-2 py-1.5 text-right font-data-mono tabular-nums">{{.VehicleCount}}</td>
+                        <td class="px-2 py-1.5 text-right font-data-mono tabular-nums">{{.DwellLabel}}</td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <p class="mt-3 text-xs text-text-muted italic">No stops recorded in this window.</p>
+        {{end}}
+        {{end}}
+    </section>
+</div>
+{{end}}
 
 <link rel="stylesheet" href="/static/tracking-island/tracking.bundle.css?v={{.Version}}" />
 <script defer src="/static/tracking-island/tracking.bundle.js?v={{.Version}}"></script>

@@ -119,3 +119,58 @@ func TestOpen_SQLitePragmasOnEveryConnection(t *testing.T) {
 		}
 	}
 }
+
+// TestConcurrentWriteTransactionsCommit guards the BEGIN IMMEDIATE DSN option.
+// With deferred transactions, concurrent read-then-write transactions fail
+// with SQLITE_BUSY when upgrading the read lock (busy_timeout cannot help),
+// which used to lose 9 of 10 concurrent registrations.
+func TestConcurrentWriteTransactionsCommit(t *testing.T) {
+	s := &testSettings{
+		driver:  "sqlite",
+		url:     "file:" + t.TempDir() + "/concurrent.db?mode=rwc&_journal_mode=WAL",
+		maxIdle: -1,
+	}
+	db, err := database.Open(context.Background(), s, slog.Default())
+	if err != nil {
+		t.Fatalf("Open(sqlite) = %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec(`CREATE TABLE counters (id INTEGER PRIMARY KEY, n INTEGER NOT NULL)`); err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+
+	const writers = 10
+	errs := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		go func() {
+			tx, err := db.BeginTx(context.Background(), nil)
+			if err != nil {
+				errs <- err
+				return
+			}
+			defer func() { _ = tx.Rollback() }()
+			var n int // read first, then write: the lock-upgrade pattern
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM counters`).Scan(&n); err != nil {
+				errs <- err
+				return
+			}
+			if _, err := tx.Exec(`INSERT INTO counters (n) VALUES (?)`, n); err != nil {
+				errs <- err
+				return
+			}
+			errs <- tx.Commit()
+		}()
+	}
+	for i := 0; i < writers; i++ {
+		if err := <-errs; err != nil {
+			t.Errorf("writer %d failed: %v", i, err)
+		}
+	}
+	var rows int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM counters`).Scan(&rows); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if rows != writers {
+		t.Errorf("committed %d rows, want %d", rows, writers)
+	}
+}

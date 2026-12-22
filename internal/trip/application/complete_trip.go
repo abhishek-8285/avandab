@@ -89,15 +89,27 @@ func (uc *CompleteTripUseCase) Execute(ctx context.Context, cmd CompleteTripComm
 		}
 		// Close the booking with its trip: leaving it "confirmed" makes a
 		// finished job look cancellable and would release consumed quota.
+		// A booking can span a primary trip plus secondary legs, so it only
+		// completes when every one of them is terminal.
 		if t.BookingID != nil && *t.BookingID != "" {
 			if bookingRepo, ok := txCtx.Repositories().Bookings().(bookingdomain.BookingRepository); ok {
 				b, err := bookingRepo.Find(txCtx, bookingagg.BookingID(*t.BookingID), cmd.TenantID)
 				if err == nil && b.Status == bookingagg.BookingConfirmed {
-					if err := b.Complete(now); err != nil {
-						return err
+					openTrips := 0
+					if activeRepo, ok := repo.(domain.ActiveTripRepository); ok {
+						active, aerr := activeRepo.FindActiveByBookingID(txCtx, *t.BookingID, cmd.TenantID)
+						if aerr != nil {
+							return aerr
+						}
+						openTrips = len(active)
 					}
-					if err := bookingRepo.Save(txCtx, b); err != nil {
-						return err
+					if openTrips == 0 {
+						if err := b.Complete(now); err != nil {
+							return err
+						}
+						if err := bookingRepo.Save(txCtx, b); err != nil {
+							return err
+						}
 					}
 				}
 			}

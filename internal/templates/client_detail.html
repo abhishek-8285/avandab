@@ -1,0 +1,139 @@
+{{with .Detail}}
+<div class="flex flex-col gap-5">
+    <div class="flex items-start justify-between gap-3">
+        <div>
+            <div class="text-xs font-mono text-secondary">{{.Client.Code}}</div>
+            <h1 class="text-2xl font-semibold text-on-surface">{{.Client.Name}}</h1>
+            <p class="text-sm text-secondary mt-1">
+                {{.Client.BillingProfile.BillingCycle}} billing ·
+                credit limit {{printf "%.2f" .Client.BillingProfile.CreditLimit}} ·
+                <span class="badge px-2 py-0.5 text-[11px]">{{.Client.Status}}</span>
+            </p>
+        </div>
+        {{if .Client.Branding.Name}}
+        <div class="rounded-xl border border-border-subtle px-3 py-2 text-sm" style="border-color: {{.Client.Branding.Color}}">
+            <span class="font-semibold" style="color: {{.Client.Branding.Color}}">{{.Client.Branding.Name}}</span>
+            <div class="text-xs text-secondary">client portal brand</div>
+        </div>
+        {{end}}
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle p-4">
+            <h2 class="font-semibold mb-3">Agreements</h2>
+            <table class="table text-sm w-full">
+                <thead><tr><th>Number</th><th>Validity</th><th>Rate card</th><th>Status</th></tr></thead>
+                <tbody>
+                    {{range .Contracts}}
+                    <tr>
+                        <td class="font-mono text-xs">{{.AgreementNumber}}</td>
+                        <td class="text-xs">{{.ValidFrom.Format "2006-01-02"}} – {{if .ValidTo}}{{.ValidTo.Format "2006-01-02"}}{{else}}open{{end}}</td>
+                        <td class="text-xs">{{if .RateCardID}}{{.RateCardID}}{{else}}—{{end}}</td>
+                        <td><span class="badge px-2 py-0.5 text-[11px]">{{.Status}}</span></td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="4" class="text-secondary text-sm py-4">No agreements.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+            <form method="post" action="/clients/{{.Client.ID}}/contracts" class="mt-3 grid grid-cols-2 gap-2">
+                <input name="agreement_number" required placeholder="Agreement #" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <input name="name" placeholder="Name" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <input name="valid_from" required type="date" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <input name="valid_to" type="date" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <input name="rate_card_id" placeholder="Rate card id" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs col-span-2">
+                <button class="btn px-3 py-1.5 text-xs inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary/90 transition col-span-2">Add agreement</button>
+            </form>
+        </section>
+
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle p-4">
+            <h2 class="font-semibold mb-3">Contacts</h2>
+            <table class="table text-sm w-full">
+                <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Portal</th></tr></thead>
+                <tbody>
+                    {{range .Contacts}}
+                    <tr>
+                        <td>{{.Name}}</td>
+                        <td class="text-xs">{{.Email}}</td>
+                        <td class="text-xs">{{.Role}}</td>
+                        <td class="text-xs">{{if .UserID}}linked{{else}}—{{end}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="4" class="text-secondary text-sm py-4">No contacts.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+            <form method="post" action="/clients/{{.Client.ID}}/contacts" class="mt-3 grid grid-cols-2 gap-2">
+                <input name="name" placeholder="Name" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <input name="email" type="email" placeholder="Email" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <input name="phone" placeholder="Phone" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <input name="role" placeholder="Role" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs">
+                <button class="btn px-3 py-1.5 text-xs inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary/90 transition col-span-2">Add contact</button>
+            </form>
+            <form method="post" action="/clients/{{.Client.ID}}/portal-users" class="mt-3 flex gap-2">
+                <input name="user_id" required placeholder="Portal user id" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface px-2 py-1 text-xs flex-1">
+                <button class="btn px-3 py-1.5 text-xs">Pin portal login</button>
+            </form>
+        </section>
+
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle p-4">
+            <h2 class="font-semibold mb-3">Bookings</h2>
+            <table class="table text-sm w-full">
+                <thead><tr><th>#</th><th>Lane</th><th>Pickup</th><th>Price</th><th>Status</th></tr></thead>
+                <tbody>
+                    {{range .Bookings}}
+                    <tr>
+                        <td class="font-mono text-xs">{{.BookingNumber}}</td>
+                        <td class="text-xs">{{.Lane}}</td>
+                        <td class="text-xs">{{.PickupDate.Format "2006-01-02"}}</td>
+                        <td class="tabular-nums">{{printf "%.2f" .Price}}</td>
+                        <td><span class="badge px-2 py-0.5 text-[11px]">{{.Status}}</span></td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="5" class="text-secondary text-sm py-4">No bookings.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle p-4">
+            <h2 class="font-semibold mb-3">Invoices</h2>
+            <table class="table text-sm w-full">
+                <thead><tr><th>#</th><th>Total</th><th>Payment</th><th>Created</th></tr></thead>
+                <tbody>
+                    {{range .Invoices}}
+                    <tr>
+                        <td class="font-mono text-xs">{{.InvoiceNumber}}</td>
+                        <td class="tabular-nums">{{printf "%.2f" .Total}}</td>
+                        <td><span class="badge px-2 py-0.5 text-[11px]">{{.PaymentStatus}}</span></td>
+                        <td class="text-xs">{{.CreatedAt.Format "2006-01-02"}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="4" class="text-secondary text-sm py-4">No invoices.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <section class="bg-surface-container-lowest rounded-2xl border border-border-subtle p-4">
+        <h2 class="font-semibold mb-3">Margin by lane</h2>
+        <table class="table text-sm w-full">
+            <thead><tr><th>Lane</th><th>Bookings</th><th>Revenue</th><th>Cost</th><th>Margin</th></tr></thead>
+            <tbody>
+                {{range .Margin}}
+                <tr>
+                    <td class="text-xs">{{.Lane}}</td>
+                    <td class="tabular-nums">{{.Bookings}}</td>
+                    <td class="tabular-nums">{{printf "%.2f" .Revenue}}</td>
+                    <td class="tabular-nums">{{printf "%.2f" .Cost}}</td>
+                    <td class="tabular-nums font-semibold {{if lt .Margin 0.0}}text-error{{end}}">{{printf "%.2f" .Margin}}</td>
+                </tr>
+                {{else}}
+                <tr><td colspan="5" class="text-secondary text-sm py-4">No client-linked bookings yet.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </section>
+</div>
+{{end}}

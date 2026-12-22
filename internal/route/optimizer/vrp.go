@@ -37,6 +37,12 @@ func (v *VRPMinCost) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 	}
 	start := time.Now()
 
+	// Per-vehicle cost models: nil means the legacy 40 km/h car-style estimate.
+	models, err := costModelsFor(in)
+	if err != nil {
+		return OptimizationOutput{}, err
+	}
+
 	maxShip := math.MaxInt
 	if in.Constraints.MaxShipmentsPerVehicle != nil {
 		maxShip = *in.Constraints.MaxShipmentsPerVehicle
@@ -89,17 +95,24 @@ func (v *VRPMinCost) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 			s := in.Shipments[si]
 			for _, vi := range vehOrder {
 				d := haversine(curLat[vi], curLng[vi], s.Latitude, s.Longitude)
-				dur := d / defaultSpeedKMH * 60.0
+				_, dur, legCost := edgeCost(models[vi], d)
 				if !feasible(in, vi, si, load[vi], routeCount[vi], elapsed[vi], maxShip, maxDur, d, dur) {
 					continue
+				}
+				if models[vi] != nil {
+					penalty, _, accessErr := models[vi].StopAccess(s.ID, s.Access)
+					if accessErr != nil {
+						continue // known hard restriction: this vehicle cannot serve the stop
+					}
+					legCost += penalty
 				}
 				// Fleet-consolidation bias: already-used vehicles win ties so the
 				// plan uses the minimum number of routes when capacity slack
 				// allows (Samsara-style "fewer miles and vehicles"). Without
 				// this, idle vehicles round-robin stops into extra routes.
-				cost := d
+				cost := legCost
 				if routeCount[vi] == 0 {
-					cost += unusedVehiclePenaltyKM
+					cost += unusedVehiclePenaltyKM * perKMBias(models[vi])
 				}
 				if cost < bestCost {
 					bestCost = cost
@@ -115,7 +128,7 @@ func (v *VRPMinCost) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 		remaining--
 		s := in.Shipments[bestShip]
 		d := haversine(curLat[bestVeh], curLng[bestVeh], s.Latitude, s.Longitude)
-		dur := d / defaultSpeedKMH * 60.0
+		_, dur, _ := edgeCost(models[bestVeh], d)
 		routes[bestVeh].Legs = append(routes[bestVeh].Legs, RouteLeg{
 			ShipmentID:  s.ID,
 			DistanceKM:  d,
@@ -142,7 +155,7 @@ func (v *VRPMinCost) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 		coord[s.ID] = shipCoord{lat: s.Latitude, lng: s.Longitude, demand: s.Demand}
 	}
 	for _, vi := range vehOrder {
-		improve2OptR(in.Vehicles[vi], coord, &routes[vi], maxDur)
+		improve2OptR(in.Vehicles[vi], models[vi], coord, &routes[vi], maxDur)
 	}
 
 	totalKM := 0.0
@@ -155,14 +168,16 @@ func (v *VRPMinCost) Solve(ctx context.Context, in OptimizationInput) (Optimizat
 		totalCost += km + mins
 	}
 
-	return OptimizationOutput{
+	out := OptimizationOutput{
 		Routes:       routes,
 		TotalKM:      totalKM,
 		TotalCost:    totalCost,
 		SolveTimeMS:  time.Since(start).Milliseconds(),
 		ProviderName: v.Name(),
 		CreatedAt:    time.Now().UTC(),
-	}, nil
+	}
+	ApplyTruckCosts(&out, in)
+	return out, nil
 }
 
 // feasible reports whether shipment si can be appended to vehicle vi given the
@@ -206,9 +221,9 @@ type shipCoord struct {
 }
 
 // improve2OptR runs intra-route 2-opt by reversing a contiguous segment and
-// recomputing the true path distance from coordinates, accepting only feasible
-// reversals that shorten the route.
-func improve2OptR(v Vehicle, coord map[string]shipCoord, route *OptimizedRoute, maxDur int) {
+// recomputing the true path cost from coordinates, accepting only feasible
+// reversals that make the route cheaper (not merely shorter).
+func improve2OptR(v Vehicle, m *TruckCostModel, coord map[string]shipCoord, route *OptimizedRoute, maxDur int) {
 	n := len(route.Legs)
 	if n < 3 {
 		return
@@ -226,10 +241,10 @@ func improve2OptR(v Vehicle, coord map[string]shipCoord, route *OptimizedRoute, 
 				if j-i < 2 {
 					continue
 				}
-				before := pathDist(v, coord, ids, i, j)
+				before := pathCost(v, m, coord, ids, i, j)
 				reverse(ids, i, j)
-				after := pathDist(v, coord, ids, i, j)
-				feas := routeFeasibleDur(v, coord, ids, maxDur)
+				after := pathCost(v, m, coord, ids, i, j)
+				feas := routeFeasibleDur(v, m, coord, ids, maxDur)
 				if after < before && feas {
 					improved = true
 				} else {
@@ -245,26 +260,28 @@ func improve2OptR(v Vehicle, coord map[string]shipCoord, route *OptimizedRoute, 
 	for k, id := range ids {
 		c := coord[id]
 		d := haversine(cx, cy, c.lat, c.lng)
+		_, dur, _ := edgeCost(m, d)
 		route.Legs = append(route.Legs, RouteLeg{
 			ShipmentID:  id,
 			DistanceKM:  d,
-			DurationMin: d / defaultSpeedKMH * 60.0,
+			DurationMin: dur,
 			Sequence:    k + 1,
 		})
 		cx, cy = c.lat, c.lng
 	}
 }
 
-// pathDist is the total distance of visiting ids[0..n) in order, counting only
+// pathCost is the total cost of visiting ids[0..n) in order, counting only
 // edges within [i,j] (endpoints included) against adjacent coordinates.
-func pathDist(v Vehicle, coord map[string]shipCoord, ids []string, i, j int) float64 {
+func pathCost(v Vehicle, m *TruckCostModel, coord map[string]shipCoord, ids []string, i, j int) float64 {
 	sum := 0.0
 	curLat, curLng := v.StartLat, v.StartLng
 	for k := 0; k <= j; k++ {
 		c := coord[ids[k]]
 		d := haversine(curLat, curLng, c.lat, c.lng)
 		if k >= i {
-			sum += d
+			_, _, cost := edgeCost(m, d)
+			sum += cost
 		}
 		curLat, curLng = c.lat, c.lng
 	}
@@ -272,7 +289,7 @@ func pathDist(v Vehicle, coord map[string]shipCoord, ids []string, i, j int) flo
 }
 
 // routeFeasibleDur verifies the driver-hours constraint across the whole route.
-func routeFeasibleDur(v Vehicle, coord map[string]shipCoord, ids []string, maxDur int) bool {
+func routeFeasibleDur(v Vehicle, m *TruckCostModel, coord map[string]shipCoord, ids []string, maxDur int) bool {
 	if maxDur <= 0 {
 		return true
 	}
@@ -281,7 +298,8 @@ func routeFeasibleDur(v Vehicle, coord map[string]shipCoord, ids []string, maxDu
 	for _, id := range ids {
 		c := coord[id]
 		d := haversine(curLat, curLng, c.lat, c.lng)
-		elapsed += d / defaultSpeedKMH * 60.0
+		_, dur, _ := edgeCost(m, d)
+		elapsed += dur
 		curLat, curLng = c.lat, c.lng
 	}
 	return elapsed <= float64(maxDur)

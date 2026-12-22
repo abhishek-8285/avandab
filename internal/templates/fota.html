@@ -1,0 +1,127 @@
+{{template "page_header.html" (dict "Title" "Firmware Updates" "Subtitle" "Release catalog, rollout campaigns and per-device update jobs")}}
+
+{{if .Error}}
+<div class="mb-5 p-4 rounded-xl bg-red-soft border border-red-500/20 text-red-strong text-sm font-medium">{{.Error}}</div>
+{{end}}
+{{if .Flash}}
+<div class="mb-5 p-4 rounded-xl bg-emerald-soft border border-emerald-500/20 text-emerald-strong text-sm font-medium">{{.Flash}}</div>
+{{end}}
+
+<div class="grid gap-5 lg:grid-cols-2 mb-5">
+    <form method="POST" action="/fota/releases" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">Register release</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <input name="device_model" required placeholder="device model" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="version" required placeholder="version" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="package_url" placeholder="package url" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+            <input name="checksum_sha256" required placeholder="sha256 checksum (required)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+            <input name="package_bytes" type="number" min="0" placeholder="package bytes" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <label class="flex items-center gap-2 text-sm text-secondary"><input type="checkbox" name="mandatory" value="1"> mandatory</label>
+        </div>
+        <input name="release_notes" placeholder="release notes" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+        <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Save draft</button>
+    </form>
+
+    <form method="POST" action="/fota/campaigns" class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-semibold text-on-surface">New campaign</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <input name="name" required placeholder="campaign name" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="release_id" required placeholder="release id" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="device_model" placeholder="device model (default: release)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="rollout_percent" type="number" min="0" max="100" value="100" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm">
+            <input name="target_json" placeholder='target filter JSON, e.g. {"status":"active"}' class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+            <input name="scheduled_at" placeholder="scheduled at (optional)" class="px-3 py-1.5 rounded-lg border border-border-subtle bg-surface text-sm sm:col-span-2">
+        </div>
+        <button type="submit" class="self-start px-4 py-1.5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Create campaign</button>
+    </form>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden mb-5">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Releases</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Model</th><th class="px-4 py-3">Version</th><th class="px-4 py-3">Checksum</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th>
+            </tr></thead>
+            <tbody>
+            {{range .Releases}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3">{{.DeviceModel}}</td>
+                    <td class="px-4 py-3 font-mono text-xs">{{.Version}}</td>
+                    <td class="px-4 py-3 font-mono text-xs text-text-muted">{{if .ChecksumSHA256}}{{slice .ChecksumSHA256 0 12}}…{{else}}missing{{end}}</td>
+                    <td class="px-4 py-3">{{.Status}}</td>
+                    <td class="px-4 py-3 text-right">
+                        {{if eq .Status "DRAFT"}}
+                        <form method="POST" action="/fota/releases/{{.ID}}/publish"><button class="px-3 py-1 rounded-lg border border-border-subtle text-xs font-semibold">Publish</button></form>
+                        {{end}}
+                    </td>
+                </tr>
+            {{else}}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-text-muted">No releases yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden mb-5">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Campaigns</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Name</th><th class="px-4 py-3">Release</th><th class="px-4 py-3">Rollout</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th>
+            </tr></thead>
+            <tbody>
+            {{range .Campaigns}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3">{{.Name}} <a class="text-xs text-primary" href="/fota?campaign_id={{.ID}}">jobs</a></td>
+                    <td class="px-4 py-3 font-mono text-xs">{{.ReleaseID}}</td>
+                    <td class="px-4 py-3">{{.RolloutPercent}}%</td>
+                    <td class="px-4 py-3">{{.Status}}</td>
+                    <td class="px-4 py-3 text-right flex gap-2 justify-end">
+                        {{if ne .Status "ACTIVE"}}
+                        <form method="POST" action="/fota/campaigns/{{.ID}}/start"><button class="px-3 py-1 rounded-lg border border-border-subtle text-xs font-semibold">Start</button></form>
+                        {{else}}
+                        <form method="POST" action="/fota/campaigns/{{.ID}}/pause"><button class="px-3 py-1 rounded-lg border border-border-subtle text-xs font-semibold">Pause</button></form>
+                        {{end}}
+                    </td>
+                </tr>
+            {{else}}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-text-muted">No campaigns yet.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{{if .CampaignID}}
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="px-4 py-3 border-b border-border-subtle text-sm font-semibold">Jobs for {{.CampaignID}}</div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead><tr class="text-left text-xs uppercase tracking-wide text-text-muted border-b border-border-subtle">
+                <th class="px-4 py-3">Device</th><th class="px-4 py-3">From → To</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Progress</th><th class="px-4 py-3">Attempts</th><th class="px-4 py-3 text-right">Rollback</th>
+            </tr></thead>
+            <tbody>
+            {{range .Jobs}}
+                <tr class="border-b border-border-subtle/60 last:border-0">
+                    <td class="px-4 py-3 font-mono text-xs">{{.DeviceID}}</td>
+                    <td class="px-4 py-3 font-mono text-xs">{{.FromVersion}} → {{.ToVersion}}</td>
+                    <td class="px-4 py-3">{{.Status}}</td>
+                    <td class="px-4 py-3">{{.ProgressPct}}%</td>
+                    <td class="px-4 py-3">{{.Attempts}}</td>
+                    <td class="px-4 py-3 text-right">
+                        <form method="POST" action="/fota/jobs/{{.ID}}/rollback" class="flex gap-2 justify-end">
+                            <input name="target_version" required placeholder="target version" class="px-2 py-1 rounded-lg border border-border-subtle bg-surface text-xs w-32">
+                            <button class="px-3 py-1 rounded-lg border border-border-subtle text-xs font-semibold">Rollback</button>
+                        </form>
+                    </td>
+                </tr>
+            {{else}}
+                <tr><td colspan="6" class="px-4 py-6 text-center text-text-muted">No jobs for this campaign.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+{{end}}

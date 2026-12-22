@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 type Service struct {
 	repo           Repository
 	mediaServerURL string
+	alerter        MismatchAlerter
+	log            *slog.Logger
 }
 
 // ErrInsufficientMileage is returned when a driver scorecard is requested
@@ -24,15 +27,37 @@ var ErrInsufficientMileage = errors.New("driver scorecard requires a real report
 // NewService creates a new video telematics service. An empty mediaServerURL
 // keeps live streaming fail-closed (P0 "stop fake data"): StartLivestream
 // returns an error and creates no session row until a real media server is
-// configured (Plan P3 item 3.12).
-func NewService(repo Repository, mediaServerURL string) *Service {
-	return &Service{repo: repo, mediaServerURL: strings.TrimSpace(mediaServerURL)}
+// configured (Plan P3 item 3.12). An optional MismatchAlerter feeds driver
+// mismatches into the canonical alerts pipeline.
+func NewService(repo Repository, mediaServerURL string, alerters ...MismatchAlerter) *Service {
+	s := &Service{repo: repo, mediaServerURL: strings.TrimSpace(mediaServerURL), log: slog.Default()}
+	if len(alerters) > 0 {
+		s.alerter = alerters[0]
+	}
+	return s
 }
+
+// SetLogger overrides the service logger (tests use a discard handler).
+func (s *Service) SetLogger(l *slog.Logger) {
+	if l != nil {
+		s.log = l
+	}
+}
+
+// ErrVehicleNotFound rejects profile writes for a vehicle outside the tenant.
+var ErrVehicleNotFound = errors.New("video telematics: vehicle not found")
 
 // ConfigureProfile configures or updates the dashcam profile and edge AI features for a vehicle.
 func (s *Service) ConfigureProfile(ctx context.Context, tenantID, vehicleID string, in ConfigureDashcamProfileInput) (*DashcamProfile, error) {
 	if err := in.Validate(); err != nil {
 		return nil, err
+	}
+	ok, err := s.repo.VehicleExists(ctx, tenantID, vehicleID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrVehicleNotFound
 	}
 
 	profile := &DashcamProfile{
@@ -81,27 +106,41 @@ func (s *Service) IngestSafetyEvent(ctx context.Context, tenantID string, in Ing
 	// fake data"): no clip upload means empty URLs — UI shows "evidence
 	// pending" and the scorecard never rests on fabricated media.
 	event := &VideoSafetyEvent{
-		ID:              eventID,
-		TenantID:        tenantID,
-		VehicleID:       in.VehicleID,
-		DriverID:        in.DriverID,
-		TripID:          in.TripID,
-		Category:        in.Category,
-		EventType:       in.EventType,
-		Severity:        in.Severity,
-		EventTime:       eventTime,
-		SpeedKMH:        in.SpeedKMH,
-		Latitude:        in.Latitude,
-		Longitude:       in.Longitude,
-		LocationName:    in.LocationName,
-		MediaClipURL:    in.MediaClipURL,
-		ThumbnailURL:    in.ThumbnailURL,
-		DurationSeconds: in.DurationSeconds,
-		ReviewStatus:    ReviewPending,
+		ID:                    eventID,
+		TenantID:              tenantID,
+		VehicleID:             in.VehicleID,
+		DriverID:              in.DriverID,
+		TripID:                in.TripID,
+		Category:              in.Category,
+		EventType:             in.EventType,
+		Severity:              in.Severity,
+		EventTime:             eventTime,
+		SpeedKMH:              in.SpeedKMH,
+		Latitude:              in.Latitude,
+		Longitude:             in.Longitude,
+		LocationName:          in.LocationName,
+		MediaClipURL:          in.MediaClipURL,
+		ThumbnailURL:          in.ThumbnailURL,
+		DurationSeconds:       in.DurationSeconds,
+		ReviewStatus:          ReviewPending,
+		GazeZone:              nilIfEmpty(in.GazeZone),
+		HeadYawDeg:            in.HeadYawDeg,
+		HeadPitchDeg:          in.HeadPitchDeg,
+		HeadRollDeg:           in.HeadRollDeg,
+		GazeOffRoadSeconds:    in.GazeOffRoadSeconds,
+		DistractionConfidence: in.DistractionConfidence,
 	}
 
 	if err := s.repo.CreateSafetyEvent(ctx, event); err != nil {
 		return nil, err
+	}
+
+	// Face-match accountability (non-biometric): compare the event driver with
+	// the trip assignment and keep any camera embedding as opaque data. The
+	// assessment is durable on its own, so a failure here is logged and never
+	// rejects the uploaded evidence.
+	if _, err := s.assessFaceMatch(ctx, tenantID, event, &in); err != nil && s.log != nil {
+		s.log.Warn("video: face-match assessment failed", "event_id", eventID, "error", err)
 	}
 
 	// Update driver safety scorecard in the background if driver is associated
@@ -117,6 +156,14 @@ func (s *Service) IngestSafetyEvent(ctx context.Context, tenantID string, in Ing
 // GetSafetyEvent returns details of a single safety event.
 func (s *Service) GetSafetyEvent(ctx context.Context, tenantID, eventID string) (*VideoSafetyEvent, error) {
 	return s.repo.GetSafetyEvent(ctx, tenantID, eventID)
+}
+
+// nilIfEmpty keeps absent strings as SQL NULL instead of an empty string.
+func nilIfEmpty(v string) *string {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	return &v
 }
 
 // ListSafetyEvents queries safety events matching optional filters.
@@ -138,6 +185,15 @@ func (s *Service) ReviewSafetyEvent(ctx context.Context, tenantID, eventID strin
 	event, err := s.repo.GetSafetyEvent(ctx, tenantID, eventID)
 	if err != nil {
 		return nil, err
+	}
+
+	// Every review decision snapshots the media references into the evidence
+	// archive (idempotent per event) so a later retention purge or media
+	// takedown cannot erase what the reviewer saw.
+	if event != nil {
+		if _, err := s.ArchiveEvidence(ctx, tenantID, eventID, in.ReviewedBy); err != nil && s.log != nil {
+			s.log.Warn("video: evidence archive failed after review", "event_id", eventID, "error", err)
+		}
 	}
 
 	// Refresh scorecard if driver was coached

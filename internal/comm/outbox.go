@@ -1,10 +1,11 @@
 // Package comm — durable outbound communication queue (migration 00118).
 //
 // Producers enqueue in the SAME transaction as the business write (true
-// outbox — no lost sends); the Worker delivers email through notifications.EmailSender
-// and WhatsApp through WhatsAppSender, applying exponential backoff via
-// attempts and dead-lettering after MaxAttempts. Anti-ban rate limiting for
-// WhatsApp enforces human jitter (3–5 seconds delay between consecutive sends).
+// outbox — no lost sends); the Worker delivers email through notifications.EmailSender,
+// WhatsApp through WhatsAppSender and SMS through notifications.SMSSender,
+// applying exponential backoff via attempts and dead-lettering after MaxAttempts.
+// Anti-ban rate limiting for WhatsApp enforces human jitter (3–5 seconds delay
+// between consecutive sends).
 // Restart/replica-safe: rows are claimed with a compare-and-set on status, and
 // stale 'sending' claims (crashed worker) are reaped back for retry.
 package comm
@@ -46,6 +47,14 @@ type WhatsAppSender interface {
 	SendWhatsApp(ctx context.Context, phone, text string) error
 }
 
+// WhatsAppTemplateSender is optionally implemented by transports that can
+// submit a provider-side template. handled=false means "no template support,
+// fall back to the rendered text"; handled=true with an error is a real send
+// failure and is never masked by a text fallback.
+type WhatsAppTemplateSender interface {
+	SendWhatsAppTemplate(ctx context.Context, phone, template string, params map[string]string, order []string) (handled bool, err error)
+}
+
 // LogWhatsAppSender logs WhatsApp messages without sending (for dev/test).
 type LogWhatsAppSender struct {
 	logger *slog.Logger
@@ -73,11 +82,18 @@ type EmailPayload struct {
 
 // WhatsAppPayload represents the serialized JSON payload for a WhatsApp message in comm_outbox.
 type WhatsAppPayload struct {
-	Body     string            `json:"body,omitempty"`
-	Text     string            `json:"text,omitempty"`
-	Template string            `json:"template,omitempty"`
-	Params   map[string]string `json:"params,omitempty"`
-	MediaURL string            `json:"media_url,omitempty"`
+	Body       string            `json:"body,omitempty"`
+	Text       string            `json:"text,omitempty"`
+	Template   string            `json:"template,omitempty"`
+	Params     map[string]string `json:"params,omitempty"`
+	ParamOrder []string          `json:"param_order,omitempty"`
+	MediaURL   string            `json:"media_url,omitempty"`
+}
+
+// SMSPayload is the serialized JSON payload for an SMS row in comm_outbox.
+type SMSPayload struct {
+	Body string `json:"body,omitempty"`
+	Text string `json:"text,omitempty"`
 }
 
 // EnqueueRichEmail inserts an email with optional HTML and binary attachments into comm_outbox.
@@ -162,6 +178,41 @@ func EnqueueWhatsApp(ctx context.Context, db *sql.DB, tenantID, phone, template,
 		Text: message,
 		Body: message,
 	})
+}
+
+// EnqueueSMS inserts one plain-text SMS message into comm_outbox (channel
+// 'sms', allowed since 00229).
+func EnqueueSMS(ctx context.Context, db *sql.DB, tenantID, phone, template, message string) (string, error) {
+	if db == nil {
+		return "", fmt.Errorf("comm: nil database")
+	}
+	if tenantID == "" {
+		return "", fmt.Errorf("comm: tenantID required (derive via shared.TenantIDFromContext)")
+	}
+	if phone == "" {
+		return "", fmt.Errorf("comm: recipient phone required")
+	}
+	if template == "" {
+		template = "generic"
+	}
+	data, err := json.Marshal(SMSPayload{Text: message, Body: message})
+	if err != nil {
+		return "", fmt.Errorf("comm: marshal payload: %w", err)
+	}
+	idv := idpkg.NewUUIDGenerator().GenerateUUID()
+
+	const q = `INSERT INTO comm_outbox (id, tenant_id, channel, recipient, template, payload_json)
+	           VALUES ($1, $2, 'sms', $3, $4, $5)`
+	if tx := repository.TxFromContext(ctx); tx != nil {
+		if _, err := tx.ExecContext(ctx, q, idv, tenantID, phone, template, string(data)); err != nil {
+			return "", fmt.Errorf("comm: enqueue sms (tx): %w", err)
+		}
+	} else {
+		if _, err := db.ExecContext(ctx, q, idv, tenantID, phone, template, string(data)); err != nil {
+			return "", fmt.Errorf("comm: enqueue sms: %w", err)
+		}
+	}
+	return idv, nil
 }
 
 // EnqueueTripDispatchWhatsApp queues a trip dispatch notification for the driver.
@@ -331,6 +382,7 @@ type Worker struct {
 	db          *sql.DB
 	email       notifications.EmailSender
 	whatsapp    WhatsAppSender
+	sms         notifications.SMSSender
 	logger      *slog.Logger
 	interval    time.Duration
 	backoff     time.Duration
@@ -363,6 +415,11 @@ func NewWorker(db *sql.DB, email notifications.EmailSender, whatsapp WhatsAppSen
 func (w *Worker) SetJitter(min, max time.Duration) {
 	w.jitterMin = min
 	w.jitterMax = max
+}
+
+// SetSMSSender wires SMS delivery (nil leaves sms rows failing honestly).
+func (w *Worker) SetSMSSender(sender notifications.SMSSender) {
+	w.sms = sender
 }
 
 // SetSleeper overrides the sleep implementation (useful for deterministic tests).
@@ -583,6 +640,8 @@ func (w *Worker) send(ctx context.Context, channel, to, template, payload string
 		return w.sendEmail(ctx, to, template, payload)
 	case "whatsapp":
 		return w.sendWhatsApp(ctx, to, template, payload)
+	case "sms":
+		return w.sendSMS(ctx, to, template, payload)
 	default:
 		return fmt.Errorf("comm outbox: unsupported channel %q", channel)
 	}
@@ -636,5 +695,29 @@ func (w *Worker) sendWhatsApp(ctx context.Context, to, template, payload string)
 	if w.whatsapp == nil {
 		return fmt.Errorf("whatsapp sender not wired (set WHATSAPP_PROVIDER)")
 	}
+	if ts, ok := w.whatsapp.(WhatsAppTemplateSender); ok && p.Template != "" {
+		handled, terr := ts.SendWhatsAppTemplate(ctx, to, p.Template, p.Params, p.ParamOrder)
+		if handled {
+			return terr
+		}
+	}
 	return w.whatsapp.SendWhatsApp(ctx, to, text)
+}
+
+func (w *Worker) sendSMS(ctx context.Context, to, template, payload string) error {
+	var p SMSPayload
+	if err := json.Unmarshal([]byte(payload), &p); err != nil {
+		return fmt.Errorf("render sms payload: %w", err)
+	}
+	text := p.Text
+	if text == "" {
+		text = p.Body
+	}
+	if text == "" {
+		text = template
+	}
+	if w.sms == nil {
+		return fmt.Errorf("sms sender not wired (set SMS_PROVIDER)")
+	}
+	return w.sms.Send(ctx, to, text)
 }

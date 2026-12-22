@@ -1,0 +1,49 @@
+{{template "page_header.html" (dict
+    "Title" "Approval Workflows"
+    "Subtitle" "Versioned branch definitions. Active versions are immutable."
+    "ActionHref" "/workflows/definitions/new"
+    "ActionLabel" "New Workflow"
+    "ActionIcon" "settings"
+)}}
+
+<div class="bg-surface-container-lowest rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="rtable min-w-full divide-y divide-border-subtle">
+            <thead class="bg-surface-container-low">
+                <tr>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Workflow</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Document type</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Branch scope</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Version</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Status</th>
+                    <th class="px-4 py-3 text-left text-eyebrow text-text-muted">Updated</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle text-sm text-on-surface">
+                {{range .Definitions}}
+                <tr class="hover:bg-surface-container-low/50 transition">
+                    <td class="px-4 py-3">
+                        <a href="/workflows/definitions/{{.ID}}" class="font-semibold text-primary hover:underline">{{.Name}}</a>
+                        {{if .Description}}<div class="text-xs text-text-muted mt-0.5">{{.Description}}</div>{{end}}
+                    </td>
+                    <td class="px-4 py-3">{{.DocumentType}}</td>
+                    <td class="px-4 py-3">{{if .FacilityID}}{{.FacilityID}}{{else}}<span class="text-text-muted">Tenant default</span>{{end}}</td>
+                    <td class="px-4 py-3 font-mono">v{{.Version}}</td>
+                    <td class="px-4 py-3">
+                        {{if .IsActive}}
+                        <span class="inline-flex items-center gap-1 text-xs font-medium text-emerald-mid bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Active</span>
+                        {{else}}
+                        <span class="inline-flex items-center gap-1 text-xs font-medium text-text-muted bg-surface-container px-2 py-0.5 rounded-full border border-border-subtle">Draft</span>
+                        {{end}}
+                    </td>
+                    <td class="px-4 py-3 text-xs text-text-muted whitespace-nowrap">{{datetime .UpdatedAt}}</td>
+                </tr>
+                {{else}}
+                <tr>
+                    <td colspan="6" class="px-4 py-12 text-center text-text-muted">No workflow definitions yet.</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
