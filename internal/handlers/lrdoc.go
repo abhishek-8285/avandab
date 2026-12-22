@@ -256,9 +256,9 @@ func (h *LRDocHandlers) Routes(r chi.Router) {
 	r.With(write).Post("/{type}/{id}/handover", h.WebHandover)
 }
 
-// RegisterAPIRoutes mounts /api/v1/documents/*.
+// RegisterAPIRoutes mounts /api/v1/transport-documents/*.
 func (h *LRDocHandlers) RegisterAPIRoutes(r chi.Router) {
-	r.Route("/api/v1/documents", func(r chi.Router) {
+	r.Route("/api/v1/transport-documents", func(r chi.Router) {
 		read := middleware.RequirePermission(h.AuthSrv, "documents", "read")
 		write := middleware.RequirePermission(h.AuthSrv, "documents", "upload")
 		r.With(read).Get("/{type}", h.APIList)

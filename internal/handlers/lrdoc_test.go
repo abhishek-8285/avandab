@@ -78,11 +78,11 @@ func TestLRDocAPI_RBACAndCrossTenant404(t *testing.T) {
 	body := []byte(`{"consignor_name":"Shipper","consignee_name":"Receiver","material_description":"Coils","packages":2,"weight_kg":10,"freight_amount":500}`)
 
 	// Viewer has read but not upload -> 403 on create.
-	rec := doDocReq(t, r, http.MethodPost, "/api/v1/documents/lr", "viewer-user", "tenant-lr-a", body)
+	rec := doDocReq(t, r, http.MethodPost, "/api/v1/transport-documents/lr", "viewer-user", "tenant-lr-a", body)
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 
 	// Authorized create.
-	rec = doDocReq(t, r, http.MethodPost, "/api/v1/documents/lr", "authorized-user", "tenant-lr-a", body)
+	rec = doDocReq(t, r, http.MethodPost, "/api/v1/transport-documents/lr", "authorized-user", "tenant-lr-a", body)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var created struct {
 		LR struct {
@@ -94,19 +94,19 @@ func TestLRDocAPI_RBACAndCrossTenant404(t *testing.T) {
 	require.NotEmpty(t, created.LR.ID)
 
 	// Same tenant can read.
-	rec = doDocReq(t, r, http.MethodGet, "/api/v1/documents/lr/"+created.LR.ID, "authorized-user", "tenant-lr-a", nil)
+	rec = doDocReq(t, r, http.MethodGet, "/api/v1/transport-documents/lr/"+created.LR.ID, "authorized-user", "tenant-lr-a", nil)
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	// Another tenant gets 404, never the document.
-	rec = doDocReq(t, r, http.MethodGet, "/api/v1/documents/lr/"+created.LR.ID, "authorized-user", "tenant-lr-b", nil)
+	rec = doDocReq(t, r, http.MethodGet, "/api/v1/transport-documents/lr/"+created.LR.ID, "authorized-user", "tenant-lr-b", nil)
 	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 
 	// Cross-tenant lifecycle move is also 404.
-	rec = doDocReq(t, r, http.MethodPost, "/api/v1/documents/lr/"+created.LR.ID+"/status", "authorized-user", "tenant-lr-b", []byte(`{"status":"ISSUED"}`))
+	rec = doDocReq(t, r, http.MethodPost, "/api/v1/transport-documents/lr/"+created.LR.ID+"/status", "authorized-user", "tenant-lr-b", []byte(`{"status":"ISSUED"}`))
 	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 
 	// Tenant B's list is empty.
-	rec = doDocReq(t, r, http.MethodGet, "/api/v1/documents/lr", "authorized-user", "tenant-lr-b", nil)
+	rec = doDocReq(t, r, http.MethodGet, "/api/v1/transport-documents/lr", "authorized-user", "tenant-lr-b", nil)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var list struct {
 		Total int `json:"total"`
@@ -115,6 +115,6 @@ func TestLRDocAPI_RBACAndCrossTenant404(t *testing.T) {
 	require.Zero(t, list.Total)
 
 	// Unknown type is a 400, not a panic.
-	rec = doDocReq(t, r, http.MethodGet, "/api/v1/documents/unknown", "authorized-user", "tenant-lr-a", nil)
+	rec = doDocReq(t, r, http.MethodGet, "/api/v1/transport-documents/unknown", "authorized-user", "tenant-lr-a", nil)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }
