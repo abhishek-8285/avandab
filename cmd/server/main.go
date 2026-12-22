@@ -2606,6 +2606,14 @@ func run() error {
 			app.Maintenance.SetWorker(maintWorker)
 		}
 		runLeadered("preventive_maintenance", maintWorker.Run)
+
+		// Heuristic predictive risk (00244): leader-elected sweep + the same
+		// alert pipeline (dedupe/cooldown) and draft job cards for high bands.
+		riskRecomputer := maintenance.NewRecomputer(database, alertEngine, logger, cfg.LiveMap.PMRiskIntervalMin)
+		if app.Maintenance != nil {
+			app.Maintenance.SetRiskRecomputer(riskRecomputer)
+		}
+		runLeadered("predictive_maintenance", riskRecomputer.Run)
 	}
 
 	// Operational alerts escalation and storm batch flusher (Spec 05 §4)

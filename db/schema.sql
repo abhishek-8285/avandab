@@ -4093,6 +4093,18 @@ CREATE TABLE vehicle_reefer_telemetry_latest (
     last_sync_at              DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id)
 );
+CREATE TABLE vehicle_risk_scores (
+    id                 TEXT PRIMARY KEY,
+    tenant_id          TEXT NOT NULL,
+    vehicle_id         TEXT NOT NULL,
+    score              INTEGER NOT NULL CHECK (score BETWEEN 0 AND 100),
+    band               TEXT NOT NULL CHECK (band IN ('low','medium','high','critical')),
+    factors            TEXT NOT NULL DEFAULT '[]', -- JSON [{key,label,weight,normalized,contribution,detail}]
+    recommended_action TEXT NOT NULL DEFAULT '',
+    computed_at        DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (tenant_id, vehicle_id),
+    FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
+);
 CREATE TABLE vehicle_sim_latest_positions (
     vehicle_id  TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
     tenant_id   TEXT NOT NULL,
@@ -5318,6 +5330,10 @@ CREATE INDEX idx_vehicle_lockdown_states_tenant_status
 CREATE INDEX idx_vehicle_ops_profiles_tenant_class
     ON vehicle_ops_profiles(tenant_id, asset_class);
 CREATE INDEX idx_vehicle_ownership_vehicle ON vehicle_ownership(tenant_id, vehicle_id);
+CREATE INDEX idx_vehicle_risk_scores_band
+    ON vehicle_risk_scores (tenant_id, band, score DESC);
+CREATE INDEX idx_vehicle_risk_scores_vehicle
+    ON vehicle_risk_scores (tenant_id, vehicle_id);
 CREATE INDEX idx_vehicle_sim_latest_tenant
     ON vehicle_sim_latest_positions(tenant_id, observed_at DESC);
 CREATE INDEX idx_vehicles_tenant ON vehicles(tenant_id);
@@ -8130,6 +8146,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for vehicle_reefer_telemetry_latest.tenant_id') END;
+END;
+CREATE TRIGGER trg_vehicle_risk_scores_tenant_fk_insert
+BEFORE INSERT ON vehicle_risk_scores
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'vehicle_risk_scores.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
+END;
+CREATE TRIGGER trg_vehicle_risk_scores_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON vehicle_risk_scores
+WHEN NEW.tenant_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'vehicle_risk_scores.tenant_id must reference tenants(id)')
+    WHERE NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id);
 END;
 CREATE TRIGGER trg_vehicle_sim_latest_positions_tenant_fk_insert
 BEFORE INSERT ON vehicle_sim_latest_positions

@@ -406,7 +406,16 @@ func TestAllTemplatesRender(t *testing.T) {
 				CreatedAt: now,
 			}},
 			"VehicleLabels": map[string]string{"veh-1": "MH12AB1234"},
-			"User":          user,
+			"RiskScores": []maintenancedomain.RiskScore{{
+				ID: "risk-1", TenantID: "tenant-1", VehicleID: "veh-1", Score: 72,
+				Band: maintenancedomain.RiskBandHigh,
+				Factors: []maintenancedomain.RiskFactor{{
+					Key: "dtc_pressure", Label: "Diagnostic trouble codes",
+					Weight: 0.25, Normalized: 0.5, Contribution: 12.5, Detail: "3 recent DTC(s)",
+				}},
+				RecommendedAction: "Inspect within 7 days.", ComputedAt: now,
+			}},
+			"User": user,
 		}},
 		{"maintenance_schedule_form", "maintenance_schedule_form.html", map[string]interface{}{
 			"VehicleID":    "veh-1",

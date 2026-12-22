@@ -27,6 +27,7 @@ type MaintenanceHandlers struct {
 	repo      *maintsql.MaintenanceRepository
 	worker    *maintenance.Worker
 	scheduler *maintenance.PlanScheduler
+	risk      *maintenance.Recomputer
 }
 
 // NewMaintenanceHandlers creates a new MaintenanceHandlers instance.
@@ -36,12 +37,21 @@ func NewMaintenanceHandlers(app *App, db *sql.DB) *MaintenanceHandlers {
 		App:       app,
 		repo:      repo,
 		scheduler: maintenance.NewPlanScheduler(db, repo),
+		risk:      maintenance.NewRecomputer(db, nil, nil, 0),
 	}
 }
 
 // SetWorker attaches the background PM worker so handler actions can trigger immediate schedule/resolution evaluations.
 func (h *MaintenanceHandlers) SetWorker(w *maintenance.Worker) {
 	h.worker = w
+}
+
+// SetRiskRecomputer attaches the shared recomputer so a manual refresh uses
+// the same alerting path as the leader-elected sweep.
+func (h *MaintenanceHandlers) SetRiskRecomputer(rc *maintenance.Recomputer) {
+	if rc != nil {
+		h.risk = rc
+	}
 }
 
 // Routes registers maintenance web endpoints.
@@ -56,6 +66,8 @@ func (h *MaintenanceHandlers) Routes(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "read")).Get("/dtc", h.ListDTC)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "update")).Post("/dtc/{id}/resolve", h.ResolveDTC)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "update")).Post("/vehicles/{id}/override", h.OverrideBlock)
+	// Predictive maintenance risk (heuristic model) manual refresh.
+	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "update")).Post("/risk/{vehicle_id}/refresh", h.RefreshRiskScore)
 	// Job cards (work orders) — HTML pages reusing the tenant-scoped repo.
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "create")).Get("/work-orders/new", h.NewWorkOrder)
 	r.With(middleware.ResourcePermission(h.AuthSrv, "maintenance", "create")).Post("/work-orders", h.CreateWorkOrder)
@@ -94,6 +106,9 @@ func (h *MaintenanceHandlers) Index(w http.ResponseWriter, r *http.Request) {
 		workOrders = []domain.WorkOrder{}
 	}
 
+	// Heuristic predictive risk (00244): stored factor breakdown per vehicle.
+	riskScores := h.riskScoresFor(r.Context())
+
 	// Registration numbers for the job-card panel (never raw UUIDs).
 	vehicleLabels := maintenance.VehicleLabels(r.Context(), h.DB, tenantID)
 
@@ -106,6 +121,7 @@ func (h *MaintenanceHandlers) Index(w http.ResponseWriter, r *http.Request) {
 			"DTCs":          dtcs,
 			"Records":       records,
 			"WorkOrders":    workOrders,
+			"RiskScores":    riskScores,
 			"VehicleLabels": vehicleLabels,
 		},
 	}
