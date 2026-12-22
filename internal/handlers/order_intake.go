@@ -315,7 +315,7 @@ func (h *OrderIntakeHandlers) UploadCSV(w http.ResponseWriter, r *http.Request) 
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	switch {
 	case strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data"):
-		if err := r.ParseMultipartForm(8 << 20); err != nil {
+		if err := r.ParseMultipartForm(8 << 20); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 			h.deny(w, r, http.StatusBadRequest, "invalid multipart upload")
 			return
 		}

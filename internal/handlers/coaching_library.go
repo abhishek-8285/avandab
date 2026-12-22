@@ -358,7 +358,7 @@ func (h *CoachingHandlers) AssetUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	r.Body = http.MaxBytesReader(w, r.Body, maxCoachingAssetBytes+1<<20)
-	if err := r.ParseMultipartForm(maxCoachingAssetBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+	if err := r.ParseMultipartForm(maxCoachingAssetBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		h.redirectFormError(w, r, "/coaching/library/modules/"+id, fmt.Errorf("%w: multipart form", coaching.ErrInvalidInput))
 		return
 	}
@@ -408,7 +408,7 @@ func (h *CoachingHandlers) AssetDelete(w http.ResponseWriter, r *http.Request) {
 
 func (h *CoachingHandlers) redirectFormError(w http.ResponseWriter, r *http.Request, back string, err error) {
 	http.SetCookie(w, flashCookie("flash_error", err.Error()))
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	redirectLocal(w, r, back)
 }
 
 // moduleInputFromForm parses the editor form, including the ordered step rows.

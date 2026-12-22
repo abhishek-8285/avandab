@@ -161,7 +161,7 @@ func (h *ConsoleHandlers) VehicleContext(w http.ResponseWriter, r *http.Request)
 
 	if blob, ok, _ := h.fleetCache.Get(r.Context(), cacheKey); ok {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(blob)
+		_ = json.NewEncoder(w).Encode(json.RawMessage(blob))
 		return
 	}
 

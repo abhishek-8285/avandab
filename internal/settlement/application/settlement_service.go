@@ -632,17 +632,17 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 	}
 
 	// 3. Authoritative Tenant & Payout Lookup: Never trust caller/webhook tenant blindly
-	payout, err := s.repo.GetPayoutByIDGlobal(ctx, payoutID)
-	if err != nil || payout == nil {
+	payoutRec, err := s.repo.GetPayoutByIDGlobal(ctx, payoutID)
+	if err != nil || payoutRec == nil {
 		return fmt.Errorf("payout lookup error: %w", err)
 	}
 	// Authoritative tenant: comes from the stored payout, never from the caller.
-	tenantID := payout.TenantID
+	tenantID := payoutRec.TenantID
 
 	// 4. Financial Integrity: Validate amount and currency against local instruction
 	if entity.Amount > 0 {
-		amtDiffDirect := entity.Amount - payout.Amount
-		amtDiffPaise := (entity.Amount / 100.0) - payout.Amount
+		amtDiffDirect := entity.Amount - payoutRec.Amount
+		amtDiffPaise := (entity.Amount / 100.0) - payoutRec.Amount
 		if amtDiffDirect < 0 {
 			amtDiffDirect = -amtDiffDirect
 		}
@@ -650,16 +650,16 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 			amtDiffPaise = -amtDiffPaise
 		}
 		if amtDiffDirect > 0.01 && amtDiffPaise > 0.01 {
-			return fmt.Errorf("financial mismatch: webhook amount %.2f does not match expected payout amount %.2f", entity.Amount, payout.Amount)
+			return fmt.Errorf("financial mismatch: webhook amount %.2f does not match expected payout amount %.2f", entity.Amount, payoutRec.Amount)
 		}
 	}
-	if entity.Currency != "" && payout.Currency != "" && !strings.EqualFold(entity.Currency, payout.Currency) {
-		return fmt.Errorf("currency mismatch: webhook currency %s does not match expected %s", entity.Currency, payout.Currency)
+	if entity.Currency != "" && payoutRec.Currency != "" && !strings.EqualFold(entity.Currency, payoutRec.Currency) {
+		return fmt.Errorf("currency mismatch: webhook currency %s does not match expected %s", entity.Currency, payoutRec.Currency)
 	}
 
 	// 5. Provider Payout ID Integrity check
-	if payout.ProviderPayoutID != nil && *payout.ProviderPayoutID != "" && entity.ID != "" && *payout.ProviderPayoutID != entity.ID {
-		return fmt.Errorf("provider payout ID mismatch: expected %s, got %s", *payout.ProviderPayoutID, entity.ID)
+	if payoutRec.ProviderPayoutID != nil && *payoutRec.ProviderPayoutID != "" && entity.ID != "" && *payoutRec.ProviderPayoutID != entity.ID {
+		return fmt.Errorf("provider payout ID mismatch: expected %s, got %s", *payoutRec.ProviderPayoutID, entity.ID)
 	}
 
 	// 6. Reconcile based on external rail outcome
@@ -686,7 +686,7 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 	}
 
 	// Validate status transition state machine
-	if err := payout.CanTransitionTo(newStatus); err != nil {
+	if err := payoutRec.CanTransitionTo(newStatus); err != nil {
 		return err
 	}
 
@@ -694,13 +694,13 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 	// unit: a failed credit must not leave the payout marked reversed.
 	provPayoutID := entity.ID
 	if err := s.repo.WithTransaction(ctx, func(ctx context.Context) error {
-		if err := s.repo.UpdatePayoutStatus(ctx, tenantID, payout.ID, newStatus, &provPayoutID, utr, failReason); err != nil {
+		if err := s.repo.UpdatePayoutStatus(ctx, tenantID, payoutRec.ID, newStatus, &provPayoutID, utr, failReason); err != nil {
 			return fmt.Errorf("failed updating payout status: %w", err)
 		}
 
 		// 7. Compensating Ledger Entry on Failure or Reversal (strictly exactly ONE compensating credit)
 		if newStatus == domain.PayoutFailed || newStatus == domain.PayoutReversed {
-			hasComp, err := s.repo.HasCompensatingLedgerEntry(ctx, tenantID, "payout_reversal", payout.ID)
+			hasComp, err := s.repo.HasCompensatingLedgerEntry(ctx, tenantID, "payout_reversal", payoutRec.ID)
 			if err != nil {
 				return fmt.Errorf("check compensating ledger entry: %w", err)
 			}
@@ -708,13 +708,13 @@ func (s *SettlementAppService) ProcessProviderWebhook(ctx context.Context, _, pr
 				if err := s.repo.AppendLedgerEntry(ctx, tenantID, &domain.LedgerEntry{
 					ID:            "led_" + uuid.NewString(),
 					TenantID:      tenantID,
-					DriverID:      payout.DriverID,
+					DriverID:      payoutRec.DriverID,
 					EntryType:     domain.EntryPayoutReversal,
-					Amount:        payout.Amount, // Credit back original amount
-					Currency:      payout.Currency,
+					Amount:        payoutRec.Amount, // Credit back original amount
+					Currency:      payoutRec.Currency,
 					ReferenceType: "payout_reversal",
-					ReferenceID:   payout.ID,
-					Description:   fmt.Sprintf("Compensating credit for %s payout %s", newStatus, payout.ID),
+					ReferenceID:   payoutRec.ID,
+					Description:   fmt.Sprintf("Compensating credit for %s payout %s", newStatus, payoutRec.ID),
 				}); err != nil {
 					return fmt.Errorf("append compensating ledger entry: %w", err)
 				}

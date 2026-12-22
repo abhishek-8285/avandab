@@ -1073,7 +1073,7 @@ func (a *App) SetLang(w http.ResponseWriter, r *http.Request) {
 		Name: "lang", Value: to, Path: "/", MaxAge: 365 * 24 * 3600,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	redirectLocal(w, r, next)
 }
 
 func (a *App) renderFragment(w http.ResponseWriter, r *http.Request, name string, data interface{}) {
@@ -1492,7 +1492,7 @@ func (a *App) renderErrorInfo(w http.ResponseWriter, r *http.Request, info Error
 	escapedTitle := html.EscapeString(info.Title)
 	escapedMessage := html.EscapeString(info.Message)
 	fallback := fmt.Sprintf("<!DOCTYPE html><html><head><title>%d - %s</title></head><body><h1>%d - %s</h1><p>%s</p><p><small>Error ID: %s | Request ID: %s</small></p></body></html>",
-		info.StatusCode, escapedTitle, info.StatusCode, escapedTitle, escapedMessage, info.ErrorCode, info.RequestID)
+		info.StatusCode, escapedTitle, info.StatusCode, escapedTitle, escapedMessage, html.EscapeString(info.ErrorCode), html.EscapeString(info.RequestID))
 
 	errTmpl := a.templatesFor(r).Lookup("error.html")
 	if errTmpl == nil {

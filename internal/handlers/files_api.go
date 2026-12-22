@@ -96,7 +96,7 @@ func toFileResource(f domain.File) fileResource {
 // Upload handles multipart file upload with polymorphic attachment.
 func (h *FilesAPIHandlers) Upload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFileUploadBytes+1<<20)
-	if err := r.ParseMultipartForm(maxFileUploadBytes); err != nil {
+	if err := r.ParseMultipartForm(maxFileUploadBytes); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		slog.Warn("files api: multipart parse failed", "error", err)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_multipart", "message": "multipart form could not be parsed"})
 		return

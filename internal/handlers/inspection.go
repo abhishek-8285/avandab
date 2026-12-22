@@ -215,7 +215,7 @@ func (h *InspectionHandlers) UploadMedia(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBodyBytes)
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
+	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 		h.renderError(w, http.StatusBadRequest, "Invalid upload", err.Error(), user)
 		return
 	}
@@ -896,7 +896,15 @@ func saveInspectionDataURL(dataURI, root, inspectionID string) (string, error) {
 		return "", err
 	}
 	name := uuid.NewString() + ext
-	if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
+	out, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return "", err
+	}
+	if _, err := out.Write(raw); err != nil {
+		_ = out.Close()
+		return "", err
+	}
+	if err := out.Close(); err != nil {
 		return "", err
 	}
 	return "/uploads/inspections/" + segment + "/" + name, nil

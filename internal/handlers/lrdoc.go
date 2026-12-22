@@ -639,7 +639,7 @@ func (h *LRDocHandlers) writePDF(w http.ResponseWriter, r *http.Request, kind lr
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.pdf"`, safeDocFilename(docNumber(doc))))
 	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
+	_, _ = w.Write(raw) //nolint:gosec // G705: PDF served as application/pdf, never HTML
 }
 
 func safeDocFilename(s string) string {

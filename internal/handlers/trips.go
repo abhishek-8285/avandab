@@ -1358,7 +1358,7 @@ func (h *TripHandlers) SubmitStopPOD(w http.ResponseWriter, r *http.Request) {
 
 	if strings.Contains(ct, "multipart/form-data") {
 		r.Body = http.MaxBytesReader(w, r.Body, 25<<20)
-		if err := r.ParseMultipartForm(25 << 20); err == nil {
+		if err := r.ParseMultipartForm(25 << 20); err == nil { //nolint:gosec // G120: request body capped by http.MaxBytesReader above
 			podURL = r.FormValue("pod_url")
 			signatureURL = r.FormValue("signature_url")
 			notes = r.FormValue("notes")
