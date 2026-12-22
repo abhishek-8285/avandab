@@ -149,11 +149,21 @@ func TestAccounting_AdapterFactory_And_Providers(t *testing.T) {
 		assert.ErrorIs(t, err, accounting.ErrDisabled, "Disabled %s adapter must return ErrDisabled", provider)
 	}
 
-	// Enabled Real Providers without UseMock -> honest ErrNotImplemented
-	// (the adapters have no live HTTP integration; they must never fake success).
+	// Enabled Real Providers without UseMock -> honest errors, never fake
+	// success. Zoho now ships a live client: unconfigured it fails closed.
 	// Tally excluded: it ships a live XML adapter (C4), so without a reachable
 	// Tally server it must fail with tally_unavailable — asserted below.
-	for _, provider := range []string{"zoho", "quickbooks"} {
+	zoho := accounting.NewClient(accounting.Config{Provider: "zoho", Enabled: true})
+	_, err = zoho.ExportInvoice(ctx, accounting.ExportedInvoice{InvoiceNumber: "INV-301"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not configured")
+	_, err = zoho.SyncContacts(ctx, []accounting.Contact{{Name: "Test Contact"}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not configured")
+	_, err = zoho.PushJournalEntry(ctx, accounting.JournalEntry{Reference: "REF-X"})
+	require.Error(t, err)
+
+	for _, provider := range []string{"quickbooks"} {
 		cli := accounting.NewClient(accounting.Config{Provider: provider, Enabled: true})
 		_, err := cli.ExportInvoice(ctx, accounting.ExportedInvoice{InvoiceNumber: "INV-301"})
 		assert.ErrorIs(t, err, accounting.ErrNotImplemented, "%s adapter without real integration must fail honestly", provider)
