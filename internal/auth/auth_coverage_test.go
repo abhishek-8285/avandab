@@ -13,10 +13,11 @@ import (
 
 	"github.com/casbin/casbin/v2/model"
 	"github.com/gorilla/securecookie"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -491,14 +492,7 @@ func TestGenerateSecureToken_Properties(t *testing.T) {
 
 func openMigratedDB(t *testing.T) *sql.DB {
 	t.Helper()
-	// Use unique DSN per test to avoid cross-test shared cache pollution
-	dsn := "file:" + t.Name() + "?mode=memory&cache=shared"
-	db, err := sql.Open("sqlite", dsn)
-	require.NoError(t, err)
-	// Use goose to apply migrations from project root
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func TestDBAdapter_NoOpMethods(t *testing.T) {

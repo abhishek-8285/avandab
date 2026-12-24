@@ -4,12 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -18,6 +15,7 @@ import (
 	sqliterepo "transport-app/internal/alerts/repository/sqlite"
 	"transport-app/internal/events"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 type mockClock struct {
@@ -34,21 +32,9 @@ func (m *mockClock) Advance(d time.Duration) {
 
 func newAlertsTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_alerts_pipe_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-
-	cwd, _ := os.Getwd()
-	migrationsDir := "../../../db/migrations"
-	if filepath.Base(cwd) == "basic" {
-		migrationsDir = "db/migrations"
-	}
-
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	// 00103 enforces tenant FK — seed common tenants (including 'tenant-42' used in inbox_enrich_test).
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('tenant-42','Tenant 42','tenant-42')`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

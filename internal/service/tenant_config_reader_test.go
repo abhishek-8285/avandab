@@ -10,28 +10,21 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
-// setupTenantConfigTestDB opens a fresh in-memory SQLite with every migration
-// applied (mirrors setupIDsTestStore) and hands back the raw DB so tests can
-// seed company_config rows directly.
+// setupTenantConfigTestDB opens a fresh isolated SQLite DB from the cached
+// migration template so tests can seed company_config rows directly.
 func setupTenantConfigTestDB(t *testing.T) (*sql.DB, Store) {
 	t.Helper()
-	name := fmt.Sprintf("test_tenantcfg_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 			('1','Default','default'), ('2','Tenant 2','tenant-2'), ('7','Tenant 7','tenant-7'), ('9','Tenant 9','tenant-9'),
 			('other-tenant','Other Tenant','other-tenant'), ('another-tenant','Another Tenant','another-tenant'),

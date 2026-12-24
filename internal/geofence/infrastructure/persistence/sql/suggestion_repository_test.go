@@ -4,29 +4,23 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	_ "modernc.org/sqlite"
 	"transport-app/internal/geofence/domain"
+	"transport-app/internal/testutil"
 )
 
 func newSuggestionTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_sug_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, "../../../../../db/migrations"))
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
+	db := testutil.OpenMigratedSQLite(t, "../../../../../db/migrations", false)
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('1', 'Default', 'default'), ('2', 'Tenant 2', 'tenant-2')`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
@@ -32,6 +30,7 @@ import (
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/ports"
 	"transport-app/internal/shared/uow"
+	"transport-app/internal/testutil"
 	tripapp "transport-app/internal/trip/application"
 	tripagg "transport-app/internal/trip/domain/aggregate"
 )
@@ -42,11 +41,7 @@ func (c *realClock) Now() time.Time { return time.Now().UTC() }
 
 func setupComplianceTestEnv(t *testing.T) (*sql.DB, *service.Services, *events.InMemoryBus, ports.UnitOfWork, *handlers.App) {
 	t.Helper()
-	name := fmt.Sprintf("test_comp_int_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	dbConn, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(dbConn, "../db/migrations"))
+	dbConn := testutil.OpenMigratedSQLite(t, "../db/migrations", false)
 	_, _ = dbConn.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 			('1','Default','default'), ('2','Tenant 2','tenant-2'), ('7','Tenant 7','tenant-7'), ('9','Tenant 9','tenant-9'),
 			('other-tenant','Other Tenant','other-tenant'), ('another-tenant','Another Tenant','another-tenant'),

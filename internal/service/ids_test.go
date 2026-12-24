@@ -2,35 +2,27 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
-// setupIDsTestStore builds a real SQLRepository over an in-memory SQLite DB
-// with all migrations applied, so generateInvoiceNumber exercises the real
-// invoice_sequences allocator.
+// setupIDsTestStore builds a real SQLRepository over an isolated SQLite DB
+// initialized from the cached migration template.
 func setupIDsTestStore(t *testing.T) Store {
 	t.Helper()
-	name := fmt.Sprintf("test_ids_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 			('1','Default','default'), ('2','Tenant 2','tenant-2'), ('7','Tenant 7','tenant-7'), ('9','Tenant 9','tenant-9'),
 			('other-tenant','Other Tenant','other-tenant'), ('another-tenant','Another Tenant','another-tenant'),

@@ -9,15 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
 	"transport-app/internal/alerts/domain"
+	"transport-app/internal/testutil"
 )
 
 func waLogger() *slog.Logger {
@@ -204,16 +203,5 @@ func (stubErr) Send(ctx context.Context, msg Message) error {
 
 func newNLogTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite",
-		"file:test_nlog_"+fmt.Sprint(time.Now().UnixNano())+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	_ = goose.SetDialect("sqlite")
-	cwd, _ := os.Getwd()
-	mig := filepath.Join(cwd, "../../../db/migrations")
-	if filepath.Base(cwd) == "basic" {
-		mig = "db/migrations"
-	}
-	require.NoError(t, goose.Up(db, mig))
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 }

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/config"
@@ -17,6 +16,7 @@ import (
 	"transport-app/internal/events"
 	repoSQLite "transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
+	"transport-app/internal/testutil"
 )
 
 func linkTestDB(t *testing.T) *sql.DB {
@@ -130,16 +130,7 @@ func (r *recordingAuthorizer) DeleteRolesForUser(string) error { return nil }
 // the web path): the user_roles row alone leaves every permission check
 // failing until restart.
 func TestRegisterUser_GrantsAuthorizerRole(t *testing.T) {
-	name := "test_authzreg"
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	_ = goose.SetDialect("sqlite")
-	if err := goose.Up(db, "../../../../../db/migrations"); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	db := testutil.OpenMigratedSQLite(t, "../../../../../db/migrations", false)
 
 	logger := slog.New(slog.DiscardHandler)
 	svcs := service.NewServices(

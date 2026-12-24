@@ -1,26 +1,15 @@
 package auth
 
 import (
-	"database/sql"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 func TestCasbinAuthorization(t *testing.T) {
-	// Create test DB
-	db, err := sql.Open("sqlite", ":memory:?cache=shared&_pragma=journal_mode(WAL)")
-	if err != nil {
-		t.Fatalf("failed to open database: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
-	// Apply migrations
-	_ = goose.SetDialect("sqlite")
-	if err := goose.Up(db, "../../db/migrations"); err != nil {
-		t.Fatalf("failed to run migrations: %v", err)
-	}
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	// Initialize authorization service
 	authSvc, err := NewCasbinAuthorizationService(db)
