@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
-import { NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SplashScreen } from './src/components/SplashScreen';
@@ -75,7 +75,7 @@ function FirstTimeSetupRoute({ navigation }: { navigation: any }) {
       user={user || undefined}
       onComplete={async () => {
         await AsyncStorage.setItem('@avandab_setup_completed', 'true');
-        navigation.navigate('Main');
+        navigation.popTo('Main');
       }}
     />
   );
@@ -98,7 +98,7 @@ function AuthStack() {
         {({ navigation }) => (
           <GetStartedScreen
             onGetStarted={() => navigation.navigate('OnboardingOverview')}
-            onSignIn={() => navigation.navigate('Login')}
+            onSignIn={() => navigation.popTo('Login')}
             onOpenQRDemo={() => navigation.navigate('QRDemo')}
           />
         )}
@@ -110,14 +110,14 @@ function AuthStack() {
         {({ navigation }) => (
           <OnboardingOverviewScreen
             onNext={() => navigation.navigate('BookingSchedule')}
-            onSkip={() => navigation.navigate('Login')}
+            onSkip={() => navigation.popTo('Login')}
           />
         )}
       </NativeStack.Screen>
       <NativeStack.Screen name="BookingSchedule">
         {({ navigation }) => (
           <BookingScheduleScreen
-            onNext={() => navigation.navigate('Login')}
+            onNext={() => navigation.popTo('Login')}
             onBack={() => navigation.goBack()}
           />
         )}
@@ -126,13 +126,13 @@ function AuthStack() {
         {({ navigation }) => (
           <RegisterScreen
             onRegisterSuccess={() => {}}
-            onBackToLogin={() => navigation.navigate('Login')}
+            onBackToLogin={() => navigation.popTo('Login')}
           />
         )}
       </NativeStack.Screen>
       <NativeStack.Screen name="ForgotPassword">
         {({ navigation }) => (
-          <ForgotPasswordScreen onBackToLogin={() => navigation.navigate('Login')} />
+          <ForgotPasswordScreen onBackToLogin={() => navigation.popTo('Login')} />
         )}
       </NativeStack.Screen>
     </NativeStack.Navigator>
@@ -169,7 +169,7 @@ function DriverStack() {
               }
               navigation.navigate('DeliveryVerification', { tripId: route.params.tripId });
             }}
-            onMenuToggle={() => navigation.navigate('Main')}
+            onMenuToggle={() => navigation.popTo('Main')}
             onOpenSupport={() => navigation.navigate('Support')}
           />
         )}
@@ -178,7 +178,7 @@ function DriverStack() {
         {({ navigation, route }) => (
           <DeliveryVerificationScreen
             tripId={route.params?.tripId}
-            onComplete={() => navigation.navigate('Main')}
+            onComplete={() => navigation.popTo('Main')}
             onBack={() => navigation.goBack()}
           />
         )}
@@ -209,7 +209,7 @@ function DriverStack() {
         {({ navigation, route }) => (
           <ExpenseScreen
             tripId={route.params?.tripId}
-            onComplete={() => navigation.navigate('Main')}
+            onComplete={() => navigation.popTo('Main')}
             onBack={() => navigation.goBack()}
           />
         )}
@@ -233,8 +233,10 @@ function ManagerStack() {
 }
 
 const navTheme = {
+  ...DefaultTheme,
   dark: false,
   colors: {
+    ...DefaultTheme.colors,
     primary: '#008069',
     background: '#075e54',
     card: '#075e54',
