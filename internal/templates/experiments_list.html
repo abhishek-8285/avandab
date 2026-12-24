@@ -81,7 +81,7 @@
 <div id="create-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="create-exp-title" onclick="if(event.target===this)this.classList.add('hidden')">
     <div class="bg-surface-container-lowest border border-border-subtle rounded-2xl shadow-xl w-full max-w-md p-6">
         <div class="flex items-center justify-between mb-4">
-            <h2 id="create-exp-title" class="text-base font-bold text-on-surface">{{t "fl.new_experiment"}}</h2>
+            <h2 id="create-exp-title" class="text-base font-semibold text-on-surface">{{t "fl.new_experiment"}}</h2>
             <button type="button" aria-label="Close" onclick="document.getElementById('create-modal').classList.add('hidden')" class="p-1 rounded-lg text-text-muted hover:text-on-surface hover:bg-surface-container cursor-pointer border-0 bg-transparent">&times;</button>
         </div>
         <form id="create-experiment-form" class="space-y-3" onsubmit="return createExperiment(event)">

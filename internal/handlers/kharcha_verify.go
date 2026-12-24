@@ -13,9 +13,7 @@ import (
 	"transport-app/internal/shared"
 )
 
-// KharchaVerifyHandlers serve the S8 verification API surface (Spec 22 §2.7):
-// on-demand OCR extraction and the flagged review queue. The async
-// auto-verify itself runs off the event bus (KharchaVerifyService).
+// KharchaVerifyHandlers serve S8 verification APIs (Spec 22 §2.7).
 type KharchaVerifyHandlers struct {
 	app *App
 	svc *service.KharchaVerifyService
@@ -25,10 +23,7 @@ func NewKharchaVerifyHandlers(app *App, svc *service.KharchaVerifyService) *Khar
 	return &KharchaVerifyHandlers{app: app, svc: svc}
 }
 
-// OCRExtract handles POST /api/expenses/{id}/ocr — server-side OCR on the
-// receipt already on file; returns the extracted amount + confidence and
-// persists ocr_amount/ocr_confidence. Same gate as expense creation
-// (trips:update) so drivers can OCR their own claims.
+// OCRExtract handles POST /api/expenses/{id}/ocr (trips:update).
 func (h *KharchaVerifyHandlers) OCRExtract(w http.ResponseWriter, r *http.Request) {
 	expenseID := chi.URLParam(r, "id")
 	state, err := h.svc.VerifyExpense(r.Context(), expenseID)
@@ -46,15 +41,10 @@ func (h *KharchaVerifyHandlers) OCRExtract(w http.ResponseWriter, r *http.Reques
 		httpx.Error(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"verification_state": state,
-		"ocr_amount":         amt,
-		"ocr_confidence":     conf,
-	})
+	httpx.JSON(w, http.StatusOK, map[string]any{"verification_state": state, "ocr_amount": amt, "ocr_confidence": conf})
 }
 
-// FlaggedQueue handles GET /api/expenses/flagged (kharcha:approve) —
-// flagged first, then manual, with evidence fields for review.
+// FlaggedQueue handles GET /api/expenses/flagged (kharcha:approve).
 func (h *KharchaVerifyHandlers) FlaggedQueue(w http.ResponseWriter, r *http.Request) {
 	tenantID := string(shared.TenantIDFromContext(r.Context()))
 	expenses, err := h.svc.ListFlaggedExpenses(r.Context(), tenantID, 100)
