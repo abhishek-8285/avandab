@@ -3,14 +3,14 @@ package application
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 type fixedClock struct{ t time.Time }
@@ -29,14 +29,9 @@ func (e *recordingEmitter) EmitWorkflowSLA(_ context.Context, b SLAAlert) error 
 
 func newWorkflowTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_workflow_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)&_foreign_keys=1")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", true)
 
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('t1', 'Tenant One', 't1'), ('t2', 'Tenant Two', 't2')`)
 	require.NoError(t, err)
 	for _, u := range []string{"u-maker", "u-checker", "u-approver", "u-admin"} {

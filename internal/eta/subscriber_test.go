@@ -4,11 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -18,17 +16,12 @@ import (
 	"transport-app/internal/events"
 	"transport-app/internal/shared/clock"
 	"transport-app/internal/shared/id"
+	"transport-app/internal/testutil"
 )
 
 func newTestEtaDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_eta_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func TestSubscriber_RecordsHistoryOnTripCompleted(t *testing.T) {
