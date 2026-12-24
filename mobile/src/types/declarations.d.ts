@@ -12,14 +12,6 @@ declare module 'react-native-signature-canvas' {
 declare module 'react-native-webview' {
   export const WebView: any;
 }
-declare module 'i18next' {
-  const i18next: any;
-  export default i18next;
-}
-declare module 'react-i18next' {
-  export const initReactI18next: any;
-  export function useTranslation(): any;
-}
 declare module '*.json' {
   const value: any;
   export default value;
