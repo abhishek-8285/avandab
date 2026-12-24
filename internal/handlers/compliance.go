@@ -47,9 +47,19 @@ func (h *ComplianceHandlers) Routes(r chi.Router) {
 	r.Get("/status", h.Status)
 }
 
-// Mount registers top-level compliance dashboard routes.
+// Mount registers top-level compliance dashboard web and API routes.
 func (h *ComplianceHandlers) Mount(r chi.Router) {
+	h.MountWeb(r)
+	h.MountAPI(r)
+}
+
+// MountWeb registers the HTML compliance dashboard under RequireAuth.
+func (h *ComplianceHandlers) MountWeb(r chi.Router) {
 	r.With(middleware.RequirePermission(h.AuthSrv, "compliance", "read")).Get("/compliance/dashboard", h.DashboardPage)
+}
+
+// MountAPI registers compliance JSON endpoints under RequireAPIAuth.
+func (h *ComplianceHandlers) MountAPI(r chi.Router) {
 	r.With(middleware.RequirePermission(h.AuthSrv, "compliance", "read")).Get("/api/compliance/dashboard", h.DashboardJSON)
 	r.With(middleware.RequirePermission(h.AuthSrv, "compliance", "read")).Get("/api/v1/compliance/dashboard", h.DashboardJSON)
 	// Spec 22 §2.8 — compliance radar (attached post-construction; nil

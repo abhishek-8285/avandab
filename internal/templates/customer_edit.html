@@ -40,7 +40,7 @@
                         {{else}}
                         <input aria-label="{{t "fl.leave_blank_for_cust_xxxxxxxx"}}" autocomplete="off" type="text" name="customer_code" value=""
                             class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm text-on-surface font-data-mono uppercase tabular-nums placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition"
-                            placeholder="{{t "fl.leave_blank_for_cust_xxxxxxxx"}}" pattern="CUST-[A-Z0-9-]+" title="{{t "fl.leave_empty_to_auto_generate"}}">
+                            placeholder="{{t "fl.leave_blank_for_cust_xxxxxxxx"}}" pattern="CUST-[A-Z0-9\-]+" title="{{t "fl.leave_empty_to_auto_generate"}}">
                         <p class="text-[11px] text-text-muted mt-1">{{t "fl.auto_generated_if_left_blank"}}</p>
                         {{end}}
                     </div>
@@ -132,7 +132,7 @@
                     <div>
                         <label for="phone" class="block text-eyebrow text-text-muted mb-1.5">{{t "fl.phone_number"}}</label>
                         <input aria-label="+91 98765 43210" autocomplete="tel" id="phone" type="tel" name="phone" value="{{if $c}}{{$c.Phone}}{{end}}" required
-                            pattern="(\+?91[\s-]?|0)?[6-9][0-9]{4}[\s-]?[0-9]{5}" title="{{t "fl.indian_mobile_9876543210_or_91_98765_43210"}}"
+                            pattern="(\+?91[\s\-]?|0)?[6-9][0-9]{4}[\s\-]?[0-9]{5}" title="{{t "fl.indian_mobile_9876543210_or_91_98765_43210"}}"
                             class="w-full bg-surface-container-low border border-border-subtle rounded-lg px-3 py-2.5 text-sm text-on-surface font-data-mono tabular-nums placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition"
                             placeholder="+91 98765 43210">
                         <p class="text-[11px] text-text-muted mt-1">{{t "fl.unique_per_tenant_used_for_portal_notificati"}}</p>

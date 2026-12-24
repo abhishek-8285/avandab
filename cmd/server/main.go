@@ -1585,6 +1585,27 @@ func run() error {
 		r.With(middleware.RequirePermission(authSvc, "kharcha", "approve")).
 			Get("/api/expenses/flagged", kharchaVerifyHandlers.FlaggedQueue)
 
+		// JSON APIs split out of the web RequireAuth redirect group so Bearer
+		// token clients work and unauthenticated calls get 401 JSON, not 303 /login.
+		if app.Accounting != nil {
+			r.With(featureGate("accounting_sync")).Group(app.Accounting.Mount)
+		}
+		if app.SAP != nil {
+			r.With(featureGate("accounting_sync")).Group(app.SAP.MountAPI)
+		}
+		if app.Settlements != nil {
+			app.Settlements.MountAPI(r)
+		}
+		if app.Documents != nil {
+			app.Documents.Mount(r)
+		}
+		if app.FilesAPI != nil {
+			app.FilesAPI.Mount(r)
+		}
+		if app.Compliance != nil {
+			app.Compliance.MountAPI(r)
+		}
+
 		// ── Dynamic Email Provider Pool (zero-cost relay optimization) ──
 		// Brevo 9k + Resend 3k with quota-aware failover; admin can switch
 		// primary or disable/enable providers at runtime without restart.
@@ -2156,27 +2177,18 @@ func run() error {
 			if app.FASTag != nil {
 				r.With(featureGate("fastag")).Group(app.FASTag.Mount)
 			}
-			if app.Accounting != nil {
-				r.With(featureGate("accounting_sync")).Group(app.Accounting.Mount)
-			}
 			if app.SAP != nil {
-				r.With(featureGate("accounting_sync")).Group(app.SAP.Mount)
+				r.With(featureGate("accounting_sync")).Group(app.SAP.MountWeb)
 			}
 			if app.Settlements != nil {
-				app.Settlements.Mount(r)
+				app.Settlements.MountWeb(r)
 			}
 			// Driver payroll console (attendance, tripsheet, salary, budgets).
 			if app.Payroll != nil {
 				r.Route("/payroll", app.Payroll.Routes)
 			}
-			if app.Documents != nil {
-				app.Documents.Mount(r)
-			}
-			if app.FilesAPI != nil {
-				app.FilesAPI.Mount(r)
-			}
 			if app.Compliance != nil {
-				app.Compliance.Mount(r)
+				app.Compliance.MountWeb(r)
 			}
 
 			// AI Operations Assistant

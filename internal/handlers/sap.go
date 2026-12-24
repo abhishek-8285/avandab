@@ -27,12 +27,21 @@ func NewSAPHandlers(app *App, svc *sap.Service, authSrv auth.AuthorizationServic
 	return &SAPHandlers{App: app, svc: svc, authSrv: authSrv}
 }
 
-// Mount registers the HTML page and JSON API routes.
+// Mount registers both HTML page and JSON API routes.
 func (h *SAPHandlers) Mount(r chi.Router) {
+	h.MountWeb(r)
+	h.MountAPI(r)
+}
+
+// MountWeb registers SAP HTML pages under RequireAuth.
+func (h *SAPHandlers) MountWeb(r chi.Router) {
 	r.With(middleware.ResourcePermission(h.authSrv, "accounting", "read")).Get("/accounting/sap", h.Page)
 	r.With(middleware.ResourcePermission(h.authSrv, "accounting", "read")).Get("/accounting/sap/messages/{id}", h.MessagePage)
 	r.With(middleware.ResourcePermission(h.authSrv, "accounting", "sync")).Post("/accounting/sap/{action}/{direction}/{entity}", h.Action)
+}
 
+// MountAPI registers SAP JSON API routes under RequireAPIAuth.
+func (h *SAPHandlers) MountAPI(r chi.Router) {
 	api := func(sub chi.Router) {
 		sub.With(middleware.RequirePermission(h.authSrv, "accounting", "read")).Get("/status", h.StatusJSON)
 		sub.With(middleware.RequirePermission(h.authSrv, "accounting", "read")).Get("/messages/{id}", h.MessageJSON)
