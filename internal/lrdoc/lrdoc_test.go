@@ -333,4 +333,3 @@ func TestParseKind_PluralSlugs(t *testing.T) {
 		assert.Equal(t, want, got, "slug %q", slug)
 	}
 }
-
