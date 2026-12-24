@@ -3,16 +3,14 @@ package application
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 // Driver-vehicle preferred assignment characterization (handlers-end-state ADR,
@@ -24,22 +22,8 @@ import (
 
 func newAssignmentTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_assign_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	cwd, _ := os.Getwd()
-	migDir := ""
-	for _, cand := range []string{"../../../db/migrations", "../../db/migrations", "../db/migrations", "db/migrations"} {
-		if _, statErr := os.Stat(cand); statErr == nil {
-			migDir = cand
-			break
-		}
-	}
-	require.NotEmpty(t, migDir, "db/migrations not found from %s", cwd)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migDir))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('tenant-1','Test Tenant 1','tenant-1')`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

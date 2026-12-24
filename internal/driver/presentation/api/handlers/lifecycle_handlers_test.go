@@ -5,47 +5,35 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
-	transportdb "transport-app/db"
 	"transport-app/internal/auth"
 	contactapp "transport-app/internal/contact/application"
 	"transport-app/internal/domain"
 	"transport-app/internal/driver/application"
 	ocrint "transport-app/internal/integration/ocr"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
-// setupLifecycleTestDB applies the real migration chain to a scratch file DB
-// so route/auth wiring tests run against the true schema (incl. 00131
+// setupLifecycleTestDB applies the real migration chain via the cached
+// template so route/auth wiring tests run against the true schema (incl. 00131
 // nullable license columns and 00132 nullable vehicle expiries).
 func setupLifecycleTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	database, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "lifecycle.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = database.Close() })
+	database := testutil.OpenMigratedSQLite(t, "../../../../../db/migrations", false)
 
-	migFS, err := fs.Sub(transportdb.Migrations, "migrations")
-	require.NoError(t, err)
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database, migFS)
-	require.NoError(t, err)
-	_, err = provider.Up(context.Background())
-	require.NoError(t, err)
-
-	_, err = database.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('t-lc', 'LC Fleet', 'lc-fleet')`)
+	_, err := database.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('t-lc', 'LC Fleet', 'lc-fleet')`)
 	require.NoError(t, err)
 	return database
 }

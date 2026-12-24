@@ -3,15 +3,11 @@ package maintenance
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -19,6 +15,7 @@ import (
 	"transport-app/internal/events"
 	"transport-app/internal/maintenance/domain"
 	maintsql "transport-app/internal/maintenance/infrastructure/sql"
+	"transport-app/internal/testutil"
 )
 
 type mockBus struct {
@@ -66,20 +63,7 @@ func (b *mockBus) GetEvents(eventType string) []events.Event {
 
 func newMaintTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_maint_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-
-	cwd, _ := os.Getwd()
-	migrationsDir := "../../db/migrations"
-	if filepath.Base(cwd) == "basic" {
-		migrationsDir = "db/migrations"
-	}
-
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func insertTestVehicle(t *testing.T, db *sql.DB, id, reg string) {
