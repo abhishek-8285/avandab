@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -29,27 +28,12 @@ import (
 	repoSQLite "transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 func newBookingsSelectedDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_bookings_sel_%d_%s", time.Now().UnixNano(), strings.ReplaceAll(t.Name(), "/", "_"))
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-	goose.SetLogger(goose.NopLogger())
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func newBookingsSelectedApp(t *testing.T, db *sql.DB, authSrv auth.AuthorizationService) *App {

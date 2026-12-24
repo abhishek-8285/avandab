@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -20,6 +19,7 @@ import (
 	"transport-app/internal/config"
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
+	"transport-app/internal/testutil"
 )
 
 func newGoogleDB(t *testing.T) *sql.DB {
@@ -27,16 +27,9 @@ func newGoogleDB(t *testing.T) *sql.DB {
 	if cwd, _ := os.Getwd(); filepath.Base(cwd) == "handlers" {
 		t.Chdir("../..")
 	}
-	require.NoError(t, os.MkdirAll("tmp", 0o755)) // fresh clones lack tmp/
-	db, err := sql.Open("sqlite", "file:tmp/google_oauth_test.db")
-	require.NoError(t, err)
-	require.NoError(t, db.Ping())
-
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "db/migrations", false)
 	// fresh rows per test run
 	_, _ = db.Exec(`DELETE FROM users WHERE email LIKE '%@google-test.local'`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

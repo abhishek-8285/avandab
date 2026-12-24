@@ -2,24 +2,21 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/auth"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 // withUserAndTenant sets both the session user and the tenant context.
@@ -35,22 +32,7 @@ func withUserAndTenant(userID, tenant string, authSrv auth.AuthorizationService)
 
 func newSearchTestApp(t *testing.T) *App {
 	t.Helper()
-	name := fmt.Sprintf("test_search_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 			('1','Default','default'), ('2','Tenant 2','tenant-2'), ('7','Tenant 7','tenant-7'), ('9','Tenant 9','tenant-9'),
 			('other-tenant','Other Tenant','other-tenant'), ('another-tenant','Another Tenant','another-tenant'),

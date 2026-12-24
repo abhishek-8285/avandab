@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -30,27 +28,12 @@ import (
 	repoSQLite "transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 func newDashboardSelectedDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_dashboard_sel_%d_%s", time.Now().UnixNano(), strings.ReplaceAll(t.Name(), "/", "_"))
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-	goose.SetLogger(goose.NopLogger())
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func newDashboardSelectedApp(t *testing.T, db *sql.DB, cfg *config.Config, authSrv auth.AuthorizationService) *App {
@@ -202,6 +185,8 @@ func TestSelectedDashboard_Index_WithoutSession(t *testing.T) {
 // TestSelectedDashboard_Event_Comprehensive covers all Event branches: method, payload, validation, success, tenant isolation.
 func TestSelectedDashboard_Event_Comprehensive(t *testing.T) {
 	db := newDashboardSelectedDB(t)
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('1', 'Default', 'default'), ('tenant-1', 'Tenant 1', 'tenant-1-dash'), ('tenant-2', 'Tenant 2', 'tenant-2-dash')`)
+	require.NoError(t, err)
 	authSrv := &mockAuthSvc{}
 	app := newDashboardSelectedApp(t, db, nil, authSrv)
 
@@ -307,6 +292,12 @@ func TestSelectedDashboard_Event_Comprehensive(t *testing.T) {
 		app.Dashboard.Event(w, req)
 		assert.Equal(t, http.StatusNoContent, w.Code)
 	})
+
+	// Wait for the 4 RecordAsync goroutines so they don't race db.Close()/TempDir cleanup.
+	require.Eventually(t, func() bool {
+		var n int
+		return db.QueryRow(`SELECT COUNT(*) FROM experiment_events`).Scan(&n) == nil && n == 4
+	}, 2*time.Second, 10*time.Millisecond, "expected 4 async experiment events persisted")
 }
 
 // TestSelectedDashboard_Stream covers SSE stream branches and auth/tenant handling

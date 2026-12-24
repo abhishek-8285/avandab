@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -21,6 +19,7 @@ import (
 	"transport-app/internal/auth"
 	"transport-app/internal/shared"
 	"transport-app/internal/simtracking"
+	"transport-app/internal/testutil"
 )
 
 type simAllowAuthSvc struct{}
@@ -39,23 +38,9 @@ func (simDenyAuthSvc) DeleteRolesForUser(userID string) error   { return nil }
 
 func newSimHandlerDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_sim_h_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
 		('t-h-a', 'Handler A', 't-h-a'), ('t-h-b', 'Handler B', 't-h-b')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO vehicles
