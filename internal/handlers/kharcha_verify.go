@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -31,6 +33,10 @@ func (h *KharchaVerifyHandlers) OCRExtract(w http.ResponseWriter, r *http.Reques
 	expenseID := chi.URLParam(r, "id")
 	state, err := h.svc.VerifyExpense(r.Context(), expenseID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			httpx.JSON(w, http.StatusNotFound, map[string]string{"error": "expense not found"})
+			return
+		}
 		httpx.Error(w, r, err)
 		return
 	}
