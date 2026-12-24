@@ -48,8 +48,15 @@ func NewSettlementHandlers(app *App, settleSvc *service.DriverSettlementService,
 	}
 }
 
-// Mount registers settlement endpoints on the router.
+// Mount registers both API and web settlement endpoints on the router.
 func (h *SettlementHandlers) Mount(r chi.Router) {
+	h.MountAPI(r)
+	h.MountWeb(r)
+}
+
+// MountAPI registers JSON settlement endpoints under RequireAPIAuth so Bearer
+// tokens work and unauthenticated calls receive 401 JSON instead of a 303 redirect.
+func (h *SettlementHandlers) MountAPI(r chi.Router) {
 	setupRoutes := func(sub chi.Router) {
 		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "write")).Post("/generate", h.Generate)
 		sub.With(middleware.RequirePermission(h.authSrv, "settlements", "read")).Get("/", h.List)
@@ -75,6 +82,10 @@ func (h *SettlementHandlers) Mount(r chi.Router) {
 	}
 	r.Route("/api/settlement-batches", batchRoutes)
 	r.Route("/api/v1/settlement-batches", batchRoutes)
+}
+
+// MountWeb registers HTML settlement pages and form handlers under RequireAuth.
+func (h *SettlementHandlers) MountWeb(r chi.Router) {
 
 	// Web UI routes (Spec 12 §4.5)
 	r.With(middleware.ResourcePermission(h.authSrv, "settlements", "read")).Get("/settlements", h.ListPage)

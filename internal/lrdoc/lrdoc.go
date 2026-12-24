@@ -35,11 +35,11 @@ func ParseKind(s string) (Kind, error) {
 	switch strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), "-", "_")) {
 	case "LR", "LRS", "CONSIGNMENT":
 		return KindLR, nil
-	case "HIRE_SLIP", "HIRESLIP", "HIRE":
+	case "HIRE_SLIP", "HIRE_SLIPS", "HIRESLIP", "HIRESLIPS", "HIRE":
 		return KindHireSlip, nil
-	case "LOADING_CHALLAN", "CHALLAN", "LOADING":
+	case "LOADING_CHALLAN", "LOADING_CHALLANS", "CHALLAN", "CHALLANS", "LOADING":
 		return KindLoadingChallan, nil
-	case "ARRIVAL", "LORRY_ARRIVAL":
+	case "ARRIVAL", "ARRIVALS", "LORRY_ARRIVAL", "LORRY_ARRIVALS":
 		return KindArrival, nil
 	}
 	return "", fmt.Errorf("%w: unknown document type %q", ErrInvalid, s)

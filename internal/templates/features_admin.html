@@ -47,6 +47,8 @@ async function toggleFeature(btn) {
     const feature = btn.dataset.feature;
     const enabled = btn.getAttribute('aria-pressed') === 'true';
     const next = !enabled;
+    const msgHost = document.querySelector('[data-msg-fail]');
+    function featMsg(k, fb) { return (msgHost && msgHost.dataset[k]) || fb; }
     btn.disabled = true;
     try {
         const res = await fetch('/settings/features/toggle', {
@@ -55,9 +57,7 @@ async function toggleFeature(btn) {
             body: JSON.stringify({ feature: feature, enabled: next })
         });
         if (!res.ok) {
-            var msgHost = document.querySelector('[data-msg-fail]');
-    function featMsg(k, fb) { return (msgHost && msgHost.dataset[k]) || fb; }
-    let msg = featMsg('msgFail', 'Toggle failed');
+            let msg = featMsg('msgFail', 'Toggle failed');
             try { const p = await res.json(); if (p.message) msg = p.message; } catch (e) {}
             window.FlyToast.show(msg, { tone: 'error' });
             return;
