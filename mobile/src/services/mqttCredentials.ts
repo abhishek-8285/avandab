@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
 
 /**
@@ -88,7 +89,7 @@ type CredentialResponse = { username?: string; password?: string; provisioned?: 
 
 async function fetchCredential(url: string, token: string, method: 'GET' | 'POST'): Promise<CredentialResponse> {
   try {
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     });

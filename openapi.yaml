@@ -2246,6 +2246,118 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/v1/drivers/me/support/tickets:
+    get:
+      tags:
+        - Drivers
+      summary: List my support tickets
+      description: Bearer auth, self only. Returns tickets owned by the caller, newest first (cap 100).
+      responses:
+        '200':
+          description: My tickets.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ticket:
+                          type: string
+                        subject:
+                          type: string
+                        category:
+                          type: string
+                        message:
+                          type: string
+                        status:
+                          type: string
+                        created_at:
+                          type: string
+                        updated_at:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Drivers
+      summary: Create a support ticket
+      description: Bearer auth, self only. Subject and message are required; category defaults to general.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - subject
+                - message
+              properties:
+                subject:
+                  type: string
+                category:
+                  type: string
+                message:
+                  type: string
+      responses:
+        '201':
+          description: Ticket created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  ticket:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/drivers/me/receipt-ocr:
+    post:
+      tags:
+        - Drivers
+      summary: OCR a receipt image
+      description: Bearer auth. Multipart image (jpeg/png/webp, max 15 MB). Returns extracted text; 503 when no OCR provider is configured. Text is never fabricated.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Extracted text.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: File too large (max 15 MB).
+        '502':
+          description: OCR provider failed or returned no text.
+        '503':
+          description: OCR provider not configured.
+
   /api/v1/drivers/me/onboarding:
     get:
       tags:
@@ -2550,6 +2662,62 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/drivers/me/trips/{id}/share:
+    post:
+      tags:
+        - Sharing
+      summary: Share my trip live
+      description: Bearer auth, self only. Requires `driver:write-self` and the caller must be the driver assigned
+        to the trip (matched by auth user id, driver row id/code, or driver email); another driver's trip is 403.
+        Mints a customer tracking link under the server's TTL clamp and per-trip active-link cap. Optional JSON or
+        form body (`pin`, `ttl_hours`).
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pin:
+                  type: string
+                  description: Optional 4-6 digit PIN required to view the link.
+                ttl_hours:
+                  type: integer
+                  description: Requested lifetime; clamped to server policy.
+      responses:
+        '201':
+          description: Share link created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  trip_id:
+                    type: string
+                  token:
+                    type: string
+                  url:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                  has_pin:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /api/v1/drivers/me/vehicle-claims:
     post:
@@ -5606,6 +5774,65 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/manager/dashboard:
+    get:
+      tags:
+        - ControlTower
+      summary: Manager/Owner dashboard KPIs
+      description: Bearer auth, tenant-scoped. Requires `trips:read`. JSON KPI summary for the Manager/Owner mobile
+        app.
+      responses:
+        '200':
+          description: Dashboard KPIs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  todays_trips_count:
+                    type: integer
+                  active_trips_count:
+                    type: integer
+                  completed_trips_count:
+                    type: integer
+                  cancelled_trips_count:
+                    type: integer
+                  available_vehicles_count:
+                    type: integer
+                  available_drivers_count:
+                    type: integer
+                  pending_payments_count:
+                    type: integer
+                  monthly_revenue:
+                    type: number
+                  attention:
+                    type: object
+                    properties:
+                      unassigned_bookings:
+                        type: integer
+                      maintenance_due:
+                        type: integer
+                      open_work_orders:
+                        type: integer
+                      garage_vehicles:
+                        type: integer
+                      open_alerts:
+                        type: integer
+                      active_dtcs:
+                        type: integer
+                      expiring_ewaybills:
+                        type: integer
+                      pending_kharcha:
+                        type: integer
+                      low_fastag:
+                        type: integer
+                      total:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/v1/ops-alerts:
     get:
       tags:
@@ -7981,6 +8208,64 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/v1/telemetry/mqtt-credentials:
+    get:
+      tags:
+        - Telemetry
+      summary: Get my MQTT broker credential
+      description: Bearer auth, self only. Requires `driver:write-self`; the credential is always the caller's own and
+        the broker ACL binds it to their GPS topic. The first call provisions it and returns the plaintext password
+        once; later calls return the username with `provisioned` false and no password.
+      responses:
+        '200':
+          description: Broker credential.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  username:
+                    type: string
+                  password:
+                    type: string
+                    description: Present only when this response minted the secret.
+                  provisioned:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Driver identity cannot be used as a broker username (MQTT wildcard or whitespace).
+
+  /api/v1/telemetry/mqtt-credentials/rotate:
+    post:
+      tags:
+        - Telemetry
+      summary: Rotate my MQTT broker credential
+      description: Bearer auth, self only. Requires `driver:write-self`. Re-issues the caller's broker secret and
+        returns it once; the old secret stops working on the next broker reload. No request body.
+      responses:
+        '200':
+          description: Rotated broker credential.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  username:
+                    type: string
+                  password:
+                    type: string
+                  provisioned:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Driver identity cannot be used as a broker username (MQTT wildcard or whitespace).
+
   /api/v1/telemetry/playback:
     get:
       tags:
@@ -8530,6 +8815,89 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /api/v1/trips/{id}/ewaybill:
+    get:
+      tags:
+        - Trips
+      summary: Get the E-Way Bill for one of my trips
+      description: Bearer auth, tenant-scoped. Requires `trips:read`. Driver self-scope - the caller must be the
+        driver assigned to the trip (matched by auth user id, driver row id/code, or driver email). Unknown trips,
+        another driver's trip, and a trip without an E-Way Bill all return 404.
+      parameters:
+        - $ref: '#/components/parameters/IDParam'
+      responses:
+        '200':
+          description: Latest E-Way Bill for the trip.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  trip_id:
+                    type: string
+                  ewb_number:
+                    type: string
+                  irn:
+                    type: string
+                  status:
+                    type: string
+                    enum: [active, part_a, delivered, cancelled, expired]
+                  generation_date:
+                    type: string
+                    format: date-time
+                  valid_until:
+                    type: string
+                    format: date-time
+                  valid_upto:
+                    type: string
+                    description: Legacy field; empty in read responses.
+                  vehicle_number:
+                    type: string
+                  transporter_id:
+                    type: string
+                  qr_code:
+                    type: string
+                  from_place:
+                    type: string
+                  from_state_code:
+                    type: string
+                  to_place:
+                    type: string
+                  to_state_code:
+                    type: string
+                  goods_value:
+                    type: number
+                  distance:
+                    type: integer
+                  doc_type:
+                    type: string
+                  doc_no:
+                    type: string
+                  doc_date:
+                    type: string
+                  transporter_doc_no:
+                    type: string
+                  extension_count:
+                    type: integer
+                  cancel_reason:
+                    type: string
+                  cancelled_at:
+                    type: string
+                    format: date-time
+                  gen_mode:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/v1/trips/{id}/in-transit:
     post:

@@ -1,14 +1,15 @@
 import { commandQueue, QueuedCommand } from '../core/sync/commandQueue';
 import { generateCommandId } from '../core/sync/idempotency';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
 
 export interface SOSPayload {
   command_id: string;
   trip_id?: string;
   vehicle_id?: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
   accuracy?: number;
   battery_level?: number;
   reason?: string;
@@ -33,8 +34,8 @@ export class SOSService {
   async triggerSOS(opts: {
     tripId?: string;
     vehicleId?: string;
-    latitude: number;
-    longitude: number;
+    latitude?: number;
+    longitude?: number;
     accuracy?: number;
     batteryLevel?: number;
     reason?: string;
@@ -47,10 +48,12 @@ export class SOSService {
       command_id: commandId,
       trip_id: opts.tripId,
       vehicle_id: opts.vehicleId,
-      latitude: opts.latitude,
-      longitude: opts.longitude,
-      accuracy: opts.accuracy,
-      battery_level: opts.batteryLevel,
+      // Only real measurements travel: an unknown fix is omitted, never 0,0.
+      ...(opts.latitude != null && opts.longitude != null
+        ? { latitude: opts.latitude, longitude: opts.longitude }
+        : {}),
+      ...(opts.accuracy != null ? { accuracy: opts.accuracy } : {}),
+      ...(opts.batteryLevel != null ? { battery_level: opts.batteryLevel } : {}),
       reason: opts.reason || 'Emergency SOS from Driver App',
       occurred_at: occurredAt,
     };
@@ -72,7 +75,7 @@ export class SOSService {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const res = await fetch(`${getApiBaseURL()}/api/v1/sos`, {
+      const res = await apiFetch(`${getApiBaseURL()}/api/v1/sos`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
@@ -155,7 +158,7 @@ export class SOSService {
           headers['Authorization'] = `Bearer ${token}`;
         }
 
-        const res = await fetch(`${getApiBaseURL()}/api/v1/sos`, {
+        const res = await apiFetch(`${getApiBaseURL()}/api/v1/sos`, {
           method: 'POST',
           headers,
           body: JSON.stringify(cmd.payload),

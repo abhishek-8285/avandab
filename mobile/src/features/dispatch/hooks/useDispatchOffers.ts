@@ -46,8 +46,10 @@ export function useDispatchOffers(token?: string) {
     // 2. Durable offline command enqueue
     await commandQueue.enqueueCommand('ACCEPT_OFFER', { offer_id: offerId });
 
-    // 3. Trigger immediate sync flush
+    // 3. Trigger immediate sync flush, then resync so a failed command
+    //    brings the offer back instead of losing it silently.
     await commandProcessor.flush(token);
+    await fetchOffers();
   };
 
   const rejectOffer = async (offerId: string): Promise<void> => {
@@ -56,6 +58,7 @@ export function useDispatchOffers(token?: string) {
     setOffers((prev) => prev.filter((o) => o.id !== offerId));
     await commandQueue.enqueueCommand('REJECT_OFFER', { offer_id: offerId });
     await commandProcessor.flush(token);
+    await fetchOffers();
   };
 
   return {

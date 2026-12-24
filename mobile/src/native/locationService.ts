@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { BackgroundGPS, backgroundGPSTask } from '../services/backgroundLocation';
+import { BackgroundGPS } from '../services/backgroundLocation';
 
 export type LocationPolicy = {
   accuracy: Location.Accuracy;
@@ -36,7 +36,7 @@ export const LocationService = {
     const perms = await this.requestPermissions();
     if (!perms.granted) return perms;
     const policy = pickPolicy(tripActive, true, null);
-    return BackgroundGPS.start(); // delegates to native foregroundService Avandab trip tracking active
+    return BackgroundGPS.start(policy); // delegates to native foregroundService Avandab trip tracking active
   },
 
   async stop() {

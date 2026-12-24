@@ -41,7 +41,7 @@ export function GetStartedScreen({ onGetStarted, onSignIn, onOpenQRDemo }: GetSt
     return () => {
       cancelAnimation(pulseAnim);
     };
-  }, []);
+  }, [pulseAnim]);
 
   return (
     <View style={styles.container}>
@@ -94,7 +94,7 @@ export function GetStartedScreen({ onGetStarted, onSignIn, onOpenQRDemo }: GetSt
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <Text style={styles.headline}>JOIN THE FLEET</Text>
+          <Text style={styles.headline} accessibilityRole="header">JOIN THE FLEET</Text>
           <View style={styles.titleUnderline} />
 
           <Text style={styles.description}>
@@ -146,7 +146,7 @@ export function GetStartedScreen({ onGetStarted, onSignIn, onOpenQRDemo }: GetSt
           </TouchableOpacity>
 
           {/* QR Demo removed from public onboarding — accessible via Dev menu / QR tab after login */}
-          {false && __DEV__ ? (
+          {__DEV__ ? (
             <TouchableOpacity
               style={styles.qrDemoButtonDev}
               activeOpacity={0.7}
@@ -154,7 +154,7 @@ export function GetStartedScreen({ onGetStarted, onSignIn, onOpenQRDemo }: GetSt
               accessibilityRole="button"
               accessibilityLabel="Open QR demo"
             >
-              <MaterialCommunityIcons name="qrcode-scan" size={12} color={Colors.textMuted} />
+              <MaterialCommunityIcons name="qrcode-scan" size={12} color={Colors.textMuted} accessible={false} />
               <Text style={styles.qrDemoTextDev}>QR SCANNER / GENERATOR (DEV)</Text>
             </TouchableOpacity>
           ) : null}

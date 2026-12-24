@@ -11,12 +11,15 @@ export interface UserSession {
 
 export type AppMode = 'driver' | 'manager';
 
+const MANAGER_ROLES = new Set(['admin', 'org_admin', 'dispatcher', 'manager', 'owner']);
+
+/** Single source of truth for who may use the manager cockpit. */
+export function canUseManagerMode(role?: string): boolean {
+  return MANAGER_ROLES.has((role || '').toLowerCase());
+}
+
 function defaultModeForRole(role?: string): AppMode {
-  const r = (role || '').toLowerCase();
-  if (r === 'admin' || r === 'dispatcher' || r === 'manager' || r === 'owner') {
-    return 'manager';
-  }
-  return 'driver';
+  return canUseManagerMode(role) ? 'manager' : 'driver';
 }
 
 interface AuthState {
@@ -66,9 +69,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    await SecureStore.deleteItemAsync('auth_token');
-    await SecureStore.deleteItemAsync('auth_user');
-    set({ token: null, user: null, isAuthenticated: false, isLoading: false, activeMode: 'driver' });
+    try {
+      await SecureStore.deleteItemAsync('auth_token');
+      await SecureStore.deleteItemAsync('auth_user');
+    } catch {
+      // SecureStore failure must never keep in-memory auth alive.
+    } finally {
+      set({ token: null, user: null, isAuthenticated: false, isLoading: false, activeMode: 'driver' });
+    }
   },
 
   loadSession: async () => {

@@ -1,4 +1,5 @@
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
 
 export interface ManagerDashboardKPIs {
@@ -96,7 +97,7 @@ class ManagerService {
 
   async fetchDashboard(): Promise<ManagerDashboardKPIs> {
     const url = `${getApiBaseURL()}/api/v1/manager/dashboard`;
-    const res = await fetch(url, { headers: this.getHeaders() });
+    const res = await apiFetch(url, { headers: this.getHeaders() });
     if (!res.ok) {
       throw new Error(`Failed to load manager dashboard: HTTP ${res.status}`);
     }
@@ -105,7 +106,7 @@ class ManagerService {
 
   async fetchActiveTrips(): Promise<ManagerTrip[]> {
     const url = `${getApiBaseURL()}/api/v1/control-tower/trips`;
-    const res = await fetch(url, { headers: this.getHeaders() });
+    const res = await apiFetch(url, { headers: this.getHeaders() });
     if (!res.ok) {
       throw new Error(`Failed to load control tower trips: HTTP ${res.status}`);
     }
@@ -115,7 +116,7 @@ class ManagerService {
 
   async fetchVehicles(): Promise<ManagerVehicle[]> {
     const url = `${getApiBaseURL()}/api/v1/vehicles`;
-    const res = await fetch(url, { headers: this.getHeaders() });
+    const res = await apiFetch(url, { headers: this.getHeaders() });
     if (!res.ok) {
       throw new Error(`Failed to load fleet vehicles: HTTP ${res.status}`);
     }
@@ -127,7 +128,7 @@ class ManagerService {
 
   async fetchPendingExpenses(): Promise<PendingExpense[]> {
     const url = `${getApiBaseURL()}/api/v1/kharcha/pending`;
-    const res = await fetch(url, { headers: this.getHeaders() });
+    const res = await apiFetch(url, { headers: this.getHeaders() });
     if (!res.ok) {
       throw new Error(`Failed to load pending expenses: HTTP ${res.status}`);
     }
@@ -137,7 +138,7 @@ class ManagerService {
 
   async approveExpense(expenseId: string): Promise<{ status: string; expense_id: string }> {
     const url = `${getApiBaseURL()}/api/v1/kharcha/${expenseId}/approve`;
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method: 'POST',
       headers: this.getHeaders(),
     });
@@ -150,7 +151,7 @@ class ManagerService {
 
   async rejectExpense(expenseId: string, reason: string): Promise<{ status: string; expense_id: string }> {
     const url = `${getApiBaseURL()}/api/v1/kharcha/${expenseId}/reject`;
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify({ reason }),

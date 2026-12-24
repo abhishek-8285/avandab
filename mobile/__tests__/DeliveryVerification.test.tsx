@@ -59,7 +59,7 @@ describe('DeliveryVerificationScreen', () => {
     );
 
     // Switch to OTP mode
-    fireEvent.press(getByText('🔢 4-Digit OTP'));
+    fireEvent.press(getByText('4-Digit OTP'));
 
     const otpInput = getByPlaceholderText('e.g. 1234');
     fireEvent.changeText(otpInput, '4819');
@@ -81,7 +81,7 @@ describe('DeliveryVerificationScreen', () => {
     const onComplete = jest.fn();
     const onBack = jest.fn();
 
-    const { getByText } = render(
+    const { getByText, getByDisplayValue } = render(
       <DeliveryVerificationScreen
         tripId="trip_back"
         initialConsigneeName="Tata AutoComp Systems Ltd"
@@ -91,7 +91,9 @@ describe('DeliveryVerificationScreen', () => {
     );
 
     expect(getByText('PROOF OF DELIVERY (e-POD)')).toBeTruthy();
-    expect(getByText('Tata AutoComp Systems Ltd')).toBeTruthy();
+    expect(getByDisplayValue('Tata AutoComp Systems Ltd')).toBeTruthy();
+    // Prefilled data is the only case where the badge may claim auto-verification.
+    expect(getByText('AUTO-VERIFIED')).toBeTruthy();
   });
 
   test('falls back to OfflineQueue.enqueuePOD on network failure', async () => {
@@ -110,7 +112,7 @@ describe('DeliveryVerificationScreen', () => {
     );
 
     // Switch to OTP mode
-    fireEvent.press(getByText('🔢 4-Digit OTP'));
+    fireEvent.press(getByText('4-Digit OTP'));
 
     const otpInput = getByPlaceholderText('e.g. 1234');
     fireEvent.changeText(otpInput, '1234');

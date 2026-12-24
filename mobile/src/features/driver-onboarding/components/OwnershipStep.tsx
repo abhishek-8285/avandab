@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { OwnershipType } from '../types/onboarding';
 
 interface Props {
@@ -15,12 +16,13 @@ export const OwnershipStep: React.FC<Props> = ({ onSelect }) => {
       <Text style={styles.title}>Fleet Engagement Type</Text>
       <Text style={styles.subtitle}>Select how you will operate commercial freight with Avandab.</Text>
 
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
+        accessibilityState={{ selected: selected === 'owner_operator' }}
         style={[styles.optionCard, selected === 'owner_operator' && styles.optionCardActive]}
         onPress={() => setSelected('owner_operator')}
       >
         <View style={styles.optionHeader}>
-          <Text style={styles.optionIcon}>🚛</Text>
+          <MaterialCommunityIcons name="truck" size={26} color={Colors.primary} style={styles.optionIcon} accessible={false} />
           <View style={styles.optionTextCol}>
             <Text style={[styles.optionTitle, selected === 'owner_operator' && styles.optionTitleActive]}>
               Owner-Operator
@@ -32,12 +34,13 @@ export const OwnershipStep: React.FC<Props> = ({ onSelect }) => {
         </View>
       </TouchableOpacity>
 
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
+        accessibilityState={{ selected: selected === 'company_driver' }}
         style={[styles.optionCard, selected === 'company_driver' && styles.optionCardActive]}
         onPress={() => setSelected('company_driver')}
       >
         <View style={styles.optionHeader}>
-          <Text style={styles.optionIcon}>🏢</Text>
+          <MaterialCommunityIcons name="office-building" size={26} color={Colors.primary} style={styles.optionIcon} accessible={false} />
           <View style={styles.optionTextCol}>
             <Text style={[styles.optionTitle, selected === 'company_driver' && styles.optionTitleActive]}>
               Company Fleet Driver
@@ -49,7 +52,7 @@ export const OwnershipStep: React.FC<Props> = ({ onSelect }) => {
         </View>
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.btn} onPress={() => onSelect(selected)}>
+      <TouchableOpacity accessibilityRole="button" style={styles.btn} onPress={() => onSelect(selected)}>
         <Text style={styles.btnText}>Proceed with {selected === 'owner_operator' ? 'Vehicle Claim' : 'Company Fleet'} →</Text>
       </TouchableOpacity>
     </View>

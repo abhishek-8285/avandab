@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -21,6 +21,11 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
   const [formError, setFormError] = useState<string | null>(null);
 
   const setAuth = useAuthStore((state) => state.setAuth);
+
+  const emailRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const vehicleRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
 
   const handleRegister = async () => {
     if (!fullName || !email || !password) {
@@ -81,9 +86,9 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
       });
       setLoading(false);
       onRegisterSuccess();
-    } catch (err: any) {
+    } catch {
       setLoading(false);
-      setFormError(err?.message || 'Unable to reach the server. Check your connection and try again.');
+      setFormError('Unable to reach the server. Check your connection and try again.');
     }
   };
 
@@ -103,7 +108,7 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.titleSection}>
-          <Text style={styles.title}>DRIVER PROFILE</Text>
+          <Text style={styles.title} accessibilityRole="header">DRIVER PROFILE</Text>
           <View style={styles.titleUnderline} />
           <Text style={styles.subtitle}>Submit details to begin accepting dispatches.</Text>
         </View>
@@ -118,6 +123,9 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
               placeholderTextColor={Colors.textMuted}
               value={fullName}
               onChangeText={setFullName}
+              autoCapitalize="words"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
             />
           </View>
         </View>
@@ -127,6 +135,7 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
           <View style={styles.inputWrapper}>
             <MaterialCommunityIcons name="email-outline" size={16} color={Colors.textMuted} style={styles.inputIcon} accessible={false} />
             <TextInput
+              ref={emailRef}
               style={styles.input}
               placeholder="driver@example.com" accessibilityLabel="Email" autoComplete="email" textContentType="emailAddress"
               placeholderTextColor={Colors.textMuted}
@@ -134,6 +143,9 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="next"
+              onSubmitEditing={() => phoneRef.current?.focus()}
             />
           </View>
         </View>
@@ -143,12 +155,15 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
           <View style={styles.inputWrapper}>
             <MaterialCommunityIcons name="phone-outline" size={16} color={Colors.textMuted} style={styles.inputIcon} accessible={false} />
             <TextInput
+              ref={phoneRef}
               style={styles.input}
               placeholder="9876543210" accessibilityLabel="Phone" autoComplete="tel" textContentType="telephoneNumber"
               placeholderTextColor={Colors.textMuted}
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
+              returnKeyType="next"
+              onSubmitEditing={() => vehicleRef.current?.focus()}
             />
           </View>
         </View>
@@ -158,12 +173,16 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
           <View style={styles.inputWrapper}>
             <MaterialCommunityIcons name="truck-outline" size={16} color={Colors.textMuted} style={styles.inputIcon} accessible={false} />
             <TextInput
+              ref={vehicleRef}
               style={styles.input}
               placeholder="MH-12-AB-9942" accessibilityLabel="Vehicle registration number" autoComplete="off"
               placeholderTextColor={Colors.textMuted}
               value={vehicleNumber}
               onChangeText={setVehicleNumber}
               autoCapitalize="characters"
+              autoCorrect={false}
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
             />
           </View>
         </View>
@@ -173,18 +192,22 @@ export function RegisterScreen({ onRegisterSuccess, onBackToLogin }: RegisterScr
           <View style={styles.inputWrapper}>
             <MaterialCommunityIcons name="lock-outline" size={16} color={Colors.textMuted} style={styles.inputIcon} accessible={false} />
             <TextInput
+              ref={passwordRef}
               style={styles.input}
               placeholder="Create a password" accessibilityLabel="Password" autoComplete="new-password" textContentType="newPassword"
               placeholderTextColor={Colors.textMuted}
               value={password}
               onChangeText={setPassword}
               secureTextEntry
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={handleRegister}
             />
           </View>
         </View>
 
         {formError ? (
-          <Text style={styles.formError} accessibilityLiveRegion="polite">{formError}</Text>
+          <Text style={styles.formError} accessibilityRole="alert" accessibilityLiveRegion="polite">{formError}</Text>
         ) : null}
 
         <TouchableOpacity

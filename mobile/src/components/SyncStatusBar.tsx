@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Colors, Font, Radius, FontSize} from '../constants/theme';
+import { Colors, Radius, FontSize} from '../constants/theme';
 import { useSyncStore, type SyncStatus } from '../stores/syncStore';
 import { useLanguageStore } from '../stores/languageStore';
 import { t } from '../i18n';

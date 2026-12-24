@@ -11,6 +11,17 @@ export interface RawTrip {
   departure_time: string;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// "23 Dec, 05:25" in the device timezone; unparsable input passes through.
+export function formatTripTime(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return `${pad(d.getDate())} ${MONTHS[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 // Map backend snake_case status to mobile union
 export function mapTripStatus(t: RawTrip): Trip {
   const m: Record<string, Trip['status']> = {

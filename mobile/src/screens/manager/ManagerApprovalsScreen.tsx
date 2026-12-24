@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Modal, TextInput } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors } from '../../constants/theme';
 import { managerService, PendingExpense } from '../../services/managerService';
+import { notify } from '../../stores/noticeStore';
 
 export function ManagerApprovalsScreen() {
   const [loading, setLoading] = useState(true);
@@ -52,9 +53,9 @@ export function ManagerApprovalsScreen() {
       setActionLoadingId(id);
       await managerService.approveExpense(id);
       setExpenses((prev) => prev.filter((item) => item.id !== id));
-      Alert.alert('Approved', 'Driver expense has been approved.');
+      notify({ title: 'Approved', message: 'Driver expense has been approved.', tone: 'success' });
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to approve expense');
+      notify({ title: 'Error', message: err?.message || 'Failed to approve expense', tone: 'danger' });
     } finally {
       setActionLoadingId(null);
     }
@@ -73,9 +74,9 @@ export function ManagerApprovalsScreen() {
       setRejectModalVisible(false);
       await managerService.rejectExpense(rejectTargetId, rejectReason || 'Insufficient proof or discrepancy');
       setExpenses((prev) => prev.filter((item) => item.id !== rejectTargetId));
-      Alert.alert('Rejected', 'Expense claim has been rejected.');
+      notify({ title: 'Rejected', message: 'Expense claim has been rejected.', tone: 'success' });
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to reject expense');
+      notify({ title: 'Error', message: err?.message || 'Failed to reject expense', tone: 'danger' });
     } finally {
       setActionLoadingId(null);
       setRejectTargetId(null);
@@ -144,7 +145,9 @@ export function ManagerApprovalsScreen() {
 
                 {/* Approval Action Buttons */}
                 <View style={styles.actionsRow}>
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
+                    accessibilityLabel={`Reject expense from ${item.driver_name || 'driver'}`}
+                    accessibilityState={{ disabled: isActing, busy: isActing }}
                     style={[styles.btn, styles.rejectBtn]}
                     onPress={() => openRejectModal(item.id)}
                     disabled={isActing}
@@ -154,7 +157,9 @@ export function ManagerApprovalsScreen() {
                     <Text style={styles.rejectBtnText}>Reject</Text>
                   </TouchableOpacity>
 
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
+                    accessibilityLabel={`Approve expense from ${item.driver_name || 'driver'}`}
+                    accessibilityState={{ disabled: isActing, busy: isActing }}
                     style={[styles.btn, styles.approveBtn]}
                     onPress={() => handleApprove(item.id)}
                     disabled={isActing}
@@ -184,10 +189,11 @@ export function ManagerApprovalsScreen() {
         onRequestClose={() => setRejectModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={styles.modalCard} accessibilityViewIsModal>
             <Text style={styles.modalTitle}>Reject Expense Claim</Text>
             <Text style={styles.modalSubtitle}>Provide a reason for the driver debrief log:</Text>
             <TextInput
+              accessibilityLabel="Rejection reason"
               style={styles.modalInput}
               placeholder="e.g. Incomplete receipt, amount mismatch..."
               placeholderTextColor="#94a3b8"
@@ -196,13 +202,13 @@ export function ManagerApprovalsScreen() {
               testID="reject-reason-input"
             />
             <View style={styles.modalButtons}>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.modalCancelBtn}
                 onPress={() => setRejectModalVisible(false)}
               >
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.modalConfirmBtn}
                 onPress={handleConfirmReject}
                 testID="confirm-reject-btn"

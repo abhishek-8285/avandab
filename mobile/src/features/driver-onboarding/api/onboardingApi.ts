@@ -1,4 +1,5 @@
 import { getApiBaseURL } from '../../../constants/network';
+import { apiFetch } from '../../../services/apiClient';
 import {
   OnboardingState,
   LicenseFormData,
@@ -15,7 +16,7 @@ export class OnboardingApiClient {
   }
 
   async fetchOnboardingState(token: string): Promise<OnboardingState> {
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/onboarding`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/onboarding`, {
       headers: this.getHeaders(token),
     });
     if (!res.ok) {
@@ -25,7 +26,7 @@ export class OnboardingApiClient {
   }
 
   async submitLicense(token: string, data: LicenseFormData): Promise<void> {
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/license`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/license`, {
       method: 'POST',
       headers: this.getHeaders(token),
       body: JSON.stringify({
@@ -43,7 +44,7 @@ export class OnboardingApiClient {
   }
 
   async submitVehicleClaim(token: string, data: VehicleClaimFormData): Promise<string> {
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/vehicle-claims`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/vehicle-claims`, {
       method: 'POST',
       headers: this.getHeaders(token),
       body: JSON.stringify({
@@ -60,7 +61,7 @@ export class OnboardingApiClient {
   }
 
   async submitPayoutAccount(token: string, data: BankAccountFormData): Promise<string> {
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/payout-account`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/payout-account`, {
       method: 'POST',
       headers: this.getHeaders(token),
       body: JSON.stringify({
@@ -79,7 +80,7 @@ export class OnboardingApiClient {
   }
 
   async submitForVerification(token: string): Promise<void> {
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/verification/submit`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/verification/submit`, {
       method: 'POST',
       headers: this.getHeaders(token),
     });

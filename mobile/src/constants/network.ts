@@ -20,20 +20,20 @@ export function setCustomBackendHost(host: string | null): void {
 
 export function getBackendHost(): string {
   if (customBackendHost) return customBackendHost;
-  return process.env['EXPO_PUBLIC_BACKEND_HOST'] || 'avandab.com';
+  return process.env.EXPO_PUBLIC_BACKEND_HOST || 'avandab.com';
 }
 
 export function getApiBaseURL(): string {
-  const scheme = process.env['EXPO_PUBLIC_API_SCHEME'] || 'https';
+  const scheme = process.env.EXPO_PUBLIC_API_SCHEME || 'https';
   const host = getBackendHost();
-  const port = process.env['EXPO_PUBLIC_API_PORT'] ? Number(process.env['EXPO_PUBLIC_API_PORT']) : 443;
+  const port = process.env.EXPO_PUBLIC_API_PORT ? Number(process.env.EXPO_PUBLIC_API_PORT) : 443;
   return port === 443 || port === 80 ? `${scheme}://${host}` : `${scheme}://${host}:${port}`;
 }
 
 export function getMQTTBrokerURL(): string {
-  const scheme = process.env['EXPO_PUBLIC_MQTT_SCHEME'] || 'wss';
+  const scheme = process.env.EXPO_PUBLIC_MQTT_SCHEME || 'wss';
   const host = getBackendHost();
-  const port = process.env['EXPO_PUBLIC_MQTT_BROKER_PORT'] ? Number(process.env['EXPO_PUBLIC_MQTT_BROKER_PORT']) : 443;
+  const port = process.env.EXPO_PUBLIC_MQTT_BROKER_PORT ? Number(process.env.EXPO_PUBLIC_MQTT_BROKER_PORT) : 443;
   return port === 443 || port === 80 ? `${scheme}://${host}` : `${scheme}://${host}:${port}`;
 }
 

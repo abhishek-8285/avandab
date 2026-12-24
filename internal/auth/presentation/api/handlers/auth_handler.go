@@ -261,7 +261,9 @@ func (h *APIAuthHandler) linkDriverProfile(ctx context.Context, user domain.User
 		INSERT INTO drivers (id, driver_id, first_name, last_name, phone, email, license_number, license_expiry, status, notes, tenant_id)
 		VALUES ($1, $2, $3, $4, $5, $6, NULL, NULL, 'available', $7, $8)
 		ON CONFLICT (driver_id) DO UPDATE SET notes = excluded.notes, updated_at = CURRENT_TIMESTAMP`,
-		uuid.New().String(), string(user.ID), firstName, lastName, phone, email, vNum, tenantID); err != nil {
+		// id MUST equal the auth user id: the driver command API passes the
+		// session user id as driverID and trips.driver_id has an FK on drivers(id).
+		string(user.ID), string(user.ID), firstName, lastName, phone, email, vNum, tenantID); err != nil {
 		return err
 	}
 

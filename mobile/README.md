@@ -114,7 +114,7 @@ Run inside `mobile/`. CI merge gates are typecheck + lint + test-unit; see
 ## Local DB schema
 
 `sqlite/migrations/001_init.sql`, `002_consent_log.sql`,
-`003_documents_cache.sql` are the **canonical reference** of the tables the
+`003_documents_cache.sql`, `004_gps_parity.sql` are the **canonical reference** of the tables the
 app creates at runtime via `src/services/storage.ts`, `offlineQueue.ts`, and
 `consentManager.ts`. Runtime services own creation/migration on device;
 the SQL files exist so backend/engineers can audit the shape. NEVER hand-edit
@@ -171,26 +171,12 @@ offline).
 - **Notifications adapter**: native push needs the notifications package
   installed for native builds (`POST_NOTIFICATIONS` permission is already
   declared in `app.config.js`); adapter is inert until then.
-- **E2E web export currently BLOCKED**: `npx expo export --platform web`
-  fails because `react-dom@18.3.1`, `react-native-web@~0.19.13`, and
-  `@expo/metro-runtime@~4.0.1` are not installed (verbatim error):
-
-  ```
-  CommandError: It looks like you're trying to use web support but don't have the required
-  dependencies installed.
-
-  Please install react-dom@18.3.1, react-native-web@~0.19.13,
-  @expo/metro-runtime@~4.0.1 by running:
-
-  npx expo install react-dom react-native-web @expo/metro-runtime
-  ```
-
-  Required fix: install those three packages AND add a web-compatible map
-  stub (Platform.OS guard around `react-native-maps` /
-  `react-native-webview` imports in the map components — TODO for component
-  owners) before web export can bundle. Until then `npm run e2e` exits green
-  with **1 skipped** (graceful degradation in
-  `e2e/driver-lifecycle.e2e.ts`; see `e2e/README.md`).
+- **E2E web export**: builds now. The missing web deps are installed and
+  `npx expo export --platform web --output-dir dist-web` succeeds; browser-only
+  gaps are covered by `web-shims/` (localStorage `expo-secure-store`, serialized
+  `expo-sqlite`) aliased for web in `metro.config.js`, plus `Platform.OS` guards
+  in the map components. `npm run e2e` runs the Playwright driver lifecycle spec
+  against `dist-web`.
 
 ## Screens structure
 
@@ -210,7 +196,9 @@ screen plus `index.ts` (zero logic, stable import surface):
    PostHog) and no dev hosts leaked into EAS secrets.
 3. `npx expo export --platform ios --platform android` succeeds from clean tree.
 4. Mutation score ≥ break-even threshold configured in `stryker.config.json`.
-5. Jest coverage ≥ 80% (`npm run coverage`).
+5. `npm run coverage` passes: whole-app baseline ratchet (currently ~51%
+   statements / ~52% lines) and domain modules (services/stores/utils) stay
+   near 85%.
 6. Bilingual parity test passes (en/hi locale keys — i18n parity suite).
 7. Battery benchmark ≤ 3%/hr on Pixel 7 and iPhone 14 Pro during active trip.
 8. FCM high-priority wake test: app responds within 90s of push in doze mode.

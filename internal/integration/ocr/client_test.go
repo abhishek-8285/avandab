@@ -75,3 +75,27 @@ func TestHTTPClient_Non2xxErrors(t *testing.T) {
 		t.Error("500 must surface as error so the expense stays manual")
 	}
 }
+
+func TestHTTPClient_Text(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"text":"TOTAL 450.00"}`))
+	}))
+	defer srv.Close()
+	c := NewClient(Config{Provider: "http", HTTPURL: srv.URL}, nil)
+	text, err := ExtractText(context.Background(), c, "ref-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text != "TOTAL 450.00" {
+		t.Errorf("text = %q", text)
+	}
+}
+
+func TestExtractText_FailsClosed(t *testing.T) {
+	if _, err := ExtractText(context.Background(), NewMockClient(), "ref"); !errors.Is(err, ErrMockNoExtraction) {
+		t.Errorf("mock err = %v, want ErrMockNoExtraction", err)
+	}
+	if _, err := ExtractText(context.Background(), nil, "ref"); !errors.Is(err, ErrNotConfigured) {
+		t.Errorf("nil err = %v, want ErrNotConfigured", err)
+	}
+}

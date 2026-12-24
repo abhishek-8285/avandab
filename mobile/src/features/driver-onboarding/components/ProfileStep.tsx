@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { ProfileFormData } from '../types/onboarding';
+import { notify } from '../../../stores/noticeStore';
 
 interface Props {
   initialData: { name: string; phone: string; email: string };
@@ -10,17 +11,25 @@ interface Props {
 
 export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
   const [name, setName] = useState(initialData.name || '');
-  const [phone, setPhone] = useState(initialData.phone || '');
+  const [phone] = useState(initialData.phone || '');
   const [email, setEmail] = useState(initialData.email || '');
   const [preferredLang, setPreferredLang] = useState('English');
 
   const languages = ['English', 'हिंदी (Hindi)', 'मराठी (Marathi)', 'ગુજરાતી (Gujarati)'];
 
   const handleSubmit = () => {
+    if (name.trim().length < 3) {
+      notify({ title: 'Name Required', message: 'Enter your full legal name.', tone: 'warning' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      notify({ title: 'Invalid Email', message: 'Enter a valid email address.', tone: 'warning' });
+      return;
+    }
     onNext({
-      name,
+      name: name.trim(),
       phone,
-      email,
+      email: email.trim(),
       preferredLanguage: preferredLang,
     });
   };
@@ -33,6 +42,7 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Full Legal Name</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Full name"
         value={name}
         onChangeText={setName}
         placeholder="Enter full name"
@@ -42,6 +52,9 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Mobile Phone (Registered)</Text>
       <TextInput
         style={[styles.input, styles.disabledInput]}
+        accessibilityLabel="Phone number"
+        accessibilityHint="Registered mobile number cannot be changed here"
+        accessibilityState={{ disabled: true }}
         value={phone}
         editable={false}
       />
@@ -49,6 +62,7 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Email Address</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Email address"
         value={email}
         onChangeText={setEmail}
         placeholder="Enter email address"
@@ -60,8 +74,9 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
       <Text style={styles.label}>Preferred Dispatch Language</Text>
       <View style={styles.langGrid}>
         {languages.map((lang) => (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             key={lang}
+            accessibilityState={{ selected: preferredLang === lang }}
             style={[styles.langChip, preferredLang === lang && styles.langChipActive]}
             onPress={() => setPreferredLang(lang)}
           >
@@ -72,7 +87,7 @@ export const ProfileStep: React.FC<Props> = ({ initialData, onNext }) => {
         ))}
       </View>
 
-      <TouchableOpacity style={styles.btn} onPress={handleSubmit}>
+      <TouchableOpacity accessibilityRole="button" style={styles.btn} onPress={handleSubmit}>
         <Text style={styles.btnText}>Continue to Fleet Assignment →</Text>
       </TouchableOpacity>
     </View>

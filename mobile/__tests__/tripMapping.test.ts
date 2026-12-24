@@ -1,6 +1,14 @@
-import { mapTripStatus, RawTrip } from '../src/utils/tripMapper';
+import { formatTripTime, mapTripStatus, RawTrip } from '../src/utils/tripMapper';
 
 describe('tripMapper', () => {
+  test('formatTripTime renders a readable local time and passes bad input through', () => {
+    // Built from local parts so the expectation holds in any timezone.
+    const local = new Date(2026, 11, 23, 5, 25);
+    expect(formatTripTime(local.toISOString())).toBe('23 Dec, 05:25');
+    expect(formatTripTime('')).toBe('');
+    expect(formatTripTime('not-a-date')).toBe('not-a-date');
+  });
+
   test('maps in_transit, started, and reached_pickup to IN_TRANSIT', () => {
     const raw: RawTrip = {
       id: 'trip_1',

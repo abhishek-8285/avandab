@@ -1,16 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
-  Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing, Font, FontSize} from '../constants/theme';
+import { Colors, Spacing, Font, FontSize} from '../constants/theme';
 import {
   AdvanceRequest,
   DriverBalance,
@@ -24,6 +22,7 @@ import {
   verifyPayoutAccount,
 } from '../services/driverMoney';
 import { useLanguageStore } from '../stores/languageStore';
+import { notify } from '../stores/noticeStore';
 import { t } from '../i18n';
 
 interface PaisaScreenProps {
@@ -104,7 +103,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
       await verifyPayoutAccount();
       await refresh();
     } catch (e: any) {
-      Alert.alert(t('paisa.verify_failed', 'Verification could not start', locale), String(e?.message ?? e));
+      notify({ title: t('paisa.verify_failed', 'Verification could not start', locale), message: String(e?.message ?? e), tone: 'danger' });
     } finally {
       setVerifying(false);
     }
@@ -113,7 +112,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
   const submitAdvance = async () => {
     const amt = Number(amount);
     if (!amt || amt <= 0) {
-      Alert.alert(t('paisa.form_title', 'Request Advance', locale), t('paisa.amount_placeholder', 'Enter amount', locale));
+      notify({ title: t('paisa.form_title', 'Request Advance', locale), message: t('paisa.amount_placeholder', 'Enter amount', locale), tone: 'warning' });
       return;
     }
     setSubmitting(true);
@@ -122,10 +121,10 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
       setAmount('');
       setReason('');
       setShowAdvanceForm(false);
-      Alert.alert(t('paisa.btn_submit', 'Request Sent', locale), `₹${amt}`);
+      notify({ title: t('paisa.btn_submit', 'Request Sent', locale), message: `₹${amt}`, tone: 'success' });
       await refresh();
     } catch (e: any) {
-      Alert.alert(t('paisa.request_failed', 'Advance request failed', locale), String(e?.message ?? e));
+      notify({ title: t('paisa.request_failed', 'Advance request failed', locale), message: String(e?.message ?? e), tone: 'danger' });
     } finally {
       setSubmitting(false);
     }
@@ -188,7 +187,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
             <Text style={styles.walletSubText}>
               {t('paisa.available_balance', 'Available Balance for Withdrawal & Bhatta', locale)}
             </Text>
-            {loading && !balance && (
+            {loading && !balance && !error && (
               <Text style={styles.walletSubText}>
                 {t('paisa.loading', 'Loading wallet…', locale)}
               </Text>
@@ -199,7 +198,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
 
             {/* Quick Action Buttons */}
             <View style={styles.walletActionRow}>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.walletActionBtnPrimary}
                 activeOpacity={0.85}
                 onPress={() => setShowAdvanceForm(!showAdvanceForm)}
@@ -212,7 +211,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.walletActionBtnSecondary}
                 activeOpacity={0.85}
                 onPress={onOpenExpenses}
@@ -236,7 +235,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
               {/* Quick Amount Chips */}
               <View style={styles.chipsRow}>
                 {quickAmounts.map((q) => (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={q}
                     style={[styles.quickChip, amount === String(q) && styles.quickChipActive]}
                     onPress={() => setAmount(String(q))}
@@ -249,6 +248,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
               </View>
 
               <TextInput
+                accessibilityLabel={t('paisa.amount', 'Amount', locale)}
                 placeholder={t('paisa.amount_placeholder', 'Amount in ₹ (e.g. 1500)', locale)}
                 placeholderTextColor={Colors.textMuted}
                 keyboardType="numeric"
@@ -257,6 +257,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
                 style={styles.input}
               />
               <TextInput
+                accessibilityLabel={t('paisa.reason', 'Reason', locale)}
                 placeholder={t('paisa.reason_placeholder', 'Reason (e.g. Diesel / Toll / Food)', locale)}
                 placeholderTextColor={Colors.textMuted}
                 value={reason}
@@ -264,7 +265,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
                 style={styles.input}
               />
 
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
                 onPress={submitAdvance}
                 disabled={submitting}
@@ -315,7 +316,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
           )}
 
           {payouts?.account && accountStatus !== 'verified' && payouts.rail_enabled && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[styles.submitBtn, verifying && { opacity: 0.6 }]}
               onPress={startVerification}
               disabled={verifying}
@@ -417,7 +418,7 @@ export function PaisaScreen({ tripId, onOpenExpenses }: PaisaScreenProps) {
               <MaterialCommunityIcons name="truck-check" size={18} color={Colors.info} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.passbookTitle}>Settlement #{item.id}</Text>
+              <Text style={styles.passbookTitle}>Settlement #{item.id.slice(-8).toUpperCase()}</Text>
               <Text style={styles.passbookSub}>
                 Gross {money(item.gross)} · TDS {money(item.tds)}
               </Text>
@@ -494,7 +495,7 @@ const styles = StyleSheet.create({
     fontFamily: Font.mono,
   },
   walletSubText: {
-    color: Colors.primary,
+    color: Colors.textOnChromeMuted,
     fontSize: FontSize.label,
     marginTop: 2,
   },

@@ -64,6 +64,22 @@ func TestAlibabaClient_ExtractSurfacesErrors(t *testing.T) {
 	}
 }
 
+func TestAlibabaClient_ExtractText(t *testing.T) {
+	c := &alibabaClient{configured: true, recognize: func(context.Context, string) ([]recognizedLine, error) {
+		return []recognizedLine{{text: "TOTAL 450.00"}, {text: " GST 12.00 "}}, nil
+	}}
+	got, err := c.ExtractText(context.Background(), "https://x/receipt.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "TOTAL 450.00\nGST 12.00" {
+		t.Errorf("got %q", got)
+	}
+	if _, err := (&alibabaClient{}).ExtractText(context.Background(), "x"); !errors.Is(err, ErrNotConfigured) {
+		t.Errorf("unconfigured err = %v, want ErrNotConfigured", err)
+	}
+}
+
 func TestNewClient_AlibabaConfig(t *testing.T) {
 	if _, ok := NewClient(Config{Provider: "alibaba"}, nil).(*MockClient); !ok {
 		t.Error("alibaba without credentials must fall back to mock")

@@ -15,19 +15,19 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
-  Alert,
   Platform,
   Vibration,
+  ScrollView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { notify } from '../stores/noticeStore';
 import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
 import { parseExpenseUtterance, buildExpenseDraft, ExpenseCategory, ParsedExpense } from '../services/speech';
 import { OfflineQueue } from '../services/offlineQueue';
-import { Colors, Font, Spacing, FontSize} from '../constants/theme';
-import { useLanguageStore } from '../stores/languageStore';
+import { Colors, Font, FontSize} from '../constants/theme';
 
 interface VoiceKharchaSheetProps {
   visible: boolean;
@@ -37,10 +37,10 @@ interface VoiceKharchaSheetProps {
 }
 
 const PRESET_UTTERANCES = [
-  { label: '⛽ HPCL Diesel ₹2500', text: 'HPCL pump par 2500 ka diesel dala' },
-  { label: '🛣️ NHAI Toll ₹350', text: 'NHAI Expressway toll 350 rupees' },
-  { label: '🍛 Dhaba Food ₹220', text: 'Highway dhaba par 220 ka khana khaya' },
-  { label: '🔧 Tyre Repair ₹150', text: 'Tyre puncture repair 150 rupaye' },
+  { icon: 'gas-station' as const, label: 'HPCL Diesel ₹2500', text: 'HPCL pump par 2500 ka diesel dala' },
+  { icon: 'highway' as const, label: 'NHAI Toll ₹350', text: 'NHAI Expressway toll 350 rupees' },
+  { icon: 'food' as const, label: 'Dhaba Food ₹220', text: 'Highway dhaba par 220 ka khana khaya' },
+  { icon: 'wrench' as const, label: 'Tyre Repair ₹150', text: 'Tyre puncture repair 150 rupaye' },
 ];
 
 export function VoiceKharchaSheet({
@@ -58,11 +58,6 @@ export function VoiceKharchaSheet({
   const [categoryInput, setCategoryInput] = useState<ExpenseCategory>('fuel');
   const [vendorInput, setVendorInput] = useState('');
   const [saving, setSaving] = useState(false);
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [audioPlaybackProgress, setAudioPlaybackProgress] = useState(0);
-  const { locale } = useLanguageStore();
-  const intlTag = `${locale}-IN`;
-  const recSec = new Intl.NumberFormat(intlTag).format(3);
 
   // Pulse animation for recording mic (stable instances; useState initializer
   // instead of useRef(...).current, which reads a ref during render).
@@ -166,7 +161,7 @@ useEffect(() => {
     return () => {
       cancelAnimation(pulseAnim);
     };
-  }, [isListening]);
+  }, [isListening, pulseAnim, wave1, wave2, wave3, wave4, wave5]);
 
   // Reset form state when the modal opens (render-phase adjustment of derived
   // state — pure setStates only; the native side effects stay in the effect below).
@@ -181,22 +176,18 @@ useEffect(() => {
       setAmountInput('');
       setVendorInput('');
       setIsListening(false);
-      setIsPlayingAudio(false);
-      setAudioPlaybackProgress(0);
     }
   }
 
   // Native side effects on open/close (no setState — lint-clean by construction).
   useEffect(() => {
-    if (visible) {
-      if (ExpoSpeechRecognitionModule?.requestPermissionsAsync) {
-        ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => {});
-      }
-    } else {
-      if (isListening && ExpoSpeechRecognitionModule?.stop) {
-        ExpoSpeechRecognitionModule.stop();
-      }
+    if (!visible) return;
+    if (ExpoSpeechRecognitionModule?.requestPermissionsAsync) {
+      ExpoSpeechRecognitionModule.requestPermissionsAsync().catch(() => {});
     }
+    return () => {
+      if (ExpoSpeechRecognitionModule?.stop) ExpoSpeechRecognitionModule.stop();
+    };
   }, [visible]);
 
   // Function declaration (hoisted): used by the speech-result subscription above.
@@ -232,15 +223,11 @@ useEffect(() => {
       setLiveTranscript('');
       setParsed(null);
       setNoExpenseWarning(null);
-      setIsPlayingAudio(false);
 
       if (ExpoSpeechRecognitionModule?.start) {
         const res = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
         if (!res.granted) {
-          Alert.alert(
-            'Microphone Permission Required',
-            'Please allow microphone access to log expenses by voice.'
-          );
+          notify({ title: 'Microphone Permission Required', message: 'Please allow microphone access to log expenses by voice.', tone: 'warning' });
           return;
         }
 
@@ -254,15 +241,12 @@ useEffect(() => {
           continuous: false,
         });
       } else {
-        // Fallback for environments without native module
-        setIsListening(true);
-        setTimeout(() => {
-          handleProcessSpeech('HPCL pump par 2500 ka diesel dala');
-        }, 2400);
+        // No native speech module: never inject a made-up utterance.
+        setNoExpenseWarning('Voice input is not available on this build. Tap a preset phrase or type the expense.');
       }
     } catch (e: any) {
       setIsListening(false);
-      Alert.alert('Microphone Error', e?.message || 'Could not start microphone.');
+      notify({ title: 'Microphone Error', message: e?.message || 'Could not start microphone.', tone: 'danger' });
     }
   };
 
@@ -276,26 +260,6 @@ useEffect(() => {
         handleProcessSpeech(liveTranscript);
       }
     } catch {}
-  };
-
-  const handleTogglePlayAudio = () => {
-    if (isPlayingAudio) {
-      setIsPlayingAudio(false);
-      setAudioPlaybackProgress(0);
-    } else {
-      setIsPlayingAudio(true);
-      setAudioPlaybackProgress(0.2);
-      const interval = setInterval(() => {
-        setAudioPlaybackProgress((prev) => {
-          if (prev >= 1) {
-            clearInterval(interval);
-            setIsPlayingAudio(false);
-            return 0;
-          }
-          return prev + 0.35;
-        });
-      }, 400);
-    }
   };
 
   const adjustAmount = (delta: number) => {
@@ -315,7 +279,7 @@ useEffect(() => {
   const handleSave = async () => {
     const finalAmount = parseFloat(amountInput);
     if (isNaN(finalAmount) || finalAmount <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid expense amount in ₹');
+      notify({ title: 'Invalid Amount', message: 'Please enter a valid expense amount in ₹', tone: 'warning' });
       return;
     }
 
@@ -331,21 +295,15 @@ useEffect(() => {
 
       await OfflineQueue.enqueueExpense(draft);
 
-      Alert.alert(
-        'Voice Kharcha Saved ✓',
-        `₹${finalAmount} for ${categoryInput.toUpperCase()} recorded.\nVoice audio & transcript attached for Ops verification.`,
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              onClose();
-              onSaved?.();
-            },
-          },
-        ]
-      );
+      notify({
+        title: 'Voice Kharcha Saved',
+        message: `₹${finalAmount} for ${categoryInput.toUpperCase()} recorded. Transcript attached for Ops verification.`,
+        tone: 'success',
+      });
+      onClose();
+      onSaved?.();
     } catch {
-      Alert.alert('Error', 'Failed to save expense. Please try again.');
+      notify({ title: 'Error', message: 'Failed to save expense. Please try again.', tone: 'danger' });
     } finally {
       Vibration.vibrate(50);
       setSaving(false);
@@ -377,7 +335,12 @@ useEffect(() => {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheetContainer}>
+        <ScrollView
+          style={styles.sheetContainer}
+          contentContainerStyle={styles.sheetContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Header */}
           <View style={styles.sheetHeader}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -421,7 +384,7 @@ useEffect(() => {
             {isListening ? (
               <View style={styles.listeningStatusBox}>
                 <Text style={styles.listeningText} accessibilityLiveRegion="polite">
-                  {liveTranscript ? `"${liveTranscript}"` : '🎙️ Listening & Recording Audio… (बोलिए)'}
+                  {liveTranscript ? `"${liveTranscript}"` : 'Listening & Recording Audio… (बोलिए)'}
                 </Text>
                 {/* Audio Waveform */}
                 <View style={styles.waveformContainer}>
@@ -461,32 +424,15 @@ useEffect(() => {
                 </Text>
               </View>
 
-              {/* Audio Playback Pill for Driver & Audit */}
-              <TouchableOpacity
-                style={styles.audioPlaybackPill}
-                activeOpacity={0.8}
-                onPress={handleTogglePlayAudio}
-                accessibilityRole="button"
-                accessibilityLabel={isPlayingAudio ? 'Pause driver voice recording' : 'Play driver voice recording'}
-              >
-                <MaterialCommunityIcons
-                  name={isPlayingAudio ? 'pause-circle' : 'play-circle'}
-                  size={22}
-                  color={Colors.primary}
-                  accessible={false}
-                />
+              {/* Real transcript only: the app does not record audio, so no
+                  playback control is offered. */}
+              <View style={styles.audioPlaybackPill}>
+                <MaterialCommunityIcons name="text-box-check-outline" size={22} color={Colors.primary} accessible={false} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.audioPlaybackTitle}>
-                    {isPlayingAudio ? 'Playing Back Driver Audio…' : `▶️ Listen to Driver Voice Recording (0:0${recSec}s)`}
-                  </Text>
-                  <View style={styles.audioProgressBarBg}>
-                    <View style={[styles.audioProgressBarFill, { width: `${audioPlaybackProgress * 100}%` }]} />
-                  </View>
+                  <Text style={styles.audioPlaybackTitle}>Transcript used for extraction</Text>
+                  <Text style={styles.transcriptBody} numberOfLines={2}>{transcript}</Text>
                 </View>
-                <View style={styles.voiceBadge}>
-                  <Text style={styles.voiceBadgeText}>🎙️ ATTACHED</Text>
-                </View>
-              </TouchableOpacity>
+              </View>
 
               {/* Amount Row with Large Display */}
               <View style={styles.amountDisplayRow}>
@@ -591,13 +537,14 @@ useEffect(() => {
                     accessibilityLabel={item.label}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
+                    <MaterialCommunityIcons name={item.icon} size={13} color={Colors.textSecondary} accessible={false} />
                     <Text style={styles.suggestionChipText}>{item.label}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
           )}
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -615,6 +562,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     padding: 18,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    maxHeight: '92%',
+  },
+  sheetContent: {
     gap: 12,
   },
   sheetHeader: {
@@ -762,6 +712,10 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     marginBottom: 3,
   },
+  transcriptBody: {
+    fontSize: FontSize.body,
+    color: Colors.textSecondary,
+  },
   audioProgressBarBg: {
     height: 3,
     backgroundColor: Colors.primaryBorder,
@@ -894,6 +848,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   suggestionChipText: {
     fontSize: FontSize.small,

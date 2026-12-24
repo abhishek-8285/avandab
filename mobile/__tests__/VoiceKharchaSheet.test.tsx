@@ -33,8 +33,8 @@ describe('VoiceKharchaSheet', () => {
       />
     );
 
-    // Tap the preset suggestion: '⛽ HPCL Diesel ₹2500'
-    const chip = getByText('⛽ HPCL Diesel ₹2500');
+    // Tap the preset suggestion: 'HPCL Diesel ₹2500'
+    const chip = getByText('HPCL Diesel ₹2500');
     fireEvent.press(chip);
 
     // Expect parsed card to show extracted amount

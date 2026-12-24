@@ -1,5 +1,7 @@
 import { getApiBaseURL } from '../../../constants/network';
-import { DocumentCategory, DocumentUploadTask } from '../types/document';
+import { apiFetch } from '../../../services/apiClient';
+import { filePart } from '../../../services/formDataFile';
+import { DocumentUploadTask } from '../types/document';
 
 export class DocumentUploadApiClient {
   private getHeaders(token: string) {
@@ -13,19 +15,13 @@ export class DocumentUploadApiClient {
     task: DocumentUploadTask
   ): Promise<{ document_id: string; storage_key: string }> {
     const formData = new FormData();
-    const filename = task.localUri.split('/').pop() || `${task.documentCategory}.jpg`;
-
-    formData.append('file', {
-      uri: task.localUri,
-      name: filename,
-      type: task.mimeType,
-    } as any);
+    formData.append('file', await filePart(task.localUri));
 
     formData.append('document_type', task.documentCategory);
     formData.append('client_hash', task.clientSha256);
     formData.append('upload_id', task.id);
 
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/documents`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/documents`, {
       method: 'POST',
       headers: this.getHeaders(token),
       body: formData,

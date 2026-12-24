@@ -1,6 +1,7 @@
 import React, { Component, ReactNode, ErrorInfo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { CrashReporter } from '../services/crashReporter';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing, Font } from '../constants/theme';
 
 interface Props {
@@ -56,7 +57,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <View style={styles.container} testID="error-boundary-screen">
           <View style={styles.card}>
-            <Text style={styles.icon}>⚠️</Text>
+            <MaterialCommunityIcons name="alert" size={48} color={Colors.danger} style={styles.icon} accessible={false} />
             <Text style={styles.title}>Something went wrong</Text>
             <Text style={styles.subtitle}>कुछ गलत हो गया। कृपया पुनः प्रयास करें।</Text>
 
@@ -66,7 +67,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </Text>
             </ScrollView>
 
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={styles.retryButton}
               onPress={this.handleRestart}
               activeOpacity={0.8}

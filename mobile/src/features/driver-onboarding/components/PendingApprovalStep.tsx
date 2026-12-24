@@ -1,6 +1,7 @@
 import React from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { OnboardingState } from '../types/onboarding';
 
 interface Props {
@@ -41,9 +42,12 @@ export const PendingApprovalStep: React.FC<Props> = ({
           isRejected && styles.bannerRejected,
         ]}
       >
-        <Text style={styles.statusIcon}>
-          {isApproved ? '✅' : isSubmitted ? '⏳' : isRejected ? '❌' : '📋'}
-        </Text>
+        <MaterialCommunityIcons
+          name={isApproved ? 'check-decagram' : isSubmitted ? 'clock-outline' : isRejected ? 'alert-circle-outline' : 'clipboard-list-outline'}
+          size={22}
+          color={isApproved ? Colors.success : isRejected ? Colors.danger : Colors.warning}
+          style={styles.statusIcon}
+        />
         <View style={styles.statusCol}>
           <Text style={styles.statusHeadline}>
             {isApproved
@@ -70,30 +74,60 @@ export const PendingApprovalStep: React.FC<Props> = ({
       <Text style={styles.sectionHeader}>Verification Checklist</Text>
       <View style={styles.checklist}>
         <View style={styles.checkItem}>
-          <Text style={styles.checkIcon}>{state?.license_status === 'verified' ? '🟢' : state?.license_status === 'pending' ? '🟡' : '⚪'}</Text>
+          <MaterialCommunityIcons
+            name={state?.license_status === 'verified' ? 'check-circle' : state?.license_status === 'pending' ? 'clock-outline' : 'circle-outline'}
+            size={18}
+            color={state?.license_status === 'verified' ? Colors.success : state?.license_status === 'pending' ? Colors.warning : Colors.textMuted}
+            style={styles.checkIcon}
+          />
           <Text style={styles.checkText}>Driving License: {state?.license_status || 'Pending'}</Text>
           {state?.license_status !== 'verified' && (
-            <TouchableOpacity onPress={() => onEditStep('kyc_documents')}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Edit driving license details"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => onEditStep('kyc_documents')}
+            >
               <Text style={styles.editBtn}>Edit</Text>
             </TouchableOpacity>
           )}
         </View>
 
         <View style={styles.checkItem}>
-          <Text style={styles.checkIcon}>{state?.vehicle_status === 'approved' ? '🟢' : state?.vehicle_status === 'pending_claim_review' ? '🟡' : '⚪'}</Text>
+          <MaterialCommunityIcons
+            name={state?.vehicle_status === 'approved' ? 'check-circle' : state?.vehicle_status === 'pending_claim_review' ? 'clock-outline' : 'circle-outline'}
+            size={18}
+            color={state?.vehicle_status === 'approved' ? Colors.success : state?.vehicle_status === 'pending_claim_review' ? Colors.warning : Colors.textMuted}
+            style={styles.checkIcon}
+          />
           <Text style={styles.checkText}>Vehicle Registration / RC: {state?.vehicle_status || 'Pending'}</Text>
           {state?.vehicle_status !== 'approved' && (
-            <TouchableOpacity onPress={() => onEditStep('vehicle_binding')}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Edit vehicle registration details"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => onEditStep('vehicle_binding')}
+            >
               <Text style={styles.editBtn}>Edit</Text>
             </TouchableOpacity>
           )}
         </View>
 
         <View style={styles.checkItem}>
-          <Text style={styles.checkIcon}>{state?.bank_status === 'verified' ? '🟢' : state?.bank_status === 'pending' ? '🟡' : '⚪'}</Text>
+          <MaterialCommunityIcons
+            name={state?.bank_status === 'verified' ? 'check-circle' : state?.bank_status === 'pending' ? 'clock-outline' : 'circle-outline'}
+            size={18}
+            color={state?.bank_status === 'verified' ? Colors.success : state?.bank_status === 'pending' ? Colors.warning : Colors.textMuted}
+            style={styles.checkIcon}
+          />
           <Text style={styles.checkText}>Direct Payout Account: {state?.bank_status || 'Pending'}</Text>
           {state?.bank_status !== 'verified' && (
-            <TouchableOpacity onPress={() => onEditStep('bank_details')}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Edit payout account details"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => onEditStep('bank_details')}
+            >
               <Text style={styles.editBtn}>Edit</Text>
             </TouchableOpacity>
           )}
@@ -102,19 +136,25 @@ export const PendingApprovalStep: React.FC<Props> = ({
 
       {/* Action Buttons */}
       {isApproved ? (
-        <TouchableOpacity style={styles.btnLaunch} onPress={onEnterFleet}>
-          <Text style={styles.btnLaunchText}>Launch Fleet Dispatch Console 🚀</Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnLaunch} onPress={onEnterFleet}>
+          <Text style={styles.btnLaunchText}>Launch Fleet Dispatch Console</Text>
         </TouchableOpacity>
       ) : isSubmitted ? (
-        <TouchableOpacity style={styles.btnRefresh} onPress={onRefresh} disabled={submitting}>
+        <TouchableOpacity accessibilityRole="button"
+          accessibilityState={{ disabled: submitting, busy: submitting }}
+          style={styles.btnRefresh}
+          onPress={onRefresh}
+          disabled={submitting}
+        >
           {submitting ? (
             <ActivityIndicator color={Colors.textOnPrimary} />
           ) : (
-            <Text style={styles.btnRefreshText}>Check Verification Status 🔄</Text>
+            <Text style={styles.btnRefreshText}>Check Verification Status</Text>
           )}
         </TouchableOpacity>
       ) : (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
+          accessibilityState={{ disabled: submitting, busy: submitting }}
           style={styles.btnSubmit}
           onPress={onSubmitForVerification}
           disabled={submitting}

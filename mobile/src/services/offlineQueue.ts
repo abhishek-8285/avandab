@@ -1,5 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
+import { filePart } from './formDataFile';
 import { currentAccountId, currentDriverId, useAuthStore } from '../stores/authStore';
 
 const DB_NAME = 'offline_queue.db';
@@ -352,11 +354,7 @@ class OfflineQueueService {
         }
         form.append('notes', pod.notes);
         if (pod.photo_uri) {
-          form.append('pod_photo', {
-            uri: pod.photo_uri,
-            name: 'pod.jpg',
-            type: 'image/jpeg',
-          } as any);
+          form.append('pod_photo', await filePart(pod.photo_uri));
         }
         if (pod.latitude != null && pod.longitude != null) {
           form.append('latitude', String(pod.latitude));
@@ -389,7 +387,7 @@ class OfflineQueueService {
           ? `${getApiBaseURL()}/api/v1/trips/${pod.trip_id}/stops/${pod.stop_id}/pod`
           : `${getApiBaseURL()}/api/v1/trips/${pod.trip_id}/deliver-pod`;
 
-        const res = await fetch(url, {
+        const res = await apiFetch(url, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
           body: form,
@@ -422,11 +420,7 @@ class OfflineQueueService {
         form.append('amount', String(exp.amount));
         form.append('notes', exp.notes || '');
         if (exp.receipt_uri) {
-          form.append('receipt_photo', {
-            uri: exp.receipt_uri,
-            name: 'receipt.jpg',
-            type: 'image/jpeg',
-          } as any);
+          form.append('receipt_photo', await filePart(exp.receipt_uri));
         }
         if (exp.latitude != null && exp.longitude != null) {
           form.append('latitude', String(exp.latitude));
@@ -437,7 +431,7 @@ class OfflineQueueService {
           form.append('idempotency_key', exp.idempotency_key);
         }
 
-        const res = await fetch(`${getApiBaseURL()}/api/v1/kharcha/expense`, {
+        const res = await apiFetch(`${getApiBaseURL()}/api/v1/kharcha/expense`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
           body: form,
@@ -463,7 +457,7 @@ class OfflineQueueService {
         const token = useAuthStore.getState().token;
         const driverId = currentDriverId();
         if (token && driverId) {
-          const res = await fetch(`${getApiBaseURL()}/api/v1/telemetry/sync`, {
+          const res = await apiFetch(`${getApiBaseURL()}/api/v1/telemetry/sync`, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,

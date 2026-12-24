@@ -31,10 +31,23 @@ describe('Document Upload Subsystem', () => {
   });
 
   describe('Integrity Hashing', () => {
-    it('computes SHA-256 hash string', async () => {
+    it('hashes the file bytes, not the base64 text', async () => {
+      // 'aGVsbG8=' is base64 for "hello"
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- mock the legacy module instance
+      const FileSystem = require('expo-file-system/legacy');
+      jest.spyOn(FileSystem, 'readAsStringAsync').mockResolvedValueOnce('aGVsbG8=');
+
       const hash = await computeFileSha256('file:///mock/path.jpg');
-      expect(typeof hash).toBe('string');
-      expect(hash.length).toBe(64);
+      // sha256("hello")
+      expect(hash).toBe('2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824');
+    });
+
+    it('fails instead of returning a fabricated hash when the file cannot be read', async () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- mock the legacy module instance
+      const FileSystem = require('expo-file-system/legacy');
+      jest.spyOn(FileSystem, 'readAsStringAsync').mockRejectedValueOnce(new Error('unreadable'));
+
+      await expect(computeFileSha256('file:///missing.jpg')).rejects.toThrow('unreadable');
     });
   });
 

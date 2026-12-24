@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ManagerDashboardScreen } from './ManagerDashboardScreen';
 import { ManagerFleetScreen } from './ManagerFleetScreen';
@@ -12,7 +13,7 @@ export function ManagerShell() {
   const [activeTab, setActiveTab] = useState<ManagerTab>('dashboard');
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.screenContainer}>
         {activeTab === 'dashboard' && <ManagerDashboardScreen onNavigateTab={setActiveTab} />}
         {activeTab === 'fleet' && <ManagerFleetScreen />}
@@ -22,7 +23,8 @@ export function ManagerShell() {
 
       {/* Manager Bottom Tabs */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'dashboard' }}
           style={styles.tabItem}
           onPress={() => setActiveTab('dashboard')}
           testID="tab-manager-dashboard"
@@ -37,7 +39,8 @@ export function ManagerShell() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'fleet' }}
           style={styles.tabItem}
           onPress={() => setActiveTab('fleet')}
           testID="tab-manager-fleet"
@@ -52,7 +55,8 @@ export function ManagerShell() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'trips' }}
           style={styles.tabItem}
           onPress={() => setActiveTab('trips')}
           testID="tab-manager-trips"
@@ -67,7 +71,8 @@ export function ManagerShell() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'approvals' }}
           style={styles.tabItem}
           onPress={() => setActiveTab('approvals')}
           testID="tab-manager-approvals"
@@ -82,7 +87,7 @@ export function ManagerShell() {
           </Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 

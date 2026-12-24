@@ -26,11 +26,16 @@ type Notification struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type pushSender interface {
+	SendPush(ctx context.Context, msg ports.NotificationMessage) error
+}
+
 type Service struct {
 	mu         sync.Mutex
 	inAppStore map[string][]Notification
 	email      EmailSender
 	sms        SMSSender
+	push       pushSender
 	idGen      ports.IDGenerator
 	clock      ports.Clock
 }
@@ -119,7 +124,15 @@ func (s *Service) SendSMS(ctx context.Context, msg ports.NotificationMessage) er
 }
 
 func (s *Service) SendPush(ctx context.Context, msg ports.NotificationMessage) error {
-	return ErrPushNotConfigured
+	if s.push == nil {
+		return ErrPushNotConfigured
+	}
+	return s.push.SendPush(ctx, msg)
+}
+
+// SetPushProvider wires the push channel (e.g. FCM). Call before serving.
+func (s *Service) SetPushProvider(push pushSender) {
+	s.push = push
 }
 
 func (s *Service) SendWebhook(ctx context.Context, msg ports.NotificationMessage) error {

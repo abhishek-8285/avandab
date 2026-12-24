@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- jest.isolateModules needs runtime require */
 // Coverage strengthening for ConsentManager lazy-init guards and failure
 // containment paths (recordConsent must never throw).
 // Each scenario loads a FRESH singleton so its very first call exercises the

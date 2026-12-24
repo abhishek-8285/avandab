@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- jest.isolateModules needs runtime require */
 import { resetSQLiteMockState, getSQLiteMockState } from '../jest/setup';
 import { useAuthStore } from '../src/stores/authStore';
 
@@ -117,6 +118,32 @@ describe('BackgroundGPS', () => {
     expect(logs[0].accuracy).toBe(7.5);
     expect(MQ.publishLocation).toHaveBeenCalledWith('drv_9', 28.71, 77.1);
     expect(echo).toHaveBeenCalledWith(28.71, 77.1, 20); // 5.5 m/s ≈ 20 km/h
+  });
+
+  test('task handler drops invalid fixes before persisting or publishing', async () => {
+    const { svc, MQ, Store } = loadFreshService();
+    await Store.getState().setAuth('tok', {
+      id: 'u_1', name: 'Raj', role: 'driver', email: 'r@x.com', driverId: 'drv_9',
+    });
+    const echo = jest.fn();
+    svc.BackgroundGPS.setForegroundEcho(echo);
+
+    await (svc.backgroundGPSTask as (evt: any) => Promise<void>)({
+      data: {
+        locations: [
+          { coords: { latitude: 0, longitude: 0, accuracy: 10, speed: 0 } }, // zero island
+          { coords: { latitude: 19.076, longitude: 72.8777, accuracy: 500, speed: 5 } }, // >100m accuracy
+          { coords: { latitude: 19.076, longitude: 72.8777, accuracy: 8, speed: 5.5 } }, // valid
+        ],
+      },
+      error: undefined,
+    });
+
+    const logs = getSQLiteMockState().offline_gps_logs;
+    expect(logs).toHaveLength(1);
+    expect(logs[0].latitude).toBe(19.076);
+    expect(MQ.publishLocation).toHaveBeenCalledTimes(1);
+    expect(echo).toHaveBeenCalledTimes(1);
   });
 
   test('task handler tolerates errors without throwing', async () => {
