@@ -145,7 +145,7 @@ func TestTenants_CreateHappyPath(t *testing.T) {
 
 	flashSet := false
 	for _, c := range w.Result().Cookies() {
-		if c.Name == "flash_success" && strings.Contains(c.Value, "owner@acme.test") {
+		if c.Name == "flash_success" && strings.Contains(decodeFlashValue(c.Value), "owner@acme.test") {
 			flashSet = true
 		}
 	}

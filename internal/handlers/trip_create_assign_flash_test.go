@@ -86,7 +86,7 @@ func flashCookieValue(t *testing.T, resp *http.Response, name string) string {
 	t.Helper()
 	for _, c := range resp.Cookies() {
 		if c.Name == name {
-			return c.Value
+			return decodeFlashValue(c.Value)
 		}
 	}
 	return ""

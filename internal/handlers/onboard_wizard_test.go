@@ -87,7 +87,7 @@ func TestSaveOnboard_CompanyOnly_RedirectsToDashboard(t *testing.T) {
 	// Verify flash cookie is set
 	flashFound := false
 	for _, c := range rr.Result().Cookies() {
-		if c.Name == "flash_success" && strings.Contains(c.Value, "Onboarding completed") {
+		if c.Name == "flash_success" && strings.Contains(decodeFlashValue(c.Value), "Onboarding completed") {
 			flashFound = true
 			break
 		}
@@ -445,7 +445,7 @@ func TestDashboard_ComplianceRouteGuarding(t *testing.T) {
 		}
 	}
 	require.NotNil(t, flashErrCookie)
-	assert.Contains(t, flashErrCookie.Value, "Please complete mandatory company compliance details to unlock fleet operations.")
+	assert.Contains(t, decodeFlashValue(flashErrCookie.Value), "Please complete mandatory company compliance details to unlock fleet operations.")
 
 	// 2. Submit valid Step 1 compliance
 	form := url.Values{}
@@ -530,7 +530,7 @@ func TestOperationalRoutes_ComplianceGate(t *testing.T) {
 				}
 			}
 			require.NotNil(t, flashErrCookie, "Route %s should set flash_error cookie", route)
-			assert.Contains(t, flashErrCookie.Value, "Please complete mandatory company compliance details to unlock fleet operations.")
+			assert.Contains(t, decodeFlashValue(flashErrCookie.Value), "Please complete mandatory company compliance details to unlock fleet operations.")
 		})
 	}
 
