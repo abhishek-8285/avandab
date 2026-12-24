@@ -11,32 +11,23 @@ package application
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/domain/customer"
 	"transport-app/internal/domain/types"
+	"transport-app/internal/testutil"
 )
 
 func newBillingTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_billing_%d_%s", time.Now().UnixNano(), strings.ReplaceAll(t.Name(), "/", "_"))
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-
-	goose.SetLogger(goose.NopLogger())
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, "../../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 
 	mustExec(t, db, `INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('t-1', 'Tenant One', 'tenant-one'), ('t-2', 'Tenant Two', 'tenant-two')`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

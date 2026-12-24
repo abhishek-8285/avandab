@@ -3,33 +3,18 @@ package hos
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_hos_%d_%s", time.Now().UnixNano(), strings.ReplaceAll(t.Name(), "/", "_"))
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-
-	dir := "../../db/migrations"
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		dir = "db/migrations"
-	}
-	goose.SetLogger(goose.NopLogger())
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, dir))
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 type fakeAlerts struct{ saved []any }

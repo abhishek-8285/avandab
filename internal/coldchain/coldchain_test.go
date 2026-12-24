@@ -3,28 +3,22 @@ package coldchain_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/coldchain"
+	"transport-app/internal/testutil"
 )
 
 func newTestColdChainDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_cc_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	// Seed tenants
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('tenant-cc-a', 'ColdChain Tenant A', 'tenant-cc-a'),
 		('tenant-cc-b', 'ColdChain Tenant B', 'tenant-cc-b')`)
 	require.NoError(t, err)
@@ -45,7 +39,6 @@ func newTestColdChainDB(t *testing.T) *sql.DB {
 		('trip-cc-1', 'tenant-cc-a', 'veh-ref-1', 'TRIP-CC-001', 'route-cc-1', datetime('now', '-5 hours'), 'completed', datetime('now', '-5 hours'), datetime('now'))`)
 	require.NoError(t, err)
 
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

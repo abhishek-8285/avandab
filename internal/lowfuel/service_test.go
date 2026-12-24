@@ -3,19 +3,16 @@ package lowfuel
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	alertpipeline "transport-app/internal/alerts/pipeline"
 	alertsqlite "transport-app/internal/alerts/repository/sqlite"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 type testClock struct{ t time.Time }
@@ -23,25 +20,10 @@ type testClock struct{ t time.Time }
 func (c *testClock) Now() time.Time          { return c.t }
 func (c *testClock) Advance(d time.Duration) { c.t = c.t.Add(d) }
 
-func migrationsDir(t *testing.T) string {
-	t.Helper()
-	for _, cand := range []string{"../../db/migrations", "db/migrations", "../db/migrations"} {
-		if st, err := os.Stat(cand); err == nil && st.IsDir() {
-			return cand
-		}
-	}
-	t.Fatal("migrations directory not found")
-	return ""
-}
-
 func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_lowfuel_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir(t)))
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
 		('tenant-a','Tenant A','tenant-a'), ('tenant-b','Tenant B','tenant-b')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO vehicles
@@ -50,7 +32,6 @@ func newTestDB(t *testing.T) *sql.DB {
 		       ('veh-a2','tenant-a','A2','A2','truck',1000,50,1),
 		       ('veh-b1','tenant-b','B1','B1','truck',1000,100,1)`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

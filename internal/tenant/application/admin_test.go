@@ -3,15 +3,13 @@ package application
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 // Platform tenant-administration characterization (handlers-end-state ADR,
@@ -24,26 +22,11 @@ import (
 
 func newTenantAdminTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_tenant_admin_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	cwd, _ := os.Getwd()
-	migDir := ""
-	for _, cand := range []string{"../../../db/migrations", "../../db/migrations", "../db/migrations", "db/migrations"} {
-		if _, statErr := os.Stat(cand); statErr == nil {
-			migDir = cand
-			break
-		}
-	}
-	require.NotEmpty(t, migDir, "db/migrations not found from %s", cwd)
-	goose.SetLogger(goose.NopLogger())
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migDir))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	// Production migrations remove the 00103 test-only tenants (00107); the
 	// console tests seed the tenants they exercise, like the handler tests do.
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('tenant-1','Test Tenant 1','tenant-1'), ('tenant-2','Test Tenant 2','tenant-2b')`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

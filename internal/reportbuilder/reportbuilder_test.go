@@ -3,13 +3,13 @@ package reportbuilder
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 func setupTestDB(t *testing.T) *sql.DB {
@@ -480,17 +480,7 @@ func TestDynamicQuery_SecurityInjectionPrevention(t *testing.T) {
 // can select must exist on the dataset's real table, otherwise the generated
 // SQL fails at runtime for that report.
 func TestDatasetCatalog_ColumnsExistInSchema(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-
-	migrationsDir := "../../db/migrations"
-	if _, statErr := os.Stat(migrationsDir); statErr != nil {
-		t.Skipf("migrations not found at %s", migrationsDir)
-	}
-	goose.SetLogger(goose.NopLogger())
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, migrationsDir))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	tableColumns := func(table string) map[string]bool {
 		rows, qErr := db.Query(`PRAGMA table_info("` + table + `")`)

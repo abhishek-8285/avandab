@@ -7,10 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	invoiceagg "transport-app/internal/invoice/domain/aggregate"
 	invoicesql "transport-app/internal/invoice/infrastructure/persistence/sql"
@@ -19,22 +17,17 @@ import (
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/ports"
 	"transport-app/internal/shared/uow"
+	"transport-app/internal/testutil"
 )
 
 func setupRecordPaymentSQLTest(t *testing.T) (*sql.DB, context.Context, *RecordPaymentUseCase, RecordPaymentCommand) {
 	t.Helper()
-	db, err := sql.Open("sqlite", ":memory:")
-	require.NoError(t, err)
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", true)
 	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, "../../../db/migrations"))
-	_, err = db.Exec(`PRAGMA foreign_keys = ON`)
-	require.NoError(t, err)
 
 	ctx := shared.ContextWithTenantID(context.Background(), "payment-replay-test")
 	tenantID := shared.TenantIDFromContext(ctx)
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES (?, 'Payment Replay Test', 'payment-replay-test')`, tenantID)
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES (?, 'Payment Replay Test', 'payment-replay-test')`, tenantID)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO customers (id, tenant_id, name, email, phone)
 		VALUES ('replay-customer', ?, 'Replay Buyer', 'replay@example.com', '9999999999')`, tenantID)

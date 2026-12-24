@@ -3,35 +3,21 @@ package client
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("client_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-
-	dir := "../../db/migrations"
-	if _, err := os.Stat(dir); err != nil {
-		t.Fatalf("migrations dir: %v", err)
-	}
-	goose.SetLogger(goose.NopLogger())
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, dir))
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
 		('t-1','Tenant One','t-1'), ('t-2','Tenant Two','t-2')`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

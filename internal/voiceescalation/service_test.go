@@ -3,40 +3,23 @@ package voiceescalation
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 type testClock struct{ t time.Time }
 
 func (c *testClock) Now() time.Time { return c.t }
 
-func migrationsDir(t *testing.T) string {
-	t.Helper()
-	for _, cand := range []string{"../../db/migrations", "db/migrations", "../db/migrations"} {
-		if st, err := os.Stat(cand); err == nil && st.IsDir() {
-			return cand
-		}
-	}
-	t.Fatal("migrations directory not found")
-	return ""
-}
-
 func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_voicesc_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir(t)))
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
 		('tenant-a','Tenant A','tenant-a'), ('tenant-b','Tenant B','tenant-b')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO vehicles
@@ -51,7 +34,6 @@ func newTestDB(t *testing.T) *sql.DB {
 		(id, tenant_id, alert_code, language, title, body_template, priority, enabled)
 		VALUES ('tpl-en','tenant-a','LOW_FUEL','en','Low fuel','Fuel low on {{.vehicle}}','HIGH',1)`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 
