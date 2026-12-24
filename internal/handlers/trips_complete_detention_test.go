@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,32 +10,25 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/geofence/domain"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
-// handlerTestDB creates an in-memory SQLite DB with all migrations applied.
+// handlerTestDB creates an isolated SQLite DB with all migrations applied.
 func handlerTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	cwd, _ := os.Getwd()
 	if filepath.Base(cwd) == "handlers" {
 		t.Chdir("../..")
 	}
-	name := fmt.Sprintf("test_handlers_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "db/migrations"))
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return testutil.OpenMigratedSQLite(t, "db/migrations", false)
 }
 
 // seedDeliveredTrip inserts the booking/trip/detention rows a completion test

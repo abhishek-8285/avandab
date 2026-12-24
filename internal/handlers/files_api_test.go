@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -14,10 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -28,28 +25,12 @@ import (
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 func setupFilesAPITest(t *testing.T, allowed map[string]bool) (*App, http.Handler, *sql.DB) {
 	t.Helper()
-
-	name := fmt.Sprintf("test_files_api_%d", time.Now().UnixNano())
-	dbConn, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = dbConn.Close() })
-
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-	goose.SetLogger(goose.NopLogger())
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(dbConn, migrationsDir))
+	dbConn := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	cfg := &config.Config{AppEnv: "testing", UploadDir: t.TempDir()}
 	authSvc := &mockAuthSvc{allowed: allowed}

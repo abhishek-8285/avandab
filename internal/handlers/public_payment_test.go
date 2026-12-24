@@ -3,10 +3,8 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +12,7 @@ import (
 	"transport-app/internal/events"
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
+	"transport-app/internal/testutil"
 )
 
 // TestPublicPay_MasksCustomerPII guards audit finding M2 (2026-09-17):
@@ -63,24 +62,7 @@ func TestPublicPay_MasksCustomerPII(t *testing.T) {
 // from the test handle would be invisible to the handler.
 func newPaymentTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := "test_publicpay_mask_" + t.Name() + ".db"
-	if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
-		require.NoError(t, err)
-	}
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=rwc&_pragma=journal_mode(WAL)&_pragma=foreign_keys(on)")
-	require.NoError(t, err)
-
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, migrationsDir))
-	t.Cleanup(func() { _ = os.Remove(name) })
-	return db
+	// FK enforcement off to match the original test helper (migrations leave
+	// foreign_keys=OFF; these fixtures insert bookings with synthetic route_ids).
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }

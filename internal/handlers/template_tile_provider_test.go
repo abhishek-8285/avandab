@@ -7,17 +7,13 @@ package handlers
 
 import (
 	"bytes"
-	"database/sql"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -26,6 +22,7 @@ import (
 	"transport-app/internal/events"
 	repoSQLite "transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
+	"transport-app/internal/testutil"
 )
 
 // renderTemplateViaApp builds a full App (which parses all templates) and
@@ -36,13 +33,7 @@ func renderTemplateViaApp(t *testing.T, name string, data map[string]any) string
 	if filepath.Base(cwd) == "handlers" {
 		t.Chdir("../..")
 	}
-	dbName := fmt.Sprintf("test_tiles_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+dbName+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	defer db.Close()
-	_ = goose.SetDialect("sqlite")
-	goose.SetLogger(goose.NopLogger())
-	require.NoError(t, goose.Up(db, "db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "db/migrations", false)
 
 	cfg := &config.Config{
 		AppEnv:       "testing",

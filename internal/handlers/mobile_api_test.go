@@ -11,13 +11,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -31,28 +28,13 @@ import (
 	"transport-app/internal/shared/clock"
 	"transport-app/internal/shared/id"
 	"transport-app/internal/shared/uow"
+	"transport-app/internal/testutil"
 	tripapp "transport-app/internal/trip/application"
 	tripapihandlers "transport-app/internal/trip/presentation/api/handlers"
 )
 
 func setupMobileAPITestEnv(t *testing.T) (*sql.DB, *App, *tripapihandlers.APITripHandler) {
-	name := fmt.Sprintf("test_mobile_api_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	dbConn, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-
-	goose.SetLogger(goose.NopLogger())
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(dbConn, migrationsDir))
+	dbConn := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	cfg := &config.Config{
 		AppEnv:    "testing",
