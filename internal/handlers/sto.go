@@ -735,7 +735,7 @@ func (h *RFQHandlers) WebCreateRFQ(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := h.service().CreateRFQ(r.Context(), tenantID, userID, in); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to publish RFQ", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to publish RFQ", err.Error(), user)
 		return
 	}
 
@@ -749,7 +749,7 @@ func (h *RFQHandlers) WebCloseRFQ(w http.ResponseWriter, r *http.Request) {
 	user, _ := h.getUserFromContext(r)
 
 	if err := h.service().CloseRFQ(r.Context(), tenantID, id); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to close RFQ", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to close RFQ", err.Error(), user)
 		return
 	}
 
@@ -763,7 +763,7 @@ func (h *RFQHandlers) WebCancelRFQ(w http.ResponseWriter, r *http.Request) {
 	user, _ := h.getUserFromContext(r)
 
 	if err := h.service().CancelRFQ(r.Context(), tenantID, id); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to cancel RFQ", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to cancel RFQ", err.Error(), user)
 		return
 	}
 
@@ -811,7 +811,7 @@ func (h *RFQHandlers) WebSubmitBid(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := h.service().SubmitBid(r.Context(), tenantID, id, in); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to submit bid", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to submit bid", err.Error(), user)
 		return
 	}
 
@@ -831,7 +831,7 @@ func (h *RFQHandlers) WebAwardRFQ(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service().AwardRFQ(r.Context(), tenantID, id, bidID, userID); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to award RFQ", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to award RFQ", err.Error(), user)
 		return
 	}
 
@@ -871,7 +871,7 @@ func (h *RFQHandlers) WebSubmitCounterOffer(w http.ResponseWriter, r *http.Reque
 	}
 
 	if _, err := h.service().SubmitCounterOffer(r.Context(), tenantID, bidID, userID, userName, in); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to submit counter offer", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to submit counter offer", err.Error(), user)
 		return
 	}
 
@@ -890,7 +890,7 @@ func (h *RFQHandlers) WebAcceptCounterOffer(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := h.service().AcceptCounterOffer(r.Context(), tenantID, counterID, userID); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to accept counter offer", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to accept counter offer", err.Error(), user)
 		return
 	}
 
@@ -909,7 +909,7 @@ func (h *RFQHandlers) WebRejectCounterOffer(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := h.service().RejectCounterOffer(r.Context(), tenantID, counterID, userID); err != nil {
-		h.renderError(w, http.StatusInternalServerError, "Failed to reject counter offer", err.Error(), user)
+		h.renderError(w, rfqHTTPStatus(err), "Failed to reject counter offer", err.Error(), user)
 		return
 	}
 

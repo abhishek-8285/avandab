@@ -32,7 +32,7 @@ echo -e "${GREEN}✅ Connected Device: $DEVICE${NC}"
 # 2. Compile ARM64 Go Server
 echo -e "\n${CYAN}[2/6] Compiling Go server for ARM64 (Android)...${NC}"
 mkdir -p bin
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bin/server_arm64 ./cmd/server/main.go
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bin/server_arm64 ./cmd/server
 echo -e "${GREEN}✅ Compilation successful! Binary size: $(du -sh bin/server_arm64 | cut -f1)${NC}"
 
 echo -e "\n${CYAN}[3/6] Transferring application binary and assets to Android device...${NC}"

@@ -259,14 +259,16 @@ func (h *AuthHandlers) LoginPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if cookie, err := r.Cookie("flash_error"); err == nil && cookie.Value != "" {
-		pd.FlashError = cookie.Value
-		pd.Extra["Error"] = cookie.Value
+		msg := decodeFlashValue(cookie.Value)
+		pd.FlashError = msg
+		pd.Extra["Error"] = msg
 		http.SetCookie(w, &http.Cookie{Name: "flash_error", Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	}
 
 	if cookie, err := r.Cookie("flash_success"); err == nil && cookie.Value != "" {
-		pd.FlashSuccess = cookie.Value
-		pd.Extra["FlashSuccess"] = cookie.Value
+		msg := decodeFlashValue(cookie.Value)
+		pd.FlashSuccess = msg
+		pd.Extra["FlashSuccess"] = msg
 		http.SetCookie(w, &http.Cookie{Name: "flash_success", Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	}
 
@@ -313,7 +315,7 @@ func (h *AuthHandlers) RegisterPage(w http.ResponseWriter, r *http.Request) {
 		if pd.Extra == nil {
 			pd.Extra = map[string]interface{}{}
 		}
-		pd.Extra["Error"] = cookie.Value
+		pd.Extra["Error"] = decodeFlashValue(cookie.Value)
 	}
 	if h.App.GoogleEnabledFor() {
 		if pd.Extra == nil {
@@ -610,11 +612,11 @@ func (h *AuthHandlers) ProfilePage(w http.ResponseWriter, r *http.Request) {
 
 	// Read and clear flash cookies
 	if c, err := r.Cookie("flash_success"); err == nil && c.Value != "" {
-		pd.FlashSuccess = c.Value
+		pd.FlashSuccess = decodeFlashValue(c.Value)
 		http.SetCookie(w, &http.Cookie{Name: "flash_success", Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	}
 	if c, err := r.Cookie("flash_error"); err == nil && c.Value != "" {
-		pd.FlashError = c.Value
+		pd.FlashError = decodeFlashValue(c.Value)
 		http.SetCookie(w, &http.Cookie{Name: "flash_error", Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	}
 

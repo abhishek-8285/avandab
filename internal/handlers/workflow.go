@@ -148,7 +148,7 @@ func (h *WorkflowHandlers) decideForm(w http.ResponseWriter, r *http.Request, ki
 
 func flash(w http.ResponseWriter, name, value string) {
 	http.SetCookie(w, &http.Cookie{
-		Name: name, Value: value, Path: "/", HttpOnly: true,
+		Name: name, Value: url.QueryEscape(value), Path: "/", HttpOnly: true,
 		Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 60,
 	})
 }

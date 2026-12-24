@@ -325,28 +325,6 @@ func renderErrorFragment(w http.ResponseWriter, r *http.Request, title, msg stri
 	http.Redirect(w, r, "/telemetry/devices", http.StatusSeeOther)
 }
 
-func flashCookie(name, value string) *http.Cookie {
-	return &http.Cookie{
-		Name: name, Value: value, Path: "/",
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 5,
-	}
-}
-
-type flashPair struct{ success, error string }
-
-func readFlashCookies(r *http.Request, w http.ResponseWriter) flashPair {
-	var f flashPair
-	if c, err := r.Cookie("flash_success"); err == nil && c.Value != "" {
-		f.success = c.Value
-		http.SetCookie(w, &http.Cookie{Name: "flash_success", Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
-	}
-	if c, err := r.Cookie("flash_error"); err == nil && c.Value != "" {
-		f.error = c.Value
-		http.SetCookie(w, &http.Cookie{Name: "flash_error", Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
-	}
-	return f
-}
-
 // parseBulkDevices accepts a JSON array of RegisterDeviceCommand objects or a
 // CSV paste: one device per line as imei,serial_number,device_type,vehicle_id.
 func parseBulkDevices(body []byte) ([]telemetry.RegisterDeviceCommand, error) {
