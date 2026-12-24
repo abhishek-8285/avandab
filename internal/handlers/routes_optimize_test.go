@@ -6,38 +6,25 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
-	dbmigr "transport-app/db"
 	"transport-app/internal/auth"
 	"transport-app/internal/config"
 	"transport-app/internal/middleware"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 func newTestRouteDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_route_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	migrations, err := fs.Sub(dbmigr.Migrations, "migrations")
-	require.NoError(t, err)
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, migrations)
-	require.NoError(t, err)
-	_, err = provider.Up(context.Background())
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func TestRouteOptimize_MockProvider(t *testing.T) {

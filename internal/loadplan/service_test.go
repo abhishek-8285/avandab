@@ -4,41 +4,22 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/loadplan"
+	"transport-app/internal/testutil"
 )
 
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_loadplan_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
-	migrationsDir := "../../db/migrations"
-	if _, err := os.Stat(migrationsDir); os.IsNotExist(err) {
-		for _, cand := range []string{"db/migrations", "../db/migrations", "../../db/migrations"} {
-			if _, err := os.Stat(cand); err == nil {
-				migrationsDir = cand
-				break
-			}
-		}
-	}
-	goose.SetLogger(goose.NopLogger())
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, migrationsDir))
-
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('tenant-a', 'Tenant A', 'tenant-a'),
 		('tenant-b', 'Tenant B', 'tenant-b')`)
 	require.NoError(t, err)

@@ -6,40 +6,19 @@ package ewaybill_test
 // the DELIVERED audit event on migrated schema.
 import (
 	"context"
-	"database/sql"
-	"io/fs"
 	"log/slog"
-	"path/filepath"
 	"testing"
 
-	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 
-	dbmigr "transport-app/db"
 	"transport-app/internal/events"
 	"transport-app/internal/ewaybill"
+	"transport-app/internal/testutil"
 )
 
 func TestA9_TripDeliveryOnMigratedChain(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "a9.db")
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 	ctx := context.Background()
-	migFS, err := fs.Sub(dbmigr.Migrations, "migrations")
-	if err != nil {
-		t.Fatalf("embed fs: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, migFS)
-	if err != nil {
-		t.Fatalf("goose provider: %v", err)
-	}
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("migrate to head: %v", err)
-	}
 	var version int
 	if err := db.QueryRow(`SELECT max(version_id) FROM goose_db_version`).Scan(&version); err != nil {
 		t.Fatalf("goose version: %v", err)
