@@ -9,17 +9,11 @@ import (
 	"testing"
 )
 
-var (
-	reScriptBlock = regexp.MustCompile(`(?is)<script[^>]*>(.*?)</script>`)
-	reClassAttr   = regexp.MustCompile(`class="[^"]*"`)
-	rePatternAttr = regexp.MustCompile(`pattern="([^"]*)"`)
-	reCharClass   = regexp.MustCompile(`\[([^\]]*)\]`)
-)
-
-// hasUnescapedTrailingOrClassHyphen catches regex character classes like
+// hasInvalidVFlagHyphen catches regex character classes like
 // [\s-] or [A-Z0-9-] that throw SyntaxError: Invalid character class under
 // HTML5's ES2024 /v flag in Chromium.
 func hasInvalidVFlagHyphen(pattern string) bool {
+	reCharClass := regexp.MustCompile(`\[([^\]]*)\]`)
 	for _, m := range reCharClass.FindAllStringSubmatch(pattern, -1) {
 		cls := m[1]
 		for i := 0; i < len(cls); i++ {
@@ -47,6 +41,9 @@ func hasInvalidVFlagHyphen(pattern string) bool {
 // and comments (which caused SyntaxError: Unexpected token '-' on auth/ewaybill
 // pages and broke the filter bar's "input" event listener).
 func TestTemplates_NoFindReplaceCorruption(t *testing.T) {
+	reScriptBlock := regexp.MustCompile(`(?is)<script[^>]*>(.*?)</script>`)
+	reClassAttr := regexp.MustCompile(`class="[^"]*"`)
+	rePatternAttr := regexp.MustCompile(`pattern="([^"]*)"`)
 	const needle = "w-full rounded-lg border border-border-subtle"
 	root := filepath.Join("..", "templates")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

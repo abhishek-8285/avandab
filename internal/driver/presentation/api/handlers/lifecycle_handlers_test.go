@@ -435,7 +435,7 @@ func (f *fakeTextOCR) ExtractText(_ context.Context, ref string) (string, error)
 	return f.text, f.err
 }
 
-var pngImage = []byte("\x89PNG\r\n\x1a\nfake-image-body")
+const pngImageConst = "\x89PNG\r\n\x1a\nfake-image-body"
 
 func receiptRequest(t *testing.T, r chi.Router, image []byte, tenantID, userID string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -463,7 +463,7 @@ func receiptRequest(t *testing.T, r chi.Router, image []byte, tenantID, userID s
 
 func TestReceiptOCR_Unauthenticated(t *testing.T) {
 	r := lifecycleRouter(setupLifecycleTestDB(t))
-	rr := receiptRequest(t, r, pngImage, "", "")
+	rr := receiptRequest(t, r, []byte(pngImageConst), "", "")
 	assert.Equal(t, http.StatusUnauthorized, rr.Code)
 }
 
@@ -472,12 +472,12 @@ func TestReceiptOCR_UnconfiguredIs503(t *testing.T) {
 
 	// Mock provider = no real extraction: 503, never fake text.
 	r := lifecycleRouterWith(db, &fakeDocumentFileStore{}, ocrint.NewMockClient())
-	rr := receiptRequest(t, r, pngImage, "t-lc", "drv-1")
+	rr := receiptRequest(t, r, []byte(pngImageConst), "t-lc", "drv-1")
 	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
 
 	// No provider wired at all is also 503.
 	r = lifecycleRouter(db)
-	rr = receiptRequest(t, r, pngImage, "t-lc", "drv-1")
+	rr = receiptRequest(t, r, []byte(pngImageConst), "t-lc", "drv-1")
 	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
 }
 
@@ -489,11 +489,11 @@ func TestReceiptOCR_NonImageIs400(t *testing.T) {
 
 func TestReceiptOCR_ReturnsProviderText(t *testing.T) {
 	db := setupLifecycleTestDB(t)
-	store := &fakeDocumentFileStore{file: domain.File{ID: "file-9", MimeType: "image/png", Size: int64(len(pngImage))}}
+	store := &fakeDocumentFileStore{file: domain.File{ID: "file-9", MimeType: "image/png", Size: int64(len(pngImageConst))}}
 	provider := &fakeTextOCR{text: "TOTAL 450.00"}
 	r := lifecycleRouterWith(db, store, provider)
 
-	rr := receiptRequest(t, r, pngImage, "t-lc", "drv-1")
+	rr := receiptRequest(t, r, []byte(pngImageConst), "t-lc", "drv-1")
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 
 	var resp map[string]string
