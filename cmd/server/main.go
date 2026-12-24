@@ -42,6 +42,7 @@ import (
 	dbmigr "transport-app/db"
 	"transport-app/internal/auth"
 	"transport-app/internal/config"
+	contactapp "transport-app/internal/contact/application"
 	dispatchapp "transport-app/internal/dispatch/application"
 	dispatchweb "transport-app/internal/dispatch/presentation/web/handlers"
 	"transport-app/internal/domain"
@@ -804,6 +805,7 @@ func run() error {
 	}
 	fcmService := fcmnotifications.NewFCMService(database, fcmConfig, logger)
 	fcmService.SubscribeEvents(eventBus)
+	notifSvc.SetPushProvider(fcmService)
 
 	// Comm Event Subscriber: automatically queues transactional emails (invoices, POD receipts, auth)
 	commSubscriber := comm.NewEventSubscriber(database, logger).WithPublicBaseURL(cfg.PublicBaseURL)
@@ -931,7 +933,17 @@ func run() error {
 	}
 	integrationHandler := integration.NewHandler(integration.LoadConfig(), authSvc, database)
 	driverAppSvc := driverApp.NewDriverAppService(database)
-	driverLifecycleAPIHandler := driverAPIHandlers.NewDriverLifecycleAPIHandler(driverAppSvc)
+	// One OCR client for every receipt path: kharcha verification (S8) and the
+	// driver receipt-OCR upload endpoint share the same provider config.
+	ocrClient := intOCR.NewClient(intOCR.Config{
+		Provider:               cfg.OCRProvider,
+		HTTPURL:                cfg.OCRHTTPURL,
+		HTTPKey:                cfg.OCRHTTPKey,
+		AlibabaRegionID:        cfg.OCRAlibabaRegionID,
+		AlibabaAccessKeyID:     cfg.OCRAlibabaAccessKeyID,
+		AlibabaAccessKeySecret: cfg.OCRAlibabaAccessKeySecret,
+	}, logger)
+	driverLifecycleAPIHandler := driverAPIHandlers.NewDriverLifecycleAPIHandler(driverAppSvc, services.Files, contactapp.NewService(database), ocrClient)
 	customerRepo := customerSQL.NewSQLCustomerRepository(database)
 	customerAppSvc := customerApp.NewCustomerAppService(customerRepo, idGen)
 	customerAPIHandler := customerAPIHandlers.NewCustomerHandler(customerAppSvc)
@@ -1472,6 +1484,11 @@ func run() error {
 		r.Get("/api/v1/drivers/me/issues", app.Drivers.ListMyIssues)
 		r.Post("/api/v1/drivers/me/issues", app.Drivers.ReportIssue)
 		r.Post("/api/v1/trips/{id}/deliver-pod", app.Kharcha.DeliverWithPOD)
+		// E-Way Bill for the driver's own trip (mobile EWB surface). The web
+		// /trips/{id}/ewaybill page needs ewaybill:read, which drivers do not
+		// hold; this mount uses trips:read and self-scopes inside the handler.
+		r.With(middleware.ResourcePermission(authSvc, "trips", "read")).
+			Get("/api/v1/trips/{id}/ewaybill", app.EWayBill.GetForTripDriver)
 		r.With(middleware.ResourcePermission(authSvc, "trips", "update")).Post("/api/v1/driver/trips/{id}/stops/{stopId}/pod", app.Trips.SubmitStopPOD)
 		r.With(middleware.ResourcePermission(authSvc, "trips", "update")).Post("/api/v1/trips/{id}/stops/{stopId}/pod", app.Trips.SubmitStopPOD)
 		// Multistop reach/complete over the Bearer API: the mobile app posts
@@ -1560,21 +1577,34 @@ func run() error {
 		})
 		// Spec 22 S8 — kharcha verification: async verifier off the bus +
 		// on-demand OCR + flagged queue API.
-		kharchaVerifier := service.NewKharchaVerifyService(database, logger,
-			intOCR.NewClient(intOCR.Config{
-				Provider:               cfg.OCRProvider,
-				HTTPURL:                cfg.OCRHTTPURL,
-				HTTPKey:                cfg.OCRHTTPKey,
-				AlibabaRegionID:        cfg.OCRAlibabaRegionID,
-				AlibabaAccessKeyID:     cfg.OCRAlibabaAccessKeyID,
-				AlibabaAccessKeySecret: cfg.OCRAlibabaAccessKeySecret,
-			}, logger))
+		kharchaVerifier := service.NewKharchaVerifyService(database, logger, ocrClient)
 		kharchaVerifier.SubscribeExpenseCreated(eventBus)
 		kharchaVerifyHandlers := handlers.NewKharchaVerifyHandlers(app, kharchaVerifier)
 		r.With(middleware.RequirePermission(authSvc, "trips", "update")).
 			Post("/api/expenses/{id}/ocr", kharchaVerifyHandlers.OCRExtract)
 		r.With(middleware.RequirePermission(authSvc, "kharcha", "approve")).
 			Get("/api/expenses/flagged", kharchaVerifyHandlers.FlaggedQueue)
+
+		// JSON APIs split out of the web RequireAuth redirect group so Bearer
+		// token clients work and unauthenticated calls get 401 JSON, not 303 /login.
+		if app.Accounting != nil {
+			r.With(featureGate("accounting_sync")).Group(app.Accounting.Mount)
+		}
+		if app.SAP != nil {
+			r.With(featureGate("accounting_sync")).Group(app.SAP.MountAPI)
+		}
+		if app.Settlements != nil {
+			app.Settlements.MountAPI(r)
+		}
+		if app.Documents != nil {
+			app.Documents.Mount(r)
+		}
+		if app.FilesAPI != nil {
+			app.FilesAPI.Mount(r)
+		}
+		if app.Compliance != nil {
+			app.Compliance.MountAPI(r)
+		}
 
 		// ── Dynamic Email Provider Pool (zero-cost relay optimization) ──
 		// Brevo 9k + Resend 3k with quota-aware failover; admin can switch
@@ -2147,27 +2177,18 @@ func run() error {
 			if app.FASTag != nil {
 				r.With(featureGate("fastag")).Group(app.FASTag.Mount)
 			}
-			if app.Accounting != nil {
-				r.With(featureGate("accounting_sync")).Group(app.Accounting.Mount)
-			}
 			if app.SAP != nil {
-				r.With(featureGate("accounting_sync")).Group(app.SAP.Mount)
+				r.With(featureGate("accounting_sync")).Group(app.SAP.MountWeb)
 			}
 			if app.Settlements != nil {
-				app.Settlements.Mount(r)
+				app.Settlements.MountWeb(r)
 			}
 			// Driver payroll console (attendance, tripsheet, salary, budgets).
 			if app.Payroll != nil {
 				r.Route("/payroll", app.Payroll.Routes)
 			}
-			if app.Documents != nil {
-				app.Documents.Mount(r)
-			}
-			if app.FilesAPI != nil {
-				app.FilesAPI.Mount(r)
-			}
 			if app.Compliance != nil {
-				app.Compliance.Mount(r)
+				app.Compliance.MountWeb(r)
 			}
 
 			// AI Operations Assistant

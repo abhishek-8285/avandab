@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Modal, TextInput, StatusBar } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Modal, TextInput, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
+import Constants from 'expo-constants';
 import { Colors, Radius, Spacing, FontSize} from '../constants/theme';
 import { getApiBaseURL } from '../constants/network';
-import { useAuthStore } from '../stores/authStore';
+import { apiFetch } from '../services/apiClient';
+import { canUseManagerMode, useAuthStore } from '../stores/authStore';
 import { useLanguageStore } from '../stores/languageStore';
-import { MQTT } from '../services/mqtt';
+import { confirm, notify } from '../stores/noticeStore';
 import { BackgroundGPS } from '../services/backgroundLocation';
 import { VoiceAnnouncement } from '../services/voiceAnnouncement';
 import { NotificationService } from '../services/notificationService';
@@ -23,6 +24,10 @@ interface DriverProfile {
 
 interface ProfileScreenProps {
   onBack: () => void;
+  onSignOut: () => void;
+  onOpenDocumentVault: () => void;
+  onOpenSupport: () => void;
+  onOpenIssues?: () => void;
 }
 
 const LANGUAGES: { code: SupportedLocale; label: string; native: string }[] = [
@@ -35,14 +40,11 @@ const LANGUAGES: { code: SupportedLocale; label: string; native: string }[] = [
   { code: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
 ];
 
-export function ProfileScreen({ onBack }: ProfileScreenProps) {
-  const { token, user, logout } = useAuthStore();
+export function ProfileScreen({ onBack, onSignOut, onOpenDocumentVault, onOpenSupport, onOpenIssues }: ProfileScreenProps) {
+  const { token, user } = useAuthStore();
   const { locale, setLanguage } = useLanguageStore();
-  const intlTag = `${locale}-IN`;
-  const intlDate = (y: number, m: number) =>
-    new Intl.DateTimeFormat(intlTag, { month: 'short', year: 'numeric' }).format(new Date(y, m, 1));
   const [profile, setProfile] = useState<DriverProfile | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [bgGpsOn, setBgGpsOn] = useState(true);
   const [voiceOn, setVoiceOn] = useState(VoiceAnnouncement.isEnabled());
   const [dutyStatus, setDutyStatus] = useState<'available' | 'break' | 'inactive'>('available');
@@ -53,15 +55,8 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
   const [showDutyModal, setShowDutyModal] = useState(false);
   const [newPhone, setNewPhone] = useState('');
   const [phoneReason, setPhoneReason] = useState('');
-  const [phoneSubmitted, setPhoneSubmitted] = useState(false);
 
   // Document states
-  const [documents, setDocuments] = useState([
-    { id: 'dl', key: 'docs.dl', defaultTitle: 'Driving License', status: 'VALID', expiry: `Exp: ${intlDate(2028, 11)}`, warning: false },
-    { id: 'insurance', key: 'docs.insurance', defaultTitle: 'Vehicle Insurance', status: 'EXPIRING_SOON', expiry: new Intl.RelativeTimeFormat(intlTag, { numeric: 'auto' }).format(15, 'day'), warning: true },
-    { id: 'fitness', key: 'docs.fitness', defaultTitle: 'Fitness Certificate', status: 'VALID', expiry: `Exp: ${intlDate(2027, 7)}`, warning: false },
-    { id: 'puc', key: 'docs.puc', defaultTitle: 'PUC Certificate', status: 'VALID', expiry: `Exp: ${intlDate(2026, 10)}`, warning: false },
-  ]);
 
   useEffect(() => {
     let alive = true;
@@ -69,7 +64,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 2500);
-        const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me`, {
+        const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           signal: controller.signal,
         });
@@ -107,7 +102,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
     setDutyStatus(newStatus);
     setShowDutyModal(false);
     try {
-      await fetch(`${getApiBaseURL()}/api/v1/drivers/me/status`, {
+      await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/status`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -122,57 +117,30 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
 
   const handlePhoneRequestSubmit = () => {
     if (!newPhone || newPhone.length < 10) {
-      Alert.alert('Error', 'Please enter a valid 10-digit mobile number.');
+      notify({
+        title: 'Error',
+        message: 'Please enter a valid 10-digit mobile number.',
+        tone: 'warning',
+      });
       return;
     }
-    setPhoneSubmitted(true);
-    setTimeout(() => {
-      setShowPhoneModal(false);
-      setPhoneSubmitted(false);
-      setNewPhone('');
-      setPhoneReason('');
-      Alert.alert(
-        'Request Submitted',
-        'Your mobile number update request has been sent for dispatch verification.'
-      );
-    }, 800);
-  };
-
-  const handleDocumentReupload = async (docId: string, docTitle: string) => {
-    try {
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.7,
-        allowsEditing: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        setDocuments((prev) =>
-          prev.map((d) => (d.id === docId ? { ...d, status: 'UNDER_REVIEW', expiry: t('docs.under_review', 'Under Verification', locale), warning: false } : d))
-        );
-        Alert.alert('Document Received', `${docTitle} uploaded successfully.`);
-      }
-    } catch {
-      // Fallback
-      setDocuments((prev) =>
-        prev.map((d) => (d.id === docId ? { ...d, status: 'UNDER_REVIEW', expiry: t('docs.under_review', 'Under Verification', locale), warning: false } : d))
-      );
-      Alert.alert('Document Received', `${docTitle} uploaded successfully.`);
-    }
+    setShowPhoneModal(false);
+    setNewPhone('');
+    setPhoneReason('');
+    // No self-service phone-change API exists: support verifies and updates it.
+    onOpenSupport();
   };
 
   const handleSignOut = () => {
-    Alert.alert(t('profile.sign_out', 'Sign Out', locale), 'End session on this device?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: () => {
-          MQTT.disconnect();
-          BackgroundGPS.stop();
-          logout();
-        },
-      },
-    ]);
+    void confirm({
+      title: t('profile.sign_out', 'Sign Out', locale),
+      message: 'End session on this device?',
+      confirmLabel: 'Sign Out',
+      cancelLabel: 'Cancel',
+      destructive: true,
+    }).then((ok) => {
+      if (ok) onSignOut();
+    });
   };
 
   const displayName = profile?.name || user?.name || 'Driver';
@@ -252,7 +220,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                 </View>
                 <View style={styles.rowContent}>
                   <Text style={styles.rowLabel}>{t('profile.driver_id', 'Driver ID', locale)}</Text>
-                  <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">{profile?.driver_id || user?.driverId || user?.id || 'DRV-F6F19B'}</Text>
+                  <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">{profile?.driver_id || user?.driverId || user?.id || '—'}</Text>
                 </View>
               </View>
 
@@ -298,41 +266,71 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
             </View>
 
             <View style={styles.card}>
-              {documents.map((doc, idx) => {
-                const docTitle = t(doc.key, doc.defaultTitle, locale);
-                return (
-                  <React.Fragment key={doc.id}>
-                    {idx > 0 && <View style={styles.divider} />}
-                    <View style={styles.docRow}>
-                      <View style={[styles.docIconBox, doc.warning ? styles.docIconWarning : styles.docIconValid]}>
-                        <MaterialCommunityIcons 
-                          name={doc.status === 'UNDER_REVIEW' ? 'clock-outline' : doc.warning ? 'alert' : 'check-decagram'} 
-                          size={20} 
-                          color={doc.status === 'UNDER_REVIEW' ? Colors.info : doc.warning ? Colors.warningText : Colors.primary} 
-                          accessible={false}
-                        />
-                      </View>
-                      <View style={styles.docContent}>
-                        <Text style={styles.docTitle} numberOfLines={1} ellipsizeMode="tail">{docTitle}</Text>
-                        <Text style={[styles.docExpiry, doc.warning && styles.docExpiryWarning]} numberOfLines={1} ellipsizeMode="tail">{doc.expiry}</Text>
-                      </View>
-                      <TouchableOpacity 
-                        style={[styles.renewBtn, doc.warning ? styles.renewBtnWarning : styles.renewBtnOutline]}
-                        onPress={() => handleDocumentReupload(doc.id, docTitle)}
-                        activeOpacity={0.8}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${docTitle}: ${doc.warning ? t('docs.renew', 'RENEW', locale) : t('docs.update', 'UPDATE', locale)}`}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <MaterialCommunityIcons name="camera-plus" size={14} color={doc.warning ? Colors.textOnPrimary : Colors.primary} accessible={false} />
-                        <Text style={[styles.renewBtnText, doc.warning ? styles.renewBtnTextWarning : styles.renewBtnTextOutline]}>
-                          {doc.warning ? t('docs.renew', 'RENEW', locale) : t('docs.update', 'UPDATE', locale)}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </React.Fragment>
-                );
-              })}
+              <TouchableOpacity
+                style={styles.interactiveRow}
+                onPress={() => onOpenDocumentVault()}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t('docs.vault_title', 'Document Vault', locale)}
+              >
+                <View style={styles.rowIconBox}>
+                  <MaterialCommunityIcons name="folder-account-outline" size={20} color={Colors.primary} accessible={false} />
+                </View>
+                <View style={styles.rowContent}>
+                  <Text style={styles.rowLabel}>{t('docs.vault_title', 'Document Vault', locale)}</Text>
+                  <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">
+                    {t('docs.vault_sub', 'Licence, insurance, RC, permit and more', locale)}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={Colors.textMuted} accessible={false} />
+              </TouchableOpacity>
+            </View>
+
+            {/* 3. Help & Support */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionHeaderText}>{t('section.support', 'HELP & SUPPORT', locale)}</Text>
+            </View>
+
+            <View style={styles.card}>
+              <TouchableOpacity
+                style={styles.interactiveRow}
+                onPress={() => onOpenSupport()}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t('support.title', 'Help & Support', locale)}
+              >
+                <View style={styles.rowIconBox}>
+                  <MaterialCommunityIcons name="headset" size={20} color={Colors.primary} accessible={false} />
+                </View>
+                <View style={styles.rowContent}>
+                  <Text style={styles.rowLabel}>{t('support.title', 'Help & Support', locale)}</Text>
+                  <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">
+                    {t('support.subtitle', 'Raise a request and track its status', locale)}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={Colors.textMuted} accessible={false} />
+              </TouchableOpacity>
+
+              <View style={styles.divider} />
+
+              <TouchableOpacity
+                style={styles.interactiveRow}
+                onPress={() => onOpenIssues && onOpenIssues()}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t('support.report_issue', 'Report an Issue', locale)}
+              >
+                <View style={styles.rowIconBox}>
+                  <MaterialCommunityIcons name="alert-circle-outline" size={20} color={Colors.primary} accessible={false} />
+                </View>
+                <View style={styles.rowContent}>
+                  <Text style={styles.rowLabel}>{t('support.report_issue', 'Report an Issue', locale)}</Text>
+                  <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">
+                    {t('support.report_issue_sub', 'Vehicle, cargo or road issue with photo', locale)}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={Colors.textMuted} accessible={false} />
+              </TouchableOpacity>
             </View>
 
             {/* 3. Language & GPS Preferences */}
@@ -355,7 +353,11 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                 <View style={styles.rowContent}>
                   <Text style={styles.rowLabel}>{t('settings.language', 'App Language', locale)}</Text>
                   <Text style={styles.rowValue} numberOfLines={1} ellipsizeMode="tail">
-                    {LANGUAGES.find((l) => l.code === locale)?.native || 'हिन्दी'} ({LANGUAGES.find((l) => l.code === locale)?.label})
+                    {(() => {
+                      const lang = LANGUAGES.find((l) => l.code === locale);
+                      if (!lang) return 'हिन्दी';
+                      return lang.native === lang.label ? lang.native : `${lang.native} (${lang.label})`;
+                    })()}
                   </Text>
                 </View>
                 <View style={styles.changeBadge}>
@@ -379,9 +381,11 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                   <MaterialCommunityIcons name={voiceOn ? "volume-high" : "volume-off"} size={20} color={voiceOn ? Colors.primary : Colors.textSecondary} />
                 </View>
                 <View style={styles.rowContent}>
-                  <Text style={styles.rowLabel}>Vernacular Voice Announcements</Text>
+                  <Text style={styles.rowLabel}>{t('settings.voice_title', 'Vernacular Voice Announcements', locale)}</Text>
                   <Text style={[styles.rowValue, { color: voiceOn ? Colors.success : Colors.textSecondary }]}>
-                    {voiceOn ? `ENABLED (${(LANGUAGES.find((l) => l.code === locale)?.label || 'Hindi')})` : 'MUTED'}
+                    {voiceOn
+                      ? `${t('settings.voice_on', 'ENABLED', locale)} (${(LANGUAGES.find((l) => l.code === locale)?.label || 'Hindi')})`
+                      : t('settings.voice_off', 'MUTED', locale)}
                   </Text>
                 </View>
                 <View style={[styles.changeBadge, { backgroundColor: voiceOn ? Colors.primarySubtle : Colors.borderLight }]}>
@@ -402,10 +406,11 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                     destination: 'Dev destination',
                     advanceAmount: 5000,
                   }).catch(() => {});
-                  Alert.alert(
-                    '🔔 Test Alert Fired!',
-                    'Playing spoken voice announcement in your language and pushed system notification bar banner.'
-                  );
+                  notify({
+                    title: t('settings.test_alert_title', 'Test Alert Fired!', locale),
+                    message: t('settings.test_alert_body', 'Playing spoken voice announcement in your language and pushed system notification bar banner.', locale),
+                    tone: 'info',
+                  });
                 }}
                 activeOpacity={0.8}
               >
@@ -413,11 +418,11 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                   <MaterialCommunityIcons name="bell-ring" size={20} color={Colors.primary} />
                 </View>
                 <View style={styles.rowContent}>
-                  <Text style={[styles.rowLabel, { color: Colors.primary, fontWeight: '800' }]}>Test Notification & Voice</Text>
-                  <Text style={styles.rowValue}>Tap to trigger live alert sound & speech</Text>
+                  <Text style={[styles.rowLabel, { color: Colors.primary, fontWeight: '800' }]}>{t('settings.test_notification', 'Test Notification & Voice', locale)}</Text>
+                  <Text style={styles.rowValue}>{t('settings.test_notification_sub', 'Tap to trigger live alert sound & speech', locale)}</Text>
                 </View>
                 <View style={[styles.changeBadge, { backgroundColor: Colors.primary }]}>
-                  <Text style={[styles.changeBadgeText, { color: Colors.textOnPrimary }]}>PLAY</Text>
+                  <Text style={[styles.changeBadgeText, { color: Colors.textOnPrimary }]}>{t('settings.test_notification_play', 'PLAY', locale)}</Text>
                 </View>
               </TouchableOpacity>
               )}
@@ -438,8 +443,8 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
               </View>
             </View>
 
-            {/* Manager Mode Switch for Admins/Dispatchers/Managers */}
-            {user?.role && ['admin', 'dispatcher', 'manager', 'owner'].includes(user.role.toLowerCase()) ? (
+            {/* Manager Mode Switch for roles that can use the cockpit */}
+            {canUseManagerMode(user?.role) ? (
               <TouchableOpacity
                 style={styles.managerModeBtn}
                 onPress={() => {
@@ -460,7 +465,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
               <Text style={styles.signOutText}>{t('profile.sign_out', 'SIGN OUT OF DEVICE', locale)}</Text>
             </TouchableOpacity>
 
-            <Text style={styles.version}>Avandab Fleet Pro · v1788090115</Text>
+            <Text style={styles.version}>Avandab Fleet Pro · v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
           </>
         )}
       </ScrollView>
@@ -471,7 +476,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>भाषा चुनें / Select Language</Text>
-              <TouchableOpacity onPress={() => setShowLangModal(false)}>
+              <TouchableOpacity onPress={() => setShowLangModal(false)} accessibilityRole="button" accessibilityLabel="Close language picker">
                 <MaterialCommunityIcons name="close" size={24} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -500,7 +505,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{t('profile.phone', 'Mobile Phone', locale)}: {t('profile.edit', 'Change', locale)}</Text>
-              <TouchableOpacity onPress={() => setShowPhoneModal(false)}>
+              <TouchableOpacity onPress={() => setShowPhoneModal(false)} accessibilityRole="button" accessibilityLabel="Close phone update">
                 <MaterialCommunityIcons name="close" size={24} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -526,13 +531,8 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
             <TouchableOpacity 
               style={styles.modalSubmitBtn} 
               onPress={handlePhoneRequestSubmit}
-              disabled={phoneSubmitted}
             >
-              {phoneSubmitted ? (
-                <ActivityIndicator color={Colors.textOnPrimary} />
-              ) : (
-                <Text style={styles.modalSubmitText}>Submit for Verification</Text>
-              )}
+              <Text style={styles.modalSubmitText}>Request via Support</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -544,7 +544,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Update Duty Status</Text>
-              <TouchableOpacity onPress={() => setShowDutyModal(false)}>
+              <TouchableOpacity onPress={() => setShowDutyModal(false)} accessibilityRole="button" accessibilityLabel="Close duty status">
                 <MaterialCommunityIcons name="close" size={24} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -555,7 +555,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
             >
               <View style={[styles.statusDot, styles.dotGreen]} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.dutyOptionTitle}>🟢 {t('duty.available', 'ON DUTY', locale)}</Text>
+                <Text style={styles.dutyOptionTitle}>{t('duty.available', 'ON DUTY', locale)}</Text>
                 <Text style={styles.dutyOptionSub}>{t('duty.available_desc', 'Ready to accept new dispatches', locale)}</Text>
               </View>
             </TouchableOpacity>
@@ -566,7 +566,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
             >
               <View style={[styles.statusDot, styles.dotYellow]} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.dutyOptionTitle}>🟡 {t('duty.break', 'ON BREAK', locale)}</Text>
+                <Text style={styles.dutyOptionTitle}>{t('duty.break', 'ON BREAK', locale)}</Text>
                 <Text style={styles.dutyOptionSub}>{t('duty.break_desc', 'Paused for rest or meal', locale)}</Text>
               </View>
             </TouchableOpacity>
@@ -577,7 +577,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
             >
               <View style={[styles.statusDot, styles.dotRed]} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.dutyOptionTitle}>🔴 {t('duty.inactive', 'OFF DUTY', locale)}</Text>
+                <Text style={styles.dutyOptionTitle}>{t('duty.inactive', 'OFF DUTY', locale)}</Text>
                 <Text style={styles.dutyOptionSub}>{t('duty.inactive_desc', 'Shift ended / Not available', locale)}</Text>
               </View>
             </TouchableOpacity>
@@ -619,7 +619,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: FontSize.body,
-    color: Colors.primary,
+    color: Colors.textOnChromeMuted,
     fontWeight: '600',
   },
   body: {

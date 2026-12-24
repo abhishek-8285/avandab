@@ -8,7 +8,6 @@ import {
   StatusBar,
   TextInput,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,11 +15,14 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as Location from 'expo-location';
-import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
+import { Colors, FontSize} from '../constants/theme';
 import { t } from '../i18n';
 import { useLanguageStore } from '../stores/languageStore';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from '../services/apiClient';
+import { filePart } from '../services/formDataFile';
 import { useAuthStore } from '../stores/authStore';
+import { notify } from '../stores/noticeStore';
 import { OfflineQueue } from '../services/offlineQueue';
 
 // react-native-signature-canvas is WebView based; fallback to placeholder if not installed in test
@@ -71,6 +73,7 @@ export function DeliveryVerificationScreen({
   const [activeTab, setActiveTab] = useState<VerificationTab>('PHOTO');
   const [consigneeName, setConsigneeName] = useState(initialConsigneeName);
   const [consigneePhone, setConsigneePhone] = useState(initialConsigneePhone);
+  const hasPrefill = !!(initialConsigneeName.trim() || initialConsigneePhone.trim());
   const [otp, setOtp] = useState('');
   // Chip selection stores stable keys; English canonicals go to the server
   // as notes while the driver sees translated labels.
@@ -90,6 +93,7 @@ export function DeliveryVerificationScreen({
     gate: 'Verified by Gate',
     payment: 'Payment Received',
   };
+
 
   const toggleChip = (chip: string) => {
     if (selectedChips.includes(chip)) {
@@ -119,7 +123,11 @@ export function DeliveryVerificationScreen({
         setCapturedPhoto(compressedUri);
         setCameraActive(false);
       } catch {
-        Alert.alert(t('delivery.alert_cam', 'Camera Error', locale), t('delivery.alert_cam_body', 'Failed to capture photo proof.', locale));
+        notify({
+          title: t('delivery.alert_cam', 'Camera Error', locale),
+          message: t('delivery.alert_cam_body', 'Failed to capture photo proof.', locale),
+          tone: 'danger',
+        });
       }
     }
   };
@@ -147,23 +155,29 @@ export function DeliveryVerificationScreen({
 
   const submit = async () => {
     if (!tripId) {
-      Alert.alert(t('delivery.alert_no_trip', 'No Trip Selected', locale), t('delivery.alert_no_trip_body', 'Open a trip from the trip list before submitting proof of delivery.', locale));
+      notify({
+        title: t('delivery.alert_no_trip', 'No Trip Selected', locale),
+        message: t('delivery.alert_no_trip_body', 'Open a trip from the trip list before submitting proof of delivery.', locale),
+        tone: 'warning',
+      });
       return;
     }
 
     if (!consigneeName.trim()) {
-      Alert.alert(
-        t('delivery.alert_consignee', 'Receiver Name Required', locale),
-        t('delivery.alert_consignee_body', 'Enter the name of the person receiving the goods — it is part of the proof of delivery.', locale)
-      );
+      notify({
+        title: t('delivery.alert_consignee', 'Receiver Name Required', locale),
+        message: t('delivery.alert_consignee_body', 'Enter the name of the person receiving the goods — it is part of the proof of delivery.', locale),
+        tone: 'warning',
+      });
       return;
     }
 
     if (!capturedPhoto && !otp.trim() && !signatureData) {
-      Alert.alert(
-        t('delivery.alert_proof', 'Proof Required', locale),
-        t('delivery.alert_proof_body', 'Please snap a photo of the stamped POD/LR, enter the receiver OTP, or capture a signature.', locale)
-      );
+      notify({
+        title: t('delivery.alert_proof', 'Proof Required', locale),
+        message: t('delivery.alert_proof_body', 'Please snap a photo of the stamped POD/LR, enter the receiver OTP, or capture a signature.', locale),
+        tone: 'warning',
+      });
       return;
     }
 
@@ -185,11 +199,7 @@ export function DeliveryVerificationScreen({
       form.append('notes', combinedNotes);
     }
     if (capturedPhoto) {
-      form.append('pod_photo', {
-        uri: capturedPhoto,
-        name: 'pod.jpg',
-        type: 'image/jpeg',
-      } as any);
+      form.append('pod_photo', await filePart(capturedPhoto));
     }
     if (signatureData) {
       form.append('pod_signature_data', signatureData);
@@ -223,7 +233,7 @@ export function DeliveryVerificationScreen({
         ? `${getApiBaseURL()}/api/v1/trips/${tripId}/stops/${stopId}/pod`
         : `${getApiBaseURL()}/api/v1/trips/${tripId}/deliver-pod`;
 
-      const res = await fetch(targetUrl, {
+      const res = await apiFetch(targetUrl, {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -242,9 +252,8 @@ export function DeliveryVerificationScreen({
       const msg = stopId
         ? t('delivery.alert_pod_ok', 'Proof of delivery recorded successfully!', locale)
         : `${t('delivery.trip_word', 'Trip', locale)} ${json.trip_number || tripId} ${t('delivery.completed_msg', 'completed & marked delivered!', locale)}`;
-      Alert.alert(title, msg, [
-        { text: t('common.ok', 'OK', locale), onPress: onComplete },
-      ]);
+      notify({ title, message: msg, tone: 'success' });
+      onComplete();
     } catch {
       await OfflineQueue.enqueuePOD(tripId, {
         stop_id: stopId || null,
@@ -261,9 +270,12 @@ export function DeliveryVerificationScreen({
         damage_qty: isNaN(damageVal) ? null : damageVal,
         refusal_reason: refusalReason.trim() || null,
       });
-      Alert.alert(t('delivery.saved_offline', 'Saved Offline', locale), t('delivery.offline_body', 'Delivery proof queued in offline storage. Will sync when back online.', locale), [
-        { text: t('common.ok', 'OK', locale), onPress: onComplete },
-      ]);
+      notify({
+        title: t('delivery.saved_offline', 'Saved Offline', locale),
+        message: t('delivery.offline_body', 'Delivery proof queued in offline storage. Will sync when back online.', locale),
+        tone: 'warning',
+      });
+      onComplete();
     } finally {
       setSubmitting(false);
     }
@@ -321,7 +333,7 @@ export function DeliveryVerificationScreen({
               <View style={styles.cameraOverlay}>
                 <View style={styles.scannerFrame} />
                 <Text style={styles.cameraGuideText}>{t('delivery.cam_guide', 'ALIGN STAMPED BILTY / GATE PASS IN FRAME', locale)}</Text>
-                <TouchableOpacity style={styles.captureBtn} onPress={takePhoto} accessibilityRole="button" accessibilityLabel={t('delivery.a11y_capture', 'Capture photo proof', locale)}>
+                <TouchableOpacity style={[styles.captureBtn, { bottom: 30 + insets.bottom }]} onPress={takePhoto} accessibilityRole="button" accessibilityLabel={t('delivery.a11y_capture', 'Capture photo proof', locale)}>
                   <View style={styles.captureInnerCircle} />
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.closeCameraBtn} onPress={() => setCameraActive(false)} accessibilityRole="button" accessibilityLabel={t('delivery.a11y_cancel_cam', 'Cancel camera', locale)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -343,7 +355,7 @@ export function DeliveryVerificationScreen({
             <SignaturePad
               ref={signatureRef}
               onOK={handleSignatureOK}
-              onEmpty={() => Alert.alert(t('delivery.sign_empty_title', 'Empty Signature', locale), t('delivery.sign_empty_body', 'Please sign above.', locale))}
+              onEmpty={() => notify({ title: t('delivery.sign_empty_title', 'Empty Signature', locale), message: t('delivery.sign_empty_body', 'Please sign above.', locale), tone: 'warning' })}
               descriptionText={t('delivery.sign_desc', 'Receiver: Sign with finger above', locale)}
               clearText={t('delivery.sign_clear', 'Clear', locale)}
               confirmText={t('delivery.sign_done', 'Done', locale)}
@@ -352,7 +364,7 @@ export function DeliveryVerificationScreen({
           ) : (
             <View style={styles.signatureFallback}>
               <Text style={{ color: Colors.textSecondary, textAlign: 'center' }}>
-                Signature pad ready. Tap Done to save.
+                {t('delivery.sign_unavailable', 'Signature capture is unavailable on this device.', locale)}
               </Text>
             </View>
           )}
@@ -384,20 +396,39 @@ export function DeliveryVerificationScreen({
                 <MaterialCommunityIcons name="factory" size={14} color={Colors.primary} accessible={false} />
                 <Text style={styles.receivingBadgeText}>{t('delivery.dest_consignee', 'DESTINATION CONSIGNEE', locale)}</Text>
               </View>
-              <Text style={styles.autoFilledTag}>{t('delivery.auto_verified', '✓ AUTO-VERIFIED', locale)}</Text>
+              <Text style={styles.autoFilledTag}>
+                {hasPrefill
+                  ? t('delivery.auto_verified', 'AUTO-VERIFIED', locale)
+                  : t('delivery.manual_entry', 'MANUAL ENTRY', locale)}
+              </Text>
             </View>
-            <Text style={styles.consigneeNameText} numberOfLines={1} ellipsizeMode="tail">{consigneeName.trim() || '—'}</Text>
-            <Text style={styles.consigneeSubText} numberOfLines={2} ellipsizeMode="tail">{t('delivery.consignee_hint', 'Enter consignee details below — nothing is pre-filled.', locale)}</Text>
+            <TextInput
+              style={styles.textInput}
+              value={consigneeName}
+              onChangeText={setConsigneeName}
+              placeholder={t('delivery.consignee_name', 'Consignee Name', locale)}
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel={t('delivery.consignee_name', 'Consignee Name', locale)}
+            />
+            <TextInput
+              style={[styles.textInput, { marginTop: 8 }]}
+              value={consigneePhone}
+              onChangeText={setConsigneePhone}
+              placeholder={t('delivery.consignee_phone', 'Phone Number', locale)}
+              placeholderTextColor={Colors.textMuted}
+              keyboardType="phone-pad"
+              accessibilityLabel={t('delivery.consignee_phone', 'Phone Number', locale)}
+            />
             <View style={styles.divider} />
             <View style={styles.metaRow}>
-              <Text style={styles.metaText} numberOfLines={1} ellipsizeMode="tail">{t('delivery.cargo_hint', '📦 Cargo details appear here once entered.', locale)}</Text>
-              <Text style={styles.metaText} numberOfLines={1} ellipsizeMode="tail">{t('delivery.ewb_hint', '📄 E-way bill appears here once entered.', locale)}</Text>
+              <Text style={styles.metaText}>{t('delivery.cargo_hint', 'Cargo details appear here once entered.', locale)}</Text>
+              <Text style={styles.metaText}>{t('delivery.ewb_hint', 'E-way bill appears here once entered.', locale)}</Text>
             </View>
           </View>
 
           {/* Verification Method Tabs */}
           <Text style={styles.sectionTitle}>{t('delivery.choose_method', 'CHOOSE 1 PROOF METHOD', locale)}</Text>
-          <View style={styles.tabsRow}>
+          <View style={styles.tabsRow} accessibilityRole="radiogroup">
             <TouchableOpacity
               style={[styles.tabBtn, activeTab === 'PHOTO' && styles.tabBtnActive]}
               onPress={() => setActiveTab('PHOTO')}
@@ -413,7 +444,7 @@ export function DeliveryVerificationScreen({
                 accessible={false}
               />
               <Text style={[styles.tabText, activeTab === 'PHOTO' && styles.tabTextActive]}>
-                {t('delivery.tab_photo', '📸 Photo Bilty', locale)}
+                {t('delivery.tab_photo', 'Photo Bilty', locale)}
               </Text>
               {capturedPhoto && <View style={styles.tabDoneDot} />}
             </TouchableOpacity>
@@ -433,7 +464,7 @@ export function DeliveryVerificationScreen({
                 accessible={false}
               />
               <Text style={[styles.tabText, activeTab === 'OTP' && styles.tabTextActive]}>
-                {t('delivery.tab_otp', '🔢 4-Digit OTP', locale)}
+                {t('delivery.tab_otp', '4-Digit OTP', locale)}
               </Text>
               {otp.length >= 4 && <View style={styles.tabDoneDot} />}
             </TouchableOpacity>
@@ -453,7 +484,7 @@ export function DeliveryVerificationScreen({
                 accessible={false}
               />
               <Text style={[styles.tabText, activeTab === 'SIGN' && styles.tabTextActive]}>
-                {t('delivery.tab_sign', '✍️ Screen Sign', locale)}
+                {t('delivery.tab_sign', 'Screen Sign', locale)}
               </Text>
               {signatureData && <View style={styles.tabDoneDot} />}
             </TouchableOpacity>
@@ -612,7 +643,7 @@ export function DeliveryVerificationScreen({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <MaterialCommunityIcons name="alert-circle-outline" size={16} color={Colors.warningText} accessible={false} />
               <Text style={styles.exceptionToggleText}>
-                {showExceptions ? t('delivery.exc_hide', 'Hide Cargo Issues', locale) : t('delivery.exc_show', '⚠️ Report Cargo Shortage or Damage (Optional)', locale)}
+                {showExceptions ? t('delivery.exc_hide', 'Hide Cargo Issues', locale) : t('delivery.exc_show', 'Report Cargo Shortage or Damage (Optional)', locale)}
               </Text>
             </View>
             <MaterialCommunityIcons
@@ -670,6 +701,7 @@ export function DeliveryVerificationScreen({
             disabled={submitting}
             accessibilityRole="button"
             accessibilityLabel={t('delivery.a11y_confirm', 'Confirm delivery and close trip', locale)}
+            accessibilityState={{ disabled: submitting, busy: submitting }}
           >
             {submitting ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -827,8 +859,8 @@ const styles = StyleSheet.create({
     marginVertical: 10,
   },
   metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
+    gap: 2,
   },
   metaText: {
     fontSize: FontSize.label,

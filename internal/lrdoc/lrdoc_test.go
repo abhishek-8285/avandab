@@ -312,3 +312,24 @@ func TestValidation(t *testing.T) {
 	_, err = f.svc.CreateLR(ctx, "tenant-b", lrdoc.CreateLRInput{BookingID: "bkg-a"}, "u")
 	assert.True(t, errors.Is(err, lrdoc.ErrNotFound))
 }
+
+func TestParseKind_PluralSlugs(t *testing.T) {
+	cases := map[string]lrdoc.Kind{
+		"lr":               lrdoc.KindLR,
+		"lrs":              lrdoc.KindLR,
+		"hire-slip":        lrdoc.KindHireSlip,
+		"hire-slips":       lrdoc.KindHireSlip,
+		"hireslips":        lrdoc.KindHireSlip,
+		"challan":          lrdoc.KindLoadingChallan,
+		"challans":         lrdoc.KindLoadingChallan,
+		"loading-challans": lrdoc.KindLoadingChallan,
+		"arrival":          lrdoc.KindArrival,
+		"arrivals":         lrdoc.KindArrival,
+		"lorry-arrivals":   lrdoc.KindArrival,
+	}
+	for slug, want := range cases {
+		got, err := lrdoc.ParseKind(slug)
+		require.NoError(t, err, "slug %q should parse", slug)
+		assert.Equal(t, want, got, "slug %q", slug)
+	}
+}

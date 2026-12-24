@@ -6,14 +6,15 @@ import {
   View,
   Modal,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { t } from '../i18n';
 import { useLanguageStore } from '../stores/languageStore';
 import { sosService, SOSTriggerResult } from '../services/sosService';
 import { NotificationService } from '../services/notificationService';
-import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
+import { notify } from '../stores/noticeStore';
+import { Colors, Radius, FontSize} from '../constants/theme';
 
 interface SOSButtonProps {
   tripId?: string;
@@ -29,17 +30,17 @@ interface SOSButtonProps {
 export function SOSButton({
   tripId,
   vehicleId,
-  latitude = 0,
-  longitude = 0,
-  accuracy = 10,
-  batteryLevel = 100,
+  latitude,
+  longitude,
+  accuracy,
+  batteryLevel,
   onSOSSent,
   style,
 }: SOSButtonProps) {
   const locale = useLanguageStore((s) => s.locale);
   const [modalVisible, setModalVisible] = useState(false);
   const [sending, setSending] = useState(false);
-  const [lastResult, setLastResult] = useState<SOSTriggerResult | null>(null);
+  const [, setLastResult] = useState<SOSTriggerResult | null>(null);
 
   const handlePressSOS = () => {
     setModalVisible(true);
@@ -48,12 +49,30 @@ export function SOSButton({
   const confirmSOS = async () => {
     setSending(true);
     try {
+      // Use the caller's fix, else a real device fix; never a fabricated 0,0.
+      let lat = latitude;
+      let lng = longitude;
+      let acc = accuracy;
+      if (lat == null || lng == null) {
+        try {
+          const pos =
+            (await Location.getLastKnownPositionAsync()) ??
+            (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+          if (pos) {
+            lat = pos.coords.latitude;
+            lng = pos.coords.longitude;
+            acc = pos.coords.accuracy ?? undefined;
+          }
+        } catch {
+          // No fix available: SOS still sends, without coordinates.
+        }
+      }
       const result = await sosService.triggerSOS({
         tripId,
         vehicleId,
-        latitude,
-        longitude,
-        accuracy,
+        latitude: lat,
+        longitude: lng,
+        accuracy: acc,
         batteryLevel,
         reason: 'Driver Emergency Panic Trigger',
       });
@@ -70,24 +89,24 @@ export function SOSButton({
       }
 
       if (result.queued) {
-        Alert.alert(
-          t('sos.queued_title', 'SOS Queued Locally (Offline)', locale),
-          t('sos.queued_body', 'Your emergency signal was safely saved to the offline queue and will transmit automatically once connectivity is restored.', locale),
-          [{ text: t('sos.ok', 'OK', locale) }]
-        );
+        notify({
+          title: t('sos.queued_title', 'SOS Queued Locally (Offline)', locale),
+          message: t('sos.queued_body', 'Your emergency signal was safely saved to the offline queue and will transmit automatically once connectivity is restored.', locale),
+          tone: 'warning',
+        });
       } else if (result.success) {
-        Alert.alert(
-          t('sos.sent_title', 'Emergency SOS Dispatched!', locale),
-          t('sos.sent_body', 'Dispatchers and response teams have received your emergency alert and current GPS location.', locale),
-          [{ text: t('sos.ok', 'OK', locale) }]
-        );
+        notify({
+          title: t('sos.sent_title', 'Emergency SOS Dispatched!', locale),
+          message: t('sos.sent_body', 'Dispatchers and response teams have received your emergency alert and current GPS location.', locale),
+          tone: 'success',
+        });
       } else {
-        Alert.alert(t('sos.failed_title', 'SOS Not Sent', locale), (result.error || 'Dispatch failed.') + ' ' + t('sos.failed_body', 'Check your connection — the signal stays queued and will retry automatically.', locale), [{ text: t('sos.ok', 'OK', locale) }]);
+        notify({ title: t('sos.failed_title', 'SOS Not Sent', locale), message: (result.error || 'Dispatch failed.') + ' ' + t('sos.failed_body', 'Check your connection — the signal stays queued and will retry automatically.', locale), tone: 'danger' });
       }
     } catch (err: any) {
       setSending(false);
       setModalVisible(false);
-      Alert.alert(t('sos.failed_title', 'SOS Not Sent', locale), (err.message || 'Unexpected error.') + ' ' + t('sos.failed_body', 'Check your connection — the signal stays queued and will retry automatically.', locale), [{ text: t('sos.ok', 'OK', locale) }]);
+      notify({ title: t('sos.failed_title', 'SOS Not Sent', locale), message: (err.message || 'Unexpected error.') + ' ' + t('sos.failed_body', 'Check your connection — the signal stays queued and will retry automatically.', locale), tone: 'danger' });
     }
   };
 

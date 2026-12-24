@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   SafeAreaView,
   StatusBar,
-  Alert,
 } from 'react-native';
 import { useDriverOnboarding } from '../hooks/useDriverOnboarding';
 import { OnboardingProgress } from '../components/OnboardingProgress';
@@ -18,7 +17,8 @@ import { VehicleBindingStep } from '../components/VehicleBindingStep';
 import { KycDocumentsStep } from '../components/KycDocumentsStep';
 import { BankDetailsStep } from '../components/BankDetailsStep';
 import { PendingApprovalStep } from '../components/PendingApprovalStep';
-import { OnboardingStepName, OwnershipType } from '../types/onboarding';
+import { OnboardingStepName, OwnershipType, ProfileFormData } from '../types/onboarding';
+import { notify } from '../../../stores/noticeStore';
 
 interface Props {
   token?: string;
@@ -41,6 +41,9 @@ export const DriverOnboardingScreen: React.FC<Props> = ({ token, user, onComplet
 
   const [activeStep, setActiveStep] = useState<OnboardingStepName>('profile');
   const [ownershipType, setOwnershipType] = useState<OwnershipType>('owner_operator');
+  // Kept so going back to the profile step preserves edits and the payload is
+  // not silently dropped (no profile-update API is wired yet).
+  const [profileData, setProfileData] = useState<ProfileFormData | null>(null);
 
   // Hydrate activeStep from remote backend state (render-phase adjustment:
   // derived state, not an effect — avoids cascading renders).
@@ -89,11 +92,14 @@ export const DriverOnboardingScreen: React.FC<Props> = ({ token, user, onComplet
         {activeStep === 'profile' && (
           <ProfileStep
             initialData={{
-              name: user?.name || '',
-              phone: user?.phone || '',
-              email: user?.email || '',
+              name: profileData?.name ?? user?.name ?? '',
+              phone: profileData?.phone ?? user?.phone ?? '',
+              email: profileData?.email ?? user?.email ?? '',
             }}
-            onNext={() => setActiveStep('ownership_choice')}
+            onNext={(data) => {
+              setProfileData(data);
+              setActiveStep('ownership_choice');
+            }}
           />
         )}
 
@@ -116,7 +122,7 @@ export const DriverOnboardingScreen: React.FC<Props> = ({ token, user, onComplet
                 }
                 setActiveStep('kyc_documents');
               } catch (err: any) {
-                Alert.alert('Submission Error', err.message);
+                notify({ title: 'Submission Error', message: err.message, tone: 'danger' });
               }
             }}
             onBack={() => setActiveStep('ownership_choice')}
@@ -130,7 +136,7 @@ export const DriverOnboardingScreen: React.FC<Props> = ({ token, user, onComplet
                 await submitLicense(data);
                 setActiveStep('bank_details');
               } catch (err: any) {
-                Alert.alert('License Error', err.message);
+                notify({ title: 'License Error', message: err.message, tone: 'danger' });
               }
             }}
             onBack={() => setActiveStep('vehicle_binding')}
@@ -144,7 +150,7 @@ export const DriverOnboardingScreen: React.FC<Props> = ({ token, user, onComplet
                 await submitPayoutAccount(data);
                 setActiveStep('pending_approval');
               } catch (err: any) {
-                Alert.alert('Payout Error', err.message);
+                notify({ title: 'Payout Error', message: err.message, tone: 'danger' });
               }
             }}
             onBack={() => setActiveStep('kyc_documents')}
@@ -159,9 +165,9 @@ export const DriverOnboardingScreen: React.FC<Props> = ({ token, user, onComplet
             onSubmitForVerification={async () => {
               try {
                 await submitForVerification();
-                Alert.alert('Application Submitted', 'Your documents have been submitted for operational verification.');
+                notify({ title: 'Application Submitted', message: 'Your documents have been submitted for operational verification.', tone: 'success' });
               } catch (err: any) {
-                Alert.alert('Error', err.message);
+                notify({ title: 'Error', message: err.message, tone: 'danger' });
               }
             }}
             onEditStep={(step) => setActiveStep(step as OnboardingStepName)}

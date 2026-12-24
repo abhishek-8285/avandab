@@ -72,6 +72,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
           style={styles.modeSwitchButton}
           onPress={toggleMode}
           testID="switch-to-driver-mode"
+          accessibilityRole="button"
           accessibilityLabel="Switch to Driver Mode"
         >
           <MaterialCommunityIcons name="steering" size={16} color="#ffffff" />
@@ -92,7 +93,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
           <View style={styles.errorCard}>
             <MaterialCommunityIcons name="alert-circle-outline" size={32} color={Colors.danger} />
             <Text style={styles.errorText}>{error}</Text>
-            <TouchableOpacity style={styles.retryButton} onPress={loadData}>
+            <TouchableOpacity style={styles.retryButton} onPress={loadData} accessibilityRole="button" accessibilityLabel="Retry loading dashboard">
               <Text style={styles.retryButtonText}>Retry</Text>
             </TouchableOpacity>
           </View>
@@ -105,6 +106,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
                 style={[styles.kpiCard, { borderLeftColor: Colors.primary }]}
                 onPress={() => onNavigateTab('trips')}
                 activeOpacity={0.8}
+                accessibilityRole="button"
                 testID="kpi-card-active-trips"
               >
                 <View style={styles.kpiHeader}>
@@ -119,6 +121,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
                 style={[styles.kpiCard, { borderLeftColor: Colors.success }]}
                 onPress={() => onNavigateTab('fleet')}
                 activeOpacity={0.8}
+                accessibilityRole="button"
                 testID="kpi-card-available-vehicles"
               >
                 <View style={styles.kpiHeader}>
@@ -133,6 +136,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
                 style={[styles.kpiCard, { borderLeftColor: Colors.warning }]}
                 onPress={() => onNavigateTab('approvals')}
                 activeOpacity={0.8}
+                accessibilityRole="button"
                 testID="kpi-card-pending-approvals"
               >
                 <View style={styles.kpiHeader}>
@@ -202,6 +206,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
                 style={styles.actionBtn}
                 onPress={() => onNavigateTab('trips')}
                 activeOpacity={0.8}
+                accessibilityRole="button"
               >
                 <View style={[styles.actionIconBox, { backgroundColor: '#e0f2fe' }]}>
                   <MaterialCommunityIcons name="radar" size={24} color="#0284c7" />
@@ -217,6 +222,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
                 style={styles.actionBtn}
                 onPress={() => onNavigateTab('fleet')}
                 activeOpacity={0.8}
+                accessibilityRole="button"
               >
                 <View style={[styles.actionIconBox, { backgroundColor: '#dcf8c6' }]}>
                   <MaterialCommunityIcons name="truck-fast" size={24} color="#008069" />
@@ -232,6 +238,7 @@ export function ManagerDashboardScreen({ onNavigateTab }: Props) {
                 style={styles.actionBtn}
                 onPress={() => onNavigateTab('approvals')}
                 activeOpacity={0.8}
+                accessibilityRole="button"
               >
                 <View style={[styles.actionIconBox, { backgroundColor: '#fef3c7' }]}>
                   <MaterialCommunityIcons name="clipboard-check-outline" size={24} color="#b45309" />

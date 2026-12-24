@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { onboardingApi } from '../api/onboardingApi';
 import {
   OnboardingState,
-  OnboardingStepName,
   LicenseFormData,
   VehicleClaimFormData,
   BankAccountFormData,
@@ -19,6 +18,7 @@ export function useDriverOnboarding(token?: string) {
     try {
       const remoteState = await onboardingApi.fetchOnboardingState(token);
       setState(remoteState);
+      setError(null);
     } catch (err: any) {
       setError(err.message || 'Could not connect to onboarding service');
     } finally {

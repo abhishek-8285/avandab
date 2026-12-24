@@ -68,13 +68,13 @@ func (h *OpsErrorsHandler) APIClientReport(w http.ResponseWriter, r *http.Reques
 	tenantID := string(shared.TenantIDFromContext(r.Context()))
 
 	var body struct {
-		Message     string   `json:"message"`
-		Stack       string   `json:"stack"`
-		Path        string   `json:"path"`
-		UserAgent   string   `json:"user_agent"`
-		Viewport    string   `json:"viewport"`
-		RequestID   string   `json:"request_id"`
-		Breadcrumbs []string `json:"breadcrumbs"`
+		Message     string            `json:"message"`
+		Stack       string            `json:"stack"`
+		Path        string            `json:"path"`
+		UserAgent   string            `json:"user_agent"`
+		Viewport    string            `json:"viewport"`
+		RequestID   string            `json:"request_id"`
+		Breadcrumbs []json.RawMessage `json:"breadcrumbs"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
 		httpx.Error(w, r, apperr.New(apperr.CodeMalformedJSON).WithCause(err))
@@ -97,7 +97,25 @@ func (h *OpsErrorsHandler) APIClientReport(w http.ResponseWriter, r *http.Reques
 	if len(stack) > 8192 {
 		stack = stack[:8192]
 	}
-	crumbs := strings.Join(body.Breadcrumbs, "\n")
+	// Accept both plain strings (legacy/tests) and {t, type, detail} objects
+	// emitted by internal/static/js/error-capture.js.
+	crumbLines := make([]string, 0, len(body.Breadcrumbs))
+	for _, raw := range body.Breadcrumbs {
+		var s string
+		if err := json.Unmarshal(raw, &s); err == nil {
+			crumbLines = append(crumbLines, s)
+			continue
+		}
+		var obj struct {
+			T      string `json:"t"`
+			Type   string `json:"type"`
+			Detail string `json:"detail"`
+		}
+		if err := json.Unmarshal(raw, &obj); err == nil {
+			crumbLines = append(crumbLines, strings.TrimSpace(obj.T+" ["+obj.Type+"] "+obj.Detail))
+		}
+	}
+	crumbs := strings.Join(crumbLines, "\n")
 	if len(crumbs) > 4096 {
 		crumbs = crumbs[len(crumbs)-4096:]
 	}

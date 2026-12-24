@@ -1,5 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { DB } from './storage';
 import { OfflineQueue } from './offlineQueue';
 import { sosService } from './sosService';
@@ -63,6 +64,7 @@ const OFFLINE_FLUSH_BATCH = 20;
 class SyncEngineService {
   private syncTimer: ReturnType<typeof setInterval> | null = null;
   private isSyncing = false;
+  private isFlushing = false;
 
   startAutoSync(driverId: string, intervalMs = 15000): void {
     if (this.syncTimer) return;
@@ -88,6 +90,10 @@ class SyncEngineService {
    */
   async flushOfflineQueues(): Promise<{ podsFlushed: number; expensesFlushed: number; gpsFlushed: number }> {
     let result = { podsFlushed: 0, expensesFlushed: 0, gpsFlushed: 0 };
+    // Overlapping runs would re-upload the same queued batch (items are only
+    // cleared after success) and fight over the status badge.
+    if (this.isFlushing) return result;
+    this.isFlushing = true;
     try {
       const prevStatus = useSyncStore.getState().status;
       try {
@@ -117,6 +123,8 @@ class SyncEngineService {
       } catch {
         // status bar is best-effort
       }
+    } finally {
+      this.isFlushing = false;
     }
 
     // Refresh pending badge count after every flush attempt (all paths benefit)
@@ -159,7 +167,7 @@ class SyncEngineService {
       for (let i = 0; i < unsyncedLogs.length; i += OFFLINE_FLUSH_BATCH) {
         const batch = unsyncedLogs.slice(i, i + OFFLINE_FLUSH_BATCH);
         try {
-          const response = await fetch(syncEndpoint, {
+          const response = await apiFetch(syncEndpoint, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',

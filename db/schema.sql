@@ -720,7 +720,7 @@ CREATE TABLE contact_submissions (
     admin_notes TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-, acknowledged_at DATETIME);
+, acknowledged_at DATETIME, user_id TEXT, tenant_id TEXT);
 CREATE TABLE controltower_recommendation_feedback (
     id                 TEXT PRIMARY KEY,
     tenant_id          TEXT NOT NULL,
@@ -5004,6 +5004,8 @@ CREATE INDEX idx_compliance_exemptions_entity
 CREATE INDEX idx_contact_submissions_email ON contact_submissions(email);
 CREATE INDEX idx_contact_submissions_status ON contact_submissions(status);
 CREATE INDEX idx_contact_submissions_ticket ON contact_submissions(ticket_number);
+CREATE INDEX idx_contact_submissions_user
+    ON contact_submissions(tenant_id, user_id, created_at);
 CREATE INDEX idx_counter_offers_bid
     ON counter_offers(tenant_id, bid_id, status);
 CREATE INDEX idx_counter_offers_listing
@@ -6379,6 +6381,20 @@ FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL
 BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
   THEN RAISE(ABORT, 'FK violation: tenants(id) missing for company_config.tenant_id') END;
+END;
+CREATE TRIGGER trg_contact_submissions_tenant_fk_insert
+BEFORE INSERT ON contact_submissions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for contact_submissions.tenant_id') END;
+END;
+CREATE TRIGGER trg_contact_submissions_tenant_fk_update
+BEFORE UPDATE OF tenant_id ON contact_submissions
+FOR EACH ROW WHEN NEW.tenant_id IS NOT NULL AND NEW.tenant_id != ''
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM tenants WHERE id = NEW.tenant_id)
+  THEN RAISE(ABORT, 'FK violation: tenants(id) missing for contact_submissions.tenant_id') END;
 END;
 CREATE TRIGGER trg_counter_offers_tenant_fk_insert
 BEFORE INSERT ON counter_offers

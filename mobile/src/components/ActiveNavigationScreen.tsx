@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -8,7 +8,6 @@ import {
   ScrollView,
   StatusBar,
   Linking,
-  Alert,
   Modal,
   TextInput,
   KeyboardAvoidingView,
@@ -20,7 +19,15 @@ import { SOSButton } from './SOSButton';
 import { LiveDriverTrackingMap } from './LiveDriverTrackingMap';
 import { resolvePlaceCoords } from '../utils/geocode';
 import { Telemetry } from '../services/telemetry';
-import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
+import { commandQueue } from '../core/sync/commandQueue';
+import { commandProcessor } from '../core/sync/commandProcessor';
+import { OfflineQueue } from '../services/offlineQueue';
+import { SyncEngine } from '../services/syncEngine';
+import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from '../services/apiClient';
+import { notify, confirm } from '../stores/noticeStore';
+import { useAuthStore } from '../stores/authStore';
+import { Colors, Font, FontSize} from '../constants/theme';
 import { Trip } from '../types/api';
 
 
@@ -31,6 +38,7 @@ interface ActiveNavigationScreenProps {
   trip?: Trip;
   onArriveAtStop: () => void;
   onMenuToggle?: () => void;
+  onOpenSupport: () => void;
 }
 
 export function ActiveNavigationScreen({
@@ -38,17 +46,31 @@ export function ActiveNavigationScreen({
   trip,
   onArriveAtStop,
   onMenuToggle,
+  onOpenSupport,
 }: ActiveNavigationScreenProps) {
   const insets = useSafeAreaInsets();
 
 
-  const [stage, setStage] = useState<TripStage>('TO_PICKUP');
-  const [maxUnlockedStage, setMaxUnlockedStage] = useState<number>(1);
+  // Resume from the server's trip state instead of always restarting at
+  // pickup (a driver reopening a running trip must not see step 1).
+  const initialStage: TripStage =
+    trip?.status === 'IN_TRANSIT' ? 'IN_TRANSIT' : trip?.status === 'COMPLETED' ? 'AT_DESTINATION' : 'TO_PICKUP';
+  const [stage, setStage] = useState<TripStage>(initialStage);
+  const [maxUnlockedStage, setMaxUnlockedStage] = useState<number>(
+    initialStage === 'AT_DESTINATION' ? 3 : initialStage === 'IN_TRANSIT' ? 2 : 1
+  );
 
   const [expenseModalVisible, setExpenseModalVisible] = useState(false);
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState<'Diesel' | 'Toll' | 'Food' | 'Other'>('Diesel');
   const [expenseSavedMsg, setExpenseSavedMsg] = useState(false);
+  const savedMsgTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (savedMsgTimer.current) clearTimeout(savedMsgTimer.current);
+    },
+    []
+  );
 
   // Viewport-only seed (Pune corridor): shown until live GPS arrives. Speed
   // stays null when unknown — never a fabricated 48.
@@ -81,7 +103,11 @@ export function ActiveNavigationScreen({
 
   const launchNavigation = (targetLocation: string) => {
     if (!targetLocation || targetLocation === '—') {
-      Alert.alert('Navigation unavailable', 'No pickup/destination address is available for this trip.');
+      notify({
+        title: 'Navigation unavailable',
+        message: 'No pickup/destination address is available for this trip.',
+        tone: 'warning',
+      });
       return;
     }
     const query = encodeURIComponent(targetLocation);
@@ -91,29 +117,82 @@ export function ActiveNavigationScreen({
     });
   };
 
-  const handleRecordExpense = () => {
-    if (!expenseAmount.trim()) {
-      Alert.alert('Missing Amount', 'Please enter expense amount in ₹');
+  const handleRecordExpense = async () => {
+    const amount = parseFloat(expenseAmount);
+    if (!amount || amount <= 0) {
+      notify({ title: 'Missing Amount', message: 'Please enter expense amount in ₹', tone: 'warning' });
       return;
     }
-    setExpenseModalVisible(false);
-    setExpenseAmount('');
-    setExpenseSavedMsg(true);
-    setTimeout(() => setExpenseSavedMsg(false), 3000);
+    if (!tripId) {
+      notify({ title: 'No Trip', message: 'This expense cannot be linked to a trip.', tone: 'warning' });
+      return;
+    }
+    const typeMap: Record<string, string> = { Diesel: 'fuel', Toll: 'toll', Food: 'food', Other: 'other' };
+    try {
+      await OfflineQueue.enqueueExpense({
+        trip_id: tripId,
+        expense_type: typeMap[expenseCategory] || 'other',
+        amount,
+        notes: 'Recorded during trip navigation',
+        idempotency_key: `nav-exp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      });
+      // Best effort: the durable queue keeps it if offline.
+      void SyncEngine.flushOfflineQueues();
+      setExpenseModalVisible(false);
+      setExpenseAmount('');
+      notify({ title: 'Expense saved', message: `₹${amount} added to passbook`, tone: 'success' });
+      setExpenseSavedMsg(true);
+      if (savedMsgTimer.current) clearTimeout(savedMsgTimer.current);
+      savedMsgTimer.current = setTimeout(() => setExpenseSavedMsg(false), 3000);
+    } catch (e) {
+      notify({
+        title: 'Could not save expense',
+        message: e instanceof Error ? e.message : 'Try again',
+        tone: 'danger',
+      });
+    }
+  };
+
+  const handleOpenEwayBill = async () => {
+    if (!tripId) {
+      notify({ title: 'E-Way Bill', message: 'No trip is linked to this screen.', tone: 'warning' });
+      return;
+    }
+    try {
+      const token = useAuthStore.getState().token;
+      const res = await apiFetch(`${getApiBaseURL()}/api/v1/trips/${tripId}/ewaybill`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.status === 404) {
+        notify({ title: 'No E-Way Bill', message: 'No e-way bill is linked to this trip.', tone: 'info' });
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      notify({
+        title: `E-Way Bill ${data.ewb_number ?? ''}`.trim(),
+        message: `Status: ${data.status ?? 'unknown'}`,
+        tone: 'info',
+      });
+    } catch (e) {
+      notify({ title: 'E-Way Bill', message: e instanceof Error ? e.message : 'Could not load.', tone: 'danger' });
+    }
   };
 
   const handleStepTabClick = (targetStageNum: number, targetStage: TripStage) => {
     if (targetStageNum > maxUnlockedStage) {
       if (targetStageNum === 2) {
-        Alert.alert(
-          'Step 2 Locked 🔒',
-          `You must confirm loading and departure at ${origin} (Step 1) before starting Highway Transit.`
-        );
+        notify({
+          title: 'Step 2 Locked',
+          message: `You must confirm loading and departure at ${origin} (Step 1) before starting Highway Transit.`,
+          tone: 'warning',
+        });
       } else if (targetStageNum === 3) {
-        Alert.alert(
-          'Step 3 Locked 🔒',
-          'You must reach the destination factory (Step 2) before initiating e-POD delivery verification.'
-        );
+        notify({
+          title: 'Step 3 Locked',
+          message: 'You must reach the destination factory (Step 2) before initiating e-POD delivery verification.',
+          tone: 'warning',
+        });
       }
       return;
     }
@@ -166,37 +245,65 @@ export function ActiveNavigationScreen({
 
   const currentContent = getStageContent();
 
+  // Stage changes are server state, not just UI state: send the real driver
+  // command and advance only once the trip command was accepted.
+  const syncTripCommand = async (type: string): Promise<boolean> => {
+    if (!tripId) return false;
+    const token = useAuthStore.getState().token;
+    await commandQueue.enqueueCommand(type, { trip_id: tripId });
+    if (!token) return false;
+    const { synced } = await commandProcessor.flush(token);
+    return synced > 0;
+  };
+
   const handlePrimaryAction = () => {
     if (stage === 'TO_PICKUP') {
-      Alert.alert(
-        'Confirm Loading Complete',
-        `Have you loaded the cargo and received the Gate Pass at ${origin}?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Yes, Start Transit',
-            onPress: () => {
-              setMaxUnlockedStage((prev) => Math.max(prev, 2));
-              setStage('IN_TRANSIT');
-            },
-          },
-        ]
-      );
+      void confirm({
+        title: 'Confirm Loading Complete',
+        message: `Have you loaded the cargo and received the Gate Pass at ${origin}?`,
+        confirmLabel: 'Yes, Start Transit',
+        cancelLabel: 'Cancel',
+      }).then((ok) => {
+        if (!ok) return;
+        void (async () => {
+          const started = await syncTripCommand('START_TRIP');
+          if (!started) {
+            notify({
+              title: 'Not synced',
+              message: 'Could not reach the server. Your update is saved on the device and will retry; the trip stage was not advanced.',
+              tone: 'warning',
+            });
+            return;
+          }
+          // Durable queue: IN_TRANSIT syncs on the next flush even if
+          // this attempt is offline.
+          await syncTripCommand('IN_TRANSIT');
+          setMaxUnlockedStage((prev) => Math.max(prev, 2));
+          setStage('IN_TRANSIT');
+        })();
+      });
     } else if (stage === 'IN_TRANSIT') {
-      Alert.alert(
-        'Arrived at Destination',
-        `Confirm arrival at ${destination} receiving bay?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Confirm Arrival',
-            onPress: () => {
-              setMaxUnlockedStage((prev) => Math.max(prev, 3));
-              setStage('AT_DESTINATION');
-            },
-          },
-        ]
-      );
+      void confirm({
+        title: 'Arrived at Destination',
+        message: `Confirm arrival at ${destination} receiving bay?`,
+        confirmLabel: 'Confirm Arrival',
+        cancelLabel: 'Cancel',
+      }).then((ok) => {
+        if (!ok) return;
+        void (async () => {
+          const arrived = await syncTripCommand('ARRIVED_DELIVERY');
+          if (!arrived) {
+            notify({
+              title: 'Not synced',
+              message: 'Could not reach the server. Your update is saved on the device and will retry; the trip stage was not advanced.',
+              tone: 'warning',
+            });
+            return;
+          }
+          setMaxUnlockedStage((prev) => Math.max(prev, 3));
+          setStage('AT_DESTINATION');
+        })();
+      });
     } else if (stage === 'AT_DESTINATION') {
       onArriveAtStop();
     }
@@ -222,17 +329,6 @@ export function ActiveNavigationScreen({
             <Text style={styles.headerTitle} numberOfLines={1} ellipsizeMode="tail">#{tripNumber}</Text>
             <Text style={styles.headerSubtitle} numberOfLines={1} ellipsizeMode="tail">{vehiclePlate}</Text>
           </View>
-        </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={onMenuToggle}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <MaterialCommunityIcons name="arrow-left" size={22} color={Colors.textOnPrimary} accessible={false} />
-          </TouchableOpacity>
         </View>
 
         <View style={styles.headerRight}>
@@ -290,7 +386,7 @@ export function ActiveNavigationScreen({
             )}
           </View>
           <Text style={[styles.stepText, stage === 'IN_TRANSIT' && styles.stepTextActive, maxUnlockedStage < 2 && styles.stepTextLocked]}>
-            Transit {maxUnlockedStage < 2 && '🔒'}
+            Transit
           </Text>
         </TouchableOpacity>
 
@@ -314,7 +410,7 @@ export function ActiveNavigationScreen({
             )}
           </View>
           <Text style={[styles.stepText, stage === 'AT_DESTINATION' && styles.stepTextActive, maxUnlockedStage < 3 && styles.stepTextLocked]}>
-            e-POD {maxUnlockedStage < 3 && '🔒'}
+            e-POD
           </Text>
         </TouchableOpacity>
       </View>
@@ -406,20 +502,20 @@ export function ActiveNavigationScreen({
           <TouchableOpacity
             style={styles.actionPill}
             activeOpacity={0.8}
-            onPress={() => Alert.alert('Call Dispatch', 'No dispatch contact is configured on this device. Use the web console to reach the control room.')}
+            onPress={onOpenSupport}
             accessibilityRole="button"
-            accessibilityLabel="Call dispatch hub"
+            accessibilityLabel="Open support"
           >
-            <MaterialCommunityIcons name="phone" size={18} color={Colors.info} accessible={false} />
-            <Text style={styles.actionPillText}>Call Hub</Text>
+            <MaterialCommunityIcons name="headset" size={18} color={Colors.info} accessible={false} />
+            <Text style={styles.actionPillText}>Support</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.actionPill}
             activeOpacity={0.8}
-            onPress={() => Alert.alert('GST E-Way Bill', 'E-way bill details are not available on this device. Open the web console to view or download the e-way bill.')}
+            onPress={handleOpenEwayBill}
             accessibilityRole="button"
-            accessibilityLabel="View GST E-Way Bill"
+            accessibilityLabel="View GST e-way bill"
           >
             <MaterialCommunityIcons name="shield-check" size={18} color={Colors.primary} accessible={false} />
             <Text style={styles.actionPillText}>E-Way Bill</Text>
@@ -503,9 +599,15 @@ export function ActiveNavigationScreen({
                   accessibilityState={{ selected: expenseCategory === cat }}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Text style={[styles.chipText, expenseCategory === cat && styles.chipTextActive]}>
-                    {cat === 'Diesel' ? '⛽ Diesel' : cat === 'Toll' ? '🛣️ Toll' : cat === 'Food' ? '🍛 Food' : '📦 Other'}
-                  </Text>
+                  <View style={styles.chipContent}>
+                    <MaterialCommunityIcons
+                      name={cat === 'Diesel' ? 'gas-station' : cat === 'Toll' ? 'road-variant' : cat === 'Food' ? 'food' : 'package-variant'}
+                      size={13}
+                      color={expenseCategory === cat ? Colors.primary : Colors.textSecondary}
+                      accessible={false}
+                    />
+                    <Text style={[styles.chipText, expenseCategory === cat && styles.chipTextActive]}>{cat}</Text>
+                  </View>
                 </TouchableOpacity>
               ))}
             </View>
@@ -885,6 +987,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primarySubtle,
     borderWidth: 1,
     borderColor: Colors.accent,
+  },
+  chipContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   chipText: {
     fontSize: FontSize.small,

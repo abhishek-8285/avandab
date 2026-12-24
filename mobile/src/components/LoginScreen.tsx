@@ -6,15 +6,17 @@ import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
 import { t } from '../i18n';
 import { useLanguageStore } from '../stores/languageStore';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from '../services/apiClient';
 import { useAuthStore } from '../stores/authStore';
 
 interface LoginScreenProps {
   onLoginSuccess: () => void;
   onForgotPassword?: () => void;
   onRegisterLink?: () => void;
+  onOpenIntro?: () => void;
 }
 
-export function LoginScreen({ onLoginSuccess, onForgotPassword, onRegisterLink }: LoginScreenProps) {
+export function LoginScreen({ onLoginSuccess, onForgotPassword, onRegisterLink, onOpenIntro }: LoginScreenProps) {
   const locale = useLanguageStore((s) => s.locale);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -77,7 +79,7 @@ export function LoginScreen({ onLoginSuccess, onForgotPassword, onRegisterLink }
       // to keep register/login consistent (both use users.Name). Driver profile
       // name divergence (e.g. abhishek vs testcheck) is handled by not clobbering.
       try {
-        const meRes = await fetch(`${getApiBaseURL()}/api/v1/drivers/me`, {
+        const meRes = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me`, {
           headers: { Authorization: `Bearer ${data.token}` },
         });
         if (meRes.ok) {
@@ -92,9 +94,9 @@ export function LoginScreen({ onLoginSuccess, onForgotPassword, onRegisterLink }
 
       setLoading(false);
       onLoginSuccess();
-    } catch (err: any) {
+    } catch {
       setLoading(false);
-      setFormError(err?.message || t('auth.err_offline', 'Unable to reach the server. Check your connection and try again.', locale));
+      setFormError(t('auth.err_offline', 'Unable to reach the server. Check your connection and try again.', locale));
     }
   };
 
@@ -224,6 +226,17 @@ export function LoginScreen({ onLoginSuccess, onForgotPassword, onRegisterLink }
             <Text style={styles.registerLinkText}>
               {t('auth.no_account', 'No driver account? ', locale)}<Text style={styles.registerLinkHighlight}>{t('auth.register', 'REGISTER', locale)}</Text>
             </Text>
+          </TouchableOpacity>
+        )}
+
+        {onOpenIntro && (
+          <TouchableOpacity
+            style={styles.registerLink}
+            onPress={onOpenIntro}
+            accessibilityRole="button"
+            accessibilityLabel={t('auth.a11y_intro', 'See what the Avandab driver app does', locale)}
+          >
+            <Text style={styles.registerLinkText}>{t('auth.about', 'ABOUT AVANDAB', locale)}</Text>
           </TouchableOpacity>
         )}
       </View>

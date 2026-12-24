@@ -17,7 +17,7 @@ export function OnboardingOverviewScreen({ onNext, onSkip }: OnboardingOverviewS
       {/* Dark chrome header */}
       <View style={styles.header}>
         <Text style={styles.headerLabel}>ONBOARDING · 01/02</Text>
-        <TouchableOpacity onPress={onSkip} style={styles.skipButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Skip onboarding" onPress={onSkip} style={styles.skipButton}>
           <Text style={styles.skipText}>SKIP</Text>
         </TouchableOpacity>
       </View>
@@ -29,6 +29,7 @@ export function OnboardingOverviewScreen({ onNext, onSkip }: OnboardingOverviewS
             source={require('../../assets/onboarding_overview.png')}
             style={styles.mockupImage}
             contentFit="cover"
+            accessible={false}
           />
           <View style={styles.phoneCorners} />
         </View>
@@ -36,7 +37,7 @@ export function OnboardingOverviewScreen({ onNext, onSkip }: OnboardingOverviewS
 
       {/* Bottom panel */}
       <View style={styles.bottomCard}>
-        <Text style={styles.headline}>DISPATCH READY</Text>
+        <Text style={styles.headline} accessibilityRole="header">DISPATCH READY</Text>
         <View style={styles.titleUnderline} />
         <Text style={styles.description}>
           Receive assigned trips, get real-time dispatch updates and navigate to delivery with live GPS guidance.
@@ -48,9 +49,9 @@ export function OnboardingOverviewScreen({ onNext, onSkip }: OnboardingOverviewS
             <View style={styles.dot} />
           </View>
 
-          <TouchableOpacity style={styles.nextButton} activeOpacity={0.85} onPress={onNext}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next" style={styles.nextButton} activeOpacity={0.85} onPress={onNext}>
             <Text style={styles.nextButtonText}>NEXT</Text>
-            <Text style={styles.nextArrow}>→</Text>
+            <Text style={styles.nextArrow} accessible={false}>→</Text>
           </TouchableOpacity>
         </View>
       </View>

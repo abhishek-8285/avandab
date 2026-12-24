@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- jest.isolateModules needs runtime require */
 import { getApiBaseURL, getBackendHost, getMQTTBrokerURL } from '../src/constants/network';
 
 describe('network constants', () => {

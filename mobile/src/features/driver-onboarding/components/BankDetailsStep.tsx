@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { BankAccountFormData } from '../types/onboarding';
 import { validateIFSC, validateAccountNumber } from '../schemas/onboardingSchemas';
+import { notify } from '../../../stores/noticeStore';
 
 interface Props {
   initialBank?: Partial<BankAccountFormData>;
@@ -23,19 +24,19 @@ export const BankDetailsStep: React.FC<Props> = ({
 
   const handleSave = () => {
     if (!holder.trim()) {
-      Alert.alert('Holder Name Required', 'Please enter the account holder name matching your official identity.');
+      notify({ title: 'Holder Name Required', message: 'Please enter the account holder name matching your official identity.', tone: 'warning' });
       return;
     }
     if (!validateAccountNumber(accNum)) {
-      Alert.alert('Invalid Account', 'Please enter a valid bank account number (6 to 20 digits).');
+      notify({ title: 'Invalid Account', message: 'Please enter a valid bank account number (6 to 20 digits).', tone: 'warning' });
       return;
     }
     if (accNum !== confirmAcc) {
-      Alert.alert('Mismatch', 'Bank account numbers do not match.');
+      notify({ title: 'Mismatch', message: 'Bank account numbers do not match.', tone: 'warning' });
       return;
     }
     if (!validateIFSC(ifsc)) {
-      Alert.alert('Invalid IFSC', 'Please enter a valid 11-character IFSC code (e.g. SBIN0001234).');
+      notify({ title: 'Invalid IFSC', message: 'Please enter a valid 11-character IFSC code (e.g. SBIN0001234).', tone: 'warning' });
       return;
     }
 
@@ -58,6 +59,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Account Holder Name (As per Bank)</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Account holder name"
         value={holder}
         onChangeText={setHolder}
         placeholder="e.g. Rajesh Kumar"
@@ -67,6 +69,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Bank Account Number</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Bank account number"
         value={accNum}
         onChangeText={setAccNum}
         placeholder="Enter bank account number"
@@ -78,6 +81,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Confirm Account Number</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Confirm bank account number"
         value={confirmAcc}
         onChangeText={setConfirmAcc}
         placeholder="Re-enter bank account number"
@@ -88,6 +92,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Bank IFSC Code</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="IFSC code"
         value={ifsc}
         onChangeText={(t) => setIfsc(t.toUpperCase())}
         placeholder="e.g. SBIN0001234"
@@ -98,6 +103,7 @@ export const BankDetailsStep: React.FC<Props> = ({
       <Text style={styles.label}>Bank Name</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Bank name"
         value={bankName}
         onChangeText={setBankName}
         placeholder="e.g. State Bank of India"
@@ -105,10 +111,10 @@ export const BankDetailsStep: React.FC<Props> = ({
       />
 
       <View style={styles.btnRow}>
-        <TouchableOpacity style={styles.btnSecondary} onPress={onBack}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnSecondary} onPress={onBack}>
           <Text style={styles.btnSecondaryText}>← Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.btnPrimary} onPress={handleSave}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnPrimary} onPress={handleSave}>
           <Text style={styles.btnPrimaryText}>Review Application →</Text>
         </TouchableOpacity>
       </View>

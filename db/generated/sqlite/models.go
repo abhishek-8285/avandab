@@ -769,6 +769,8 @@ type ContactSubmission struct {
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	AcknowledgedAt sql.NullTime   `json:"acknowledged_at"`
+	UserID         sql.NullString `json:"user_id"`
+	TenantID       sql.NullString `json:"tenant_id"`
 }
 
 type ControltowerRecommendationFeedback struct {

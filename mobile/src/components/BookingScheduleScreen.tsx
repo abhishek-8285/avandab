@@ -16,8 +16,8 @@ export function BookingScheduleScreen({ onNext, onBack }: BookingScheduleScreenP
       <StatusBar style="light" />
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.iconButton}>
-          <MaterialCommunityIcons name="arrow-left" size={18} color={Colors.textOnChrome} />
+        <TouchableOpacity onPress={onBack} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Go back">
+          <MaterialCommunityIcons name="arrow-left" size={18} color={Colors.textOnChrome} accessible={false} />
         </TouchableOpacity>
         <Text style={styles.headerLabel}>ONBOARDING · 02/02</Text>
         <View style={{ width: 32 }} />
@@ -37,7 +37,7 @@ export function BookingScheduleScreen({ onNext, onBack }: BookingScheduleScreenP
       </View>
 
       <View style={styles.bottomCard}>
-        <Text style={styles.headline}>SHIFT SCHEDULING</Text>
+        <Text style={styles.headline} accessibilityRole="header">SHIFT SCHEDULING</Text>
         <View style={styles.titleUnderline} />
         <Text style={styles.description}>
           Track assigned routes, shift windows, and pickup slots in a unified dispatch calendar with real-time updates.
@@ -49,8 +49,8 @@ export function BookingScheduleScreen({ onNext, onBack }: BookingScheduleScreenP
             <View style={[styles.dot, styles.dotActive]} />
           </View>
 
-          <TouchableOpacity style={styles.nextButton} activeOpacity={0.85} onPress={onNext}>
-            <MaterialCommunityIcons name="check" size={14} color={Colors.textOnPrimary} />
+          <TouchableOpacity style={styles.nextButton} activeOpacity={0.85} onPress={onNext} accessibilityRole="button" accessibilityLabel="Finish onboarding">
+            <MaterialCommunityIcons name="check" size={14} color={Colors.textOnPrimary} accessible={false} />
             <Text style={styles.nextButtonText}>FINISH</Text>
           </TouchableOpacity>
         </View>
@@ -170,10 +170,5 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1.5,
     fontFamily: Font.mono,
-  },
-  nextArrow: {
-    color: Colors.textOnPrimary,
-    fontSize: FontSize.title,
-    fontWeight: '700',
   },
 });

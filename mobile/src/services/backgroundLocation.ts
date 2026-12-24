@@ -4,7 +4,8 @@ import * as Location from 'expo-location';
 import { DB } from './storage';
 import { MQTT } from './mqtt';
 import { useAuthStore } from '../stores/authStore';
-import { readBatteryPct } from './telemetry';
+import { readBatteryPct } from './battery';
+import { filterLocationFrame } from '../features/telemetry/location/locationFilter';
 
 export const BACKGROUND_LOCATION_TASK = 'AVANDAB_BACKGROUND_GPS';
 
@@ -35,6 +36,17 @@ export async function backgroundGPSTask({ data, error }: any): Promise<void> {
   for (const loc of locations) {
     const { latitude, longitude } = loc.coords ?? {};
     if (latitude == null || longitude == null) continue;
+    // Drop uncalibrated/out-of-range/bad-accuracy fixes before they pollute
+    // SQLite, MQTT and the foreground map.
+    const { accepted } = filterLocationFrame({
+      latitude,
+      longitude,
+      accuracy: loc.coords.accuracy ?? null,
+      speed: typeof loc.coords.speed === 'number' ? loc.coords.speed : null,
+      heading: typeof loc.coords.heading === 'number' ? loc.coords.heading : null,
+      timestamp: typeof loc.timestamp === 'number' ? loc.timestamp : Date.now(),
+    });
+    if (!accepted) continue;
     try {
       await DB.logGPSLocation(latitude, longitude, loc.coords.accuracy ?? null, {
         speed: typeof loc.coords.speed === 'number' ? loc.coords.speed : null,
@@ -74,7 +86,11 @@ export const BackgroundGPS = {
    * background permission (Android ACCESS_BACKGROUND_LOCATION is declared in
    * app.json; iOS needs Always authorization).
    */
-  async start(): Promise<{ started: boolean; error: string | null }> {
+  async start(options?: {
+    accuracy?: Location.Accuracy;
+    timeInterval?: number;
+    distanceInterval?: number;
+  }): Promise<{ started: boolean; error: string | null }> {
     try {
       const fg = await Location.requestForegroundPermissionsAsync();
       if (!fg.granted) {
@@ -86,9 +102,9 @@ export const BackgroundGPS = {
       }
 
       await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
-        accuracy: Location.Accuracy.Balanced,
-        timeInterval: 15000,
-        distanceInterval: 25,
+        accuracy: options?.accuracy ?? Location.Accuracy.Balanced,
+        timeInterval: options?.timeInterval ?? 15000,
+        distanceInterval: options?.distanceInterval ?? 25,
         showsBackgroundLocationIndicator: true,
         pausesUpdatesAutomatically: false,
         foregroundService: {

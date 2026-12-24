@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { useAuthStore } from '../src/stores/authStore';
+import { canUseManagerMode, useAuthStore } from '../src/stores/authStore';
 
 describe('authStore', () => {
   beforeEach(async () => {
@@ -82,5 +82,23 @@ describe('authStore', () => {
     (SecureStore.getItemAsync as jest.Mock).mockRejectedValue(new Error('Storage failure'));
     await useAuthStore.getState().loadSession();
     expect(useAuthStore.getState().isLoading).toBe(false);
+  });
+
+  test('org_admin gets the manager cockpit, drivers do not', async () => {
+    // Ratchet: org_admin was missing from the duplicated role list, so an
+    // org admin could never reach the manager cockpit.
+    expect(canUseManagerMode('org_admin')).toBe(true);
+    expect(canUseManagerMode('ADMIN')).toBe(true);
+    expect(canUseManagerMode('dispatcher')).toBe(true);
+    expect(canUseManagerMode('driver')).toBe(false);
+    expect(canUseManagerMode(undefined)).toBe(false);
+
+    await useAuthStore.getState().setAuth('tok_mgr', {
+      id: 'u_mgr',
+      name: 'Manager',
+      role: 'org_admin',
+      email: 'm@x.com',
+    });
+    expect(useAuthStore.getState().activeMode).toBe('manager');
   });
 });

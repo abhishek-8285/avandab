@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- jest.isolateModules needs runtime require */
 // Coverage strengthening for MQTTTelemetryService edge branches:
 // subscribe ack/error callbacks, malformed dispatch payloads, error events,
 // and connect-time crashes.

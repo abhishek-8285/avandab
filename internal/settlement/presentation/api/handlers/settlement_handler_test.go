@@ -112,6 +112,25 @@ func TestSettlementHandler_RegisterRoutes(t *testing.T) {
 	require.NotEmpty(t, routes)
 }
 
+func TestSettlementRoutesNotShadowedByDriverSubrouter(t *testing.T) {
+	r := chi.NewRouter()
+	r.Route("/api/v1/drivers", func(r chi.Router) {
+		r.Get("/me", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	})
+	NewSettlementHandler(nil).RegisterRoutes(r, denySettlementAuth{})
+
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/drivers/me/wallet"},
+		{http.MethodGet, "/api/v1/drivers/me/payouts"},
+		{http.MethodPost, "/api/v1/drivers/me/payouts"},
+		{http.MethodPost, "/api/v1/drivers/me/payout-account/verify"},
+	} {
+		if !r.Match(chi.NewRouteContext(), tc.method, tc.path) {
+			t.Errorf("%s %s is shadowed by /api/v1/drivers subrouter", tc.method, tc.path)
+		}
+	}
+}
+
 type denySettlementAuth struct{}
 
 func (denySettlementAuth) Can(string, string, string) bool     { return false }

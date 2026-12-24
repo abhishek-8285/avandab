@@ -324,8 +324,8 @@
                 bad.focus();
             });
             function autoDash(inp) {
-                inp.addEventListener("w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface", function () {
-                    // ISO w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface (typed, pasted, or autofilled) must survive
+                inp.addEventListener("input", function () {
+                    // ISO input (typed, pasted, or autofilled) must survive
                     // untouched: the digit mask below would turn 2026-08-25 into
                     // 20-26-0825 and then silently clear it on submit.
                     if (/^\d{4}(-\d{0,2}){0,2}$/.test(inp.value)) { markValid(inp); return; }

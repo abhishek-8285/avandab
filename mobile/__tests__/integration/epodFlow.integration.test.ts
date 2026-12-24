@@ -113,11 +113,10 @@ describe('ePOD flow integration (queue → flush → deliver-pod)', () => {
     for (const [name, value] of expectedStringFields) {
       expect(RecordingFormData.field(name)).toEqual({ name, value });
     }
-    // Photo rides along as an RN-style attachment object.
+    // Photo rides along as a Blob-compatible File (SDK 57 fetch rejects the
+    // legacy {uri,name,type} part).
     expect(RecordingFormData.field('pod_photo')?.value).toMatchObject({
       uri: 'file:///tmp/pod.jpg',
-      name: 'pod.jpg',
-      type: 'image/jpeg',
     });
     // refusal_reason was null — it must NOT be appended at all.
     expect(RecordingFormData.field('refusal_reason')).toBeUndefined();

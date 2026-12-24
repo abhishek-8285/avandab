@@ -313,6 +313,14 @@ func TestOpsErrorsAPIClientReport(t *testing.T) {
 	wBad := httptest.NewRecorder()
 	r.ServeHTTP(wBad, bad)
 	assert.Equal(t, http.StatusBadRequest, wBad.Code)
+
+	// Object breadcrumbs matching internal/static/js/error-capture.js.
+	objPayload := `{"message":"TypeError: featMsg is not a function","path":"/settings/features","breadcrumbs":[{"t":"09:05:43.001","type":"click","detail":"Enable"}]}`
+	reqObj := withSession(httptest.NewRequest(http.MethodPost, "/api/v1/errors/client", strings.NewReader(objPayload)), "user-9", "admin")
+	reqObj.Header.Set("Content-Type", "application/json")
+	wObj := httptest.NewRecorder()
+	r.ServeHTTP(wObj, reqObj)
+	require.Equal(t, http.StatusOK, wObj.Code, "body: %s", wObj.Body.String())
 }
 
 func TestOpsErrorsPageRequiresSession(t *testing.T) {

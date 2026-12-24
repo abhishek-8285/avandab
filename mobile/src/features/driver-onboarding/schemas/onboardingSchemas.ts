@@ -10,7 +10,7 @@ export const validateVehiclePlate = (plate: string): boolean => {
 
 export const validateIFSC = (ifsc: string): boolean => {
   const clean = ifsc.trim().toUpperCase();
-  return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(clean) || clean.length >= 8;
+  return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(clean);
 };
 
 export const validateAccountNumber = (acc: string): boolean => {

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { OwnershipType, VehicleClaimFormData } from '../types/onboarding';
 import { validateVehiclePlate } from '../schemas/onboardingSchemas';
+import { notify } from '../../../stores/noticeStore';
 
 interface Props {
   ownershipType: OwnershipType;
@@ -22,7 +23,7 @@ export const VehicleBindingStep: React.FC<Props> = ({
   const handleClaim = () => {
     if (ownershipType === 'owner_operator') {
       if (!validateVehiclePlate(plate)) {
-        Alert.alert('Invalid Vehicle Number', 'Please enter a valid registration number (e.g. MH04AB1234 or DL1LN9999).');
+        notify({ title: 'Invalid Vehicle Number', message: 'Please enter a valid registration number (e.g. MH04AB1234 or DL1LN9999).', tone: 'warning' });
         return;
       }
       onNext({
@@ -52,6 +53,7 @@ export const VehicleBindingStep: React.FC<Props> = ({
         <View>
           <Text style={styles.label}>Vehicle Registration Number (RC Plate)</Text>
           <TextInput
+            accessibilityLabel="Vehicle number"
             style={styles.input}
             value={plate}
             onChangeText={(t) => setPlate(t.toUpperCase())}
@@ -73,10 +75,10 @@ export const VehicleBindingStep: React.FC<Props> = ({
       )}
 
       <View style={styles.btnRow}>
-        <TouchableOpacity style={styles.btnSecondary} onPress={onBack}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnSecondary} onPress={onBack}>
           <Text style={styles.btnSecondaryText}>← Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.btnPrimary} onPress={handleClaim}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnPrimary} onPress={handleClaim}>
           <Text style={styles.btnPrimaryText}>Continue to KYC →</Text>
         </TouchableOpacity>
       </View>

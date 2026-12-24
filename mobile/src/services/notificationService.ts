@@ -1,9 +1,12 @@
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { Colors } from '../constants/theme';
-import { Linking, Platform, Alert } from 'react-native';
+import { Platform } from 'react-native';
 import { VoiceAnnouncement } from './voiceAnnouncement';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
+import { notify } from '../stores/noticeStore';
 
 // Configure foreground notification behavior (alert, sound, badge)
 Notifications.setNotificationHandler({
@@ -27,16 +30,55 @@ export interface DispatchNotificationPayload {
 
 class MobileNotificationService {
   private initialized = false;
+  private initPromise: Promise<boolean> | null = null;
   private responseListenerSub: Notifications.Subscription | null = null;
+  private pushTokenSub: Notifications.Subscription | null = null;
   private onAcceptDispatchCallback: ((tripId: string) => void) | null = null;
+  private pendingTripId: string | null = null;
+  private handledResponseIds = new Set<string>();
+  private lastRegisteredPushToken: string | null = null;
 
   setOnAcceptDispatch(cb: (tripId: string) => void) {
     this.onAcceptDispatchCallback = cb;
+    // A tap that cold-started the app arrived before the UI registered.
+    if (this.pendingTripId) {
+      const tripId = this.pendingTripId;
+      this.pendingTripId = null;
+      cb(tripId);
+    }
+  }
+
+  private handleNotificationResponse(response: Notifications.NotificationResponse) {
+    const requestId = response.notification.request.identifier;
+    if (this.handledResponseIds.has(requestId)) return;
+    this.handledResponseIds.add(requestId);
+
+    const actionId = response.actionIdentifier;
+    const data = response.notification.request.content.data as any;
+
+    if (actionId === 'ACCEPT_LOAD' || actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+      // Server FCM payloads use snake_case; local ones use tripId/tripNumber.
+      const targetTripId = data?.tripId || data?.tripNumber || data?.trip_id || data?.trip_number;
+      if (!targetTripId) return;
+      if (this.onAcceptDispatchCallback) this.onAcceptDispatchCallback(targetTripId);
+      else this.pendingTripId = targetTripId;
+    } else if (actionId === 'CALL_HUB') {
+      // No dispatcher number exists on record — never dial a hardcoded
+      // one from a notification action.
+      notify({ title: 'Call Hub', message: 'Dispatcher contact is not available for this trip.', tone: 'warning' });
+    }
   }
 
   async init(): Promise<boolean> {
     if (this.initialized) return true;
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this.initialize().finally(() => {
+      this.initPromise = null;
+    });
+    return this.initPromise;
+  }
 
+  private async initialize(): Promise<boolean> {
     try {
       if (Platform.OS === 'android') {
         // High-priority channel for load dispatches
@@ -45,7 +87,6 @@ class MobileNotificationService {
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: Colors.primary,
-          sound: 'default',
           enableLights: true,
           enableVibrate: true,
           showBadge: true,
@@ -58,7 +99,6 @@ class MobileNotificationService {
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 500, 250, 500, 250, 500],
           lightColor: Colors.danger,
-          sound: 'default',
           enableLights: true,
           enableVibrate: true,
           showBadge: true,
@@ -71,7 +111,6 @@ class MobileNotificationService {
           importance: Notifications.AndroidImportance.HIGH,
           vibrationPattern: [0, 200],
           lightColor: Colors.accent,
-          sound: 'default',
         });
       }
 
@@ -79,12 +118,12 @@ class MobileNotificationService {
       await Notifications.setNotificationCategoryAsync('dispatch_actions', [
         {
           identifier: 'ACCEPT_LOAD',
-          buttonTitle: '✓ ACCEPT LOAD',
+          buttonTitle: 'ACCEPT LOAD',
           options: { opensAppToForeground: true },
         },
         {
           identifier: 'CALL_HUB',
-          buttonTitle: '📞 CALL HUB',
+          buttonTitle: 'CALL HUB',
           options: { opensAppToForeground: false },
         },
       ]);
@@ -92,19 +131,24 @@ class MobileNotificationService {
       // Listen for notification action taps from the system notification bar
       if (!this.responseListenerSub) {
         this.responseListenerSub = Notifications.addNotificationResponseReceivedListener((response) => {
-          const actionId = response.actionIdentifier;
-          const data = response.notification.request.content.data as any;
+          this.handleNotificationResponse(response);
+        });
+        // Cold start: the tap that launched the app is not delivered to the
+        // listener above, so consume the last response too (deduped by id).
+        const lastResponse = await Notifications.getLastNotificationResponseAsync?.();
+        if (lastResponse) this.handleNotificationResponse(lastResponse);
+      }
 
-          if (actionId === 'ACCEPT_LOAD' || actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
-            const targetTripId = data?.tripId || data?.tripNumber;
-            if (targetTripId && this.onAcceptDispatchCallback) {
-              this.onAcceptDispatchCallback(targetTripId);
-            }
-          } else if (actionId === 'CALL_HUB') {
-            // No dispatcher number exists on record — never dial a hardcoded
-            // one from a notification action.
-            Alert.alert('Call Hub', 'Dispatcher contact is not available for this trip.');
+      // A rolled device push token invalidates the old one; re-register it.
+      // Android registers the token handed to the listener directly:
+      // calling getDevicePushTokenAsync() here would re-emit this event in a loop.
+      if (!this.pushTokenSub && typeof Notifications.addPushTokenListener === 'function') {
+        this.pushTokenSub = Notifications.addPushTokenListener((tokenData) => {
+          if (Platform.OS === 'android' && tokenData?.data) {
+            this.registerPushToken(tokenData.data).catch(() => {});
+            return;
           }
+          this.syncPushToken().catch(() => {});
         });
       }
 
@@ -132,12 +176,47 @@ class MobileNotificationService {
       const token = useAuthStore.getState().token;
       if (!token) return;
 
-      const pushTokenData = await Notifications.getExpoPushTokenAsync().catch(() => null);
-      if (!pushTokenData?.data) return;
+      // Android talks to the backend's FCM v1 sender directly, so it needs the
+      // native FCM token. iOS has no direct FCM path in the backend yet, so it
+      // keeps the Expo token (which needs the EAS project id).
+      let pushToken: string | undefined;
+      if (Platform.OS === 'android') {
+        const nativeToken = await Notifications.getDevicePushTokenAsync().catch(() => null);
+        pushToken = nativeToken?.data;
+        if (!pushToken) {
+          console.log('[PUSH TOKEN SYNC] FCM device token unavailable (check google-services.json)');
+          return;
+        }
+      } else {
+        const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId as string | undefined;
+        if (!projectId) {
+          console.log('[PUSH TOKEN SYNC] No EAS projectId configured; skipping registration');
+          return;
+        }
+        const pushTokenData = await Notifications.getExpoPushTokenAsync({ projectId }).catch(() => null);
+        pushToken = pushTokenData?.data;
+        if (!pushToken) return;
+      }
 
-      const modelName = (Platform.constants as any)?.Model || (Platform.constants as any)?.Brand || 'android';
-      const deviceId = `${Platform.OS}-${modelName}`;
-      await fetch(`${getApiBaseURL()}/api/v1/drivers/me/push-token`, {
+      await this.registerPushToken(pushToken);
+    } catch (e: any) {
+      console.log('[PUSH TOKEN SYNC WARNING]', e?.message);
+    }
+  }
+
+  private async registerPushToken(pushToken: string): Promise<void> {
+    const token = useAuthStore.getState().token;
+    if (!token || !pushToken) return;
+
+    const modelName = (Platform.constants as any)?.Model || (Platform.constants as any)?.Brand || 'unknown';
+    const deviceId = `${Platform.OS}-${modelName}`;
+    const key = `${deviceId}:${pushToken}`;
+    // The push-token listener fires on every native token read; skip repeats.
+    if (key === this.lastRegisteredPushToken) return;
+    this.lastRegisteredPushToken = key;
+
+    try {
+      await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/push-token`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -145,13 +224,14 @@ class MobileNotificationService {
         },
         body: JSON.stringify({
           device_id: deviceId,
-          push_token: pushTokenData.data,
+          push_token: pushToken,
           platform: Platform.OS,
         }),
       });
-      console.log('[PUSH TOKEN REGISTERED]', pushTokenData.data);
-    } catch (e: any) {
-      console.log('[PUSH TOKEN SYNC WARNING]', e?.message);
+      console.log('[PUSH TOKEN REGISTERED]');
+    } catch (e) {
+      this.lastRegisteredPushToken = null;
+      throw e;
     }
   }
 
@@ -164,13 +244,13 @@ class MobileNotificationService {
       const tripOrigin = typeof payload === 'string' ? (origin || 'Fleet Hub') : payload.origin;
       const tripDest = typeof payload === 'string' ? (destination || 'Delivery Location') : payload.destination;
       const tripId = typeof payload === 'object' ? (payload.tripId || tripNumber) : tripNumber;
-      const advance = typeof payload === 'object' ? payload.advanceAmount : 5000;
+      const advance = typeof payload === 'object' ? payload.advanceAmount : undefined;
 
       // 1. Android Notification Bar Heads-Up Banner with Action Buttons
       await Notifications.scheduleNotificationAsync({
         content: {
           title: `🚚 New Trip Assigned: #${tripNumber}`,
-          body: `Route: ${tripOrigin} ➔ ${tripDest}\nAdvance: ₹${(advance || 5000).toLocaleString('en-IN')}`,
+          body: `Route: ${tripOrigin} ➔ ${tripDest}${advance ? `\nAdvance: ₹${advance.toLocaleString('en-IN')}` : ''}`,
           data: { tripNumber, tripId, origin: tripOrigin, destination: tripDest, type: 'dispatch' },
           categoryIdentifier: 'dispatch_actions',
           sound: 'default',

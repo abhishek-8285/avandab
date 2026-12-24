@@ -66,6 +66,17 @@ type SubmitInput struct {
 	Message     string
 }
 
+// MyTicketRow is one ticket in the authenticated user's own list.
+type MyTicketRow struct {
+	TicketNumber string `json:"ticket"`
+	Subject      string `json:"subject"`
+	Category     string `json:"category"`
+	Message      string `json:"message"`
+	Status       string `json:"status"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
+}
+
 // Service runs contact-ticket queries.
 type Service struct {
 	db *sql.DB
@@ -101,6 +112,82 @@ func (s *Service) Submit(ctx context.Context, in SubmitInput) (string, error) {
 		return "", err
 	}
 	return ticketNo, nil
+}
+
+// SubmitForUser inserts a ticket owned by an authenticated user + tenant.
+// The name/email columns are NOT NULL legacy fields, so they are filled from
+// the users row when the caller has no form-supplied values; ownership and
+// every later lookup use user_id/tenant_id, never email.
+func (s *Service) SubmitForUser(ctx context.Context, in SubmitInput, userID, tenantID string) (string, error) {
+	if s == nil || s.db == nil {
+		return "", sql.ErrConnDone
+	}
+	if userID == "" || tenantID == "" {
+		return "", errors.New("contact: user and tenant required")
+	}
+	if in.Name == "" || in.Email == "" {
+		var name, email string
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT COALESCE(name, ''), COALESCE(email, '') FROM users WHERE id = $1`,
+			userID).Scan(&name, &email); err == nil {
+			if in.Name == "" {
+				in.Name = name
+			}
+			if in.Email == "" {
+				in.Email = email
+			}
+		}
+	}
+	if in.Name == "" {
+		in.Name = "Driver"
+	}
+	id := uuid.New().String()
+	ticketNo := generateTicketNumber()
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO contact_submissions (id, ticket_number, name, email, phone, company_name, subject, category, message, status, user_id, tenant_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10, $11)
+	`, id, ticketNo, in.Name, in.Email, in.Phone, in.CompanyName, in.Subject, in.Category, in.Message, userID, tenantID)
+	if err != nil {
+		return "", err
+	}
+	return ticketNo, nil
+}
+
+// ListForUser returns only the caller's own tickets in this tenant, newest
+// first. Legacy rows have NULL user_id/tenant_id and never match.
+func (s *Service) ListForUser(ctx context.Context, userID, tenantID string, limit int) ([]MyTicketRow, error) {
+	if s == nil || s.db == nil {
+		return nil, sql.ErrConnDone
+	}
+	if userID == "" || tenantID == "" {
+		return nil, errors.New("contact: user and tenant required")
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT ticket_number, subject, category, message, status, created_at, updated_at
+		FROM contact_submissions
+		WHERE user_id = $1 AND tenant_id = $2
+		ORDER BY created_at DESC LIMIT $3
+	`, userID, tenantID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]MyTicketRow, 0)
+	for rows.Next() {
+		var t MyTicketRow
+		if err := rows.Scan(&t.TicketNumber, &t.Subject, &t.Category, &t.Message,
+			&t.Status, &t.CreatedAt, &t.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // FindForRequester returns the ticket matching both the public number and the

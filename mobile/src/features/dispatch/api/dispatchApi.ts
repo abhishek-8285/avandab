@@ -1,4 +1,5 @@
 import { getApiBaseURL } from '../../../constants/network';
+import { apiFetch } from '../../../services/apiClient';
 import { DispatchOffer } from '../types/dispatch';
 
 export class DispatchApiClient {
@@ -10,7 +11,7 @@ export class DispatchApiClient {
   }
 
   async getPendingOffers(token: string): Promise<DispatchOffer[]> {
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/offers`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/offers`, {
       headers: this.getHeaders(token),
     });
     if (!res.ok) {

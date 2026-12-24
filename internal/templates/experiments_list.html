@@ -77,7 +77,80 @@
     </div>
 </div>
 
+{{if can .User "experiments" "write"}}
+<div id="create-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="create-exp-title" onclick="if(event.target===this)this.classList.add('hidden')">
+    <div class="bg-surface-container-lowest border border-border-subtle rounded-2xl shadow-xl w-full max-w-md p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h2 id="create-exp-title" class="text-base font-semibold text-on-surface">{{t "fl.new_experiment"}}</h2>
+            <button type="button" aria-label="Close" onclick="document.getElementById('create-modal').classList.add('hidden')" class="p-1 rounded-lg text-text-muted hover:text-on-surface hover:bg-surface-container cursor-pointer border-0 bg-transparent">&times;</button>
+        </div>
+        <form id="create-experiment-form" class="space-y-3" onsubmit="return createExperiment(event)">
+            <div>
+                <label class="block text-xs font-semibold text-secondary mb-1" for="exp-name">{{t "fl.name"}}</label>
+                <input id="exp-name" name="name" type="text" required class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-secondary mb-1" for="exp-desc">Description</label>
+                <textarea id="exp-desc" name="description" rows="2" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface"></textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-secondary mb-1" for="exp-va">Variant A</label>
+                    <input id="exp-va" name="variant_a" type="text" value="control" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-secondary mb-1" for="exp-vb">Variant B</label>
+                    <input id="exp-vb" name="variant_b" type="text" value="treatment" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-secondary mb-1" for="exp-split">{{t "fl.traffic_split"}} (%)</label>
+                    <input id="exp-split" name="traffic_split" type="number" min="0" max="100" step="1" value="50" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-secondary mb-1" for="exp-metric">{{t "fl.metric"}}</label>
+                    <input id="exp-metric" name="metric_name" type="text" class="w-full rounded-lg border border-border-subtle bg-surface-container-lowest px-3 py-2 text-sm text-on-surface">
+                </div>
+            </div>
+            <p id="create-exp-error" class="hidden text-xs text-status-alert"></p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('create-modal').classList.add('hidden')" class="px-4 py-2 rounded-full border border-border-subtle bg-surface-container-lowest text-sm font-semibold text-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-4 py-2 rounded-full bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary/90 cursor-pointer border-0">Create</button>
+            </div>
+        </form>
+    </div>
+</div>
+{{end}}
+
 <script>
+async function createExperiment(ev) {
+    ev.preventDefault();
+    var form = ev.target;
+    var errEl = document.getElementById('create-exp-error');
+    if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+    var payload = {
+        name: form.name.value.trim(),
+        description: form.description.value.trim(),
+        variant_a: form.variant_a.value.trim() || 'control',
+        variant_b: form.variant_b.value.trim() || 'treatment',
+        traffic_split: parseFloat(form.traffic_split.value) || 0,
+        metric_name: form.metric_name.value.trim()
+    };
+    var res = await fetch('/api/v1/experiments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+        var msg = 'Failed to create experiment';
+        try { var d = await res.json(); if (d.error) msg = d.error; } catch (e) {}
+        if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+        return false;
+    }
+    location.reload();
+    return false;
+}
 async function experimentAction(id, action) {
     await fetch('/api/v1/experiments/' + id + '/' + action, { method: 'POST' });
     location.reload();

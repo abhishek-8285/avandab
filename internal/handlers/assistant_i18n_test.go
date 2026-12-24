@@ -38,3 +38,23 @@ func TestAssistantHindiRenders(t *testing.T) {
 	assert.Contains(t, outEN, "AI Operations Assistant")
 	assert.Contains(t, outEN, "Send")
 }
+
+// A className rewrite once replaced `const input` with a Tailwind class
+// string, which is a JS syntax error and silently killed the whole chat
+// script. Pin the wiring so it cannot regress.
+func TestAssistantChatScriptWiresInput(t *testing.T) {
+	cwd, _ := os.Getwd()
+	if filepath.Base(cwd) == "handlers" {
+		t.Chdir("../..")
+	}
+
+	tmpl, err := parseTemplatesLang(&mockAuthSvc{}, "en")
+	require.NoError(t, err)
+	var buf bytes.Buffer
+	data := buildTemplateData(PageData{Title: "AI Assistant", User: &auth.SessionData{UserID: "u", Name: "Test"}})
+	require.NoError(t, tmpl.ExecuteTemplate(&buf, "assistant.html", data))
+	out := buf.String()
+
+	assert.Contains(t, out, "const input = document.getElementById('chat-input');")
+	assert.NotContains(t, out, "const w-full rounded-lg")
+}

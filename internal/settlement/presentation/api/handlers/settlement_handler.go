@@ -26,17 +26,18 @@ func NewSettlementHandler(svc *application.SettlementAppService) *SettlementHand
 }
 
 func (h *SettlementHandler) RegisterRoutes(r chi.Router, authSvc auth.AuthorizationService) {
-	r.Route("/api/v1", func(r chi.Router) {
-		// Money-mutating: driver/wallet data is derived from the trip, but the
-		// caller still needs the same settlements:write right as the web routes.
-		// Self-scoped /drivers/me/* routes stay open to any authenticated driver.
-		r.With(middleware.RequirePermission(authSvc, "settlements", "write")).
-			Post("/settlements/calculate", h.CalculateSettlement)
-		r.Get("/drivers/me/wallet", h.GetDriverWallet)
-		r.Get("/drivers/me/payouts", h.ListMyPayouts)
-		r.Post("/drivers/me/payouts", h.InitiatePayout)
-		r.Post("/drivers/me/payout-account/verify", h.VerifyPayoutAccount)
-	})
+	// Absolute routes on the parent mux: mounting a second /api/v1 subrouter
+	// here gets shadowed by the earlier /api/v1/drivers subrouter in chi, so
+	// /drivers/me/payouts and /wallet returned 404.
+	// Money-mutating: driver/wallet data is derived from the trip, but the
+	// caller still needs the same settlements:write right as the web routes.
+	// Self-scoped /drivers/me/* routes stay open to any authenticated driver.
+	r.With(middleware.RequirePermission(authSvc, "settlements", "write")).
+		Post("/api/v1/settlements/calculate", h.CalculateSettlement)
+	r.Get("/api/v1/drivers/me/wallet", h.GetDriverWallet)
+	r.Get("/api/v1/drivers/me/payouts", h.ListMyPayouts)
+	r.Post("/api/v1/drivers/me/payouts", h.InitiatePayout)
+	r.Post("/api/v1/drivers/me/payout-account/verify", h.VerifyPayoutAccount)
 
 	// Provider webhooks cannot carry a user session; mount separately so the
 	// router can expose it outside RequireAPIAuth. Signature verification and

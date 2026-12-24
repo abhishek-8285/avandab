@@ -1,14 +1,8 @@
 import React, { useRef, useEffect } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Linking } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Linking, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Font, Radius, FontSize} from '../constants/theme';
-import {
-  DEFAULT_DESTINATION_LATITUDE,
-  DEFAULT_DESTINATION_LONGITUDE,
-  DEFAULT_LATITUDE,
-  DEFAULT_LONGITUDE,
-} from '../constants/network';
 
 interface LiveDriverTrackingMapProps {
   driverLatitude: number;
@@ -218,14 +212,16 @@ export function LiveDriverTrackingMap({
 
   // Push updated coordinates to WebView
   useEffect(() => {
-    if (webViewRef.current) {
+    // react-native-webview has no web implementation; its ref is a plain View
+    // without injectJavaScript.
+    if (Platform.OS !== 'web' && webViewRef.current) {
       const script = `if (window.updatePosition) { window.updatePosition(${driverLatitude}, ${driverLongitude}); }`;
       webViewRef.current.injectJavaScript(script);
     }
   }, [driverLatitude, driverLongitude]);
 
   const handleRecenter = () => {
-    if (webViewRef.current) {
+    if (Platform.OS !== 'web' && webViewRef.current) {
       webViewRef.current.injectJavaScript('if (window.recenter) { window.recenter(); }');
     }
   };

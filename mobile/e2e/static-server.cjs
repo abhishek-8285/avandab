@@ -23,7 +23,11 @@ const MIME = {
   '.wasm': 'application/wasm',
 };
 
+// expo-sqlite's web worker needs SharedArrayBuffer, which browsers only expose
+// in a cross-origin isolated page.
 const server = http.createServer((req, res) => {
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
   if (!fs.existsSync(path.join(ROOT, 'index.html'))) {
     // No export yet — keep listening so the Playwright health check passes;
     // the spec itself skips when the dist bundle is absent.

@@ -1,4 +1,5 @@
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
 
 /* Spec 22 S7 — driver Paisa tab API client. */
@@ -42,7 +43,7 @@ function authHeaders(): Record<string, string> {
 
 /** GET /api/driver/balance — null when the flag is off or not linked. */
 export async function getDriverBalance(): Promise<DriverBalance | null> {
-  const res = await fetch(`${getApiBaseURL()}/api/driver/balance`, { headers: authHeaders() });
+  const res = await apiFetch(`${getApiBaseURL()}/api/driver/balance`, { headers: authHeaders() });
   if (res.status === 403 || res.status === 404) return null;
   if (!res.ok) throw new Error(`balance fetch failed (${res.status})`);
   return res.json();
@@ -50,7 +51,7 @@ export async function getDriverBalance(): Promise<DriverBalance | null> {
 
 /** GET /api/driver/settlements */
 export async function getDriverSettlements(): Promise<DriverSettlement[]> {
-  const res = await fetch(`${getApiBaseURL()}/api/driver/settlements`, { headers: authHeaders() });
+  const res = await apiFetch(`${getApiBaseURL()}/api/driver/settlements`, { headers: authHeaders() });
   if (res.status === 403 || res.status === 404) return [];
   if (!res.ok) throw new Error(`settlements fetch failed (${res.status})`);
   const data = await res.json();
@@ -59,7 +60,7 @@ export async function getDriverSettlements(): Promise<DriverSettlement[]> {
 
 /** GET /api/driver/advances */
 export async function getAdvanceRequests(): Promise<AdvanceRequest[]> {
-  const res = await fetch(`${getApiBaseURL()}/api/driver/advances`, { headers: authHeaders() });
+  const res = await apiFetch(`${getApiBaseURL()}/api/driver/advances`, { headers: authHeaders() });
   if (res.status === 403 || res.status === 404) return [];
   if (!res.ok) throw new Error(`advances fetch failed (${res.status})`);
   const data = await res.json();
@@ -70,7 +71,7 @@ export async function getAdvanceRequests(): Promise<AdvanceRequest[]> {
 export async function requestAdvance(
   body: { trip_id?: string; amount: number; reason: string },
 ): Promise<{ id: string; status: string }> {
-  const res = await fetch(`${getApiBaseURL()}/api/driver/advances`, {
+  const res = await apiFetch(`${getApiBaseURL()}/api/driver/advances`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify(body),
@@ -106,7 +107,7 @@ export interface DriverPayouts {
 
 /** GET /api/v1/drivers/me/payouts - real payout-rail state; null when disabled/forbidden. */
 export async function getDriverPayouts(): Promise<DriverPayouts | null> {
-  const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/payouts`, { headers: authHeaders() });
+  const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/payouts`, { headers: authHeaders() });
   if (res.status === 403 || res.status === 404) return null;
   if (!res.ok) throw new Error(`payouts fetch failed (${res.status})`);
   const data = await res.json();
@@ -119,7 +120,7 @@ export async function getDriverPayouts(): Promise<DriverPayouts | null> {
 
 /** POST /api/v1/drivers/me/payout-account/verify - starts penny-drop validation. */
 export async function verifyPayoutAccount(): Promise<{ status: string; reference?: string }> {
-  const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/payout-account/verify`, {
+  const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/payout-account/verify`, {
     method: 'POST',
     headers: authHeaders(),
   });
