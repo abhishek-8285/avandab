@@ -2,12 +2,10 @@ package application
 
 import (
 	"context"
-	"fmt"
+	"database/sql"
 	"testing"
 	"time"
 
-	"database/sql"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -17,6 +15,7 @@ import (
 	clock "transport-app/internal/shared/clock"
 	id "transport-app/internal/shared/id"
 	"transport-app/internal/shared/uow"
+	"transport-app/internal/testutil"
 	tripApp "transport-app/internal/trip/application"
 	tripAgg "transport-app/internal/trip/domain/aggregate"
 	tripSQL "transport-app/internal/trip/infrastructure/persistence/sql"
@@ -24,12 +23,8 @@ import (
 
 func newCascadeTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", fmt.Sprintf("file:cascade_%d?mode=memory&cache=shared&_pragma=journal_mode(WAL)", time.Now().UnixNano()))
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('tenant-1','Test Tenant 1','tenant-1')`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

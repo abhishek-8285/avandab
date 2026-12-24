@@ -3,29 +3,24 @@ package videotelematics_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"math"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
+	"transport-app/internal/testutil"
 	"transport-app/internal/videotelematics"
 )
 
 func newTestVideoDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_video_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	// Seed tenants
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('tenant-vid-a', 'Video Telematics Tenant A', 'tenant-vid-a'),
 		('tenant-vid-b', 'Video Telematics Tenant B', 'tenant-vid-b')`)
 	require.NoError(t, err)

@@ -4,15 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -22,32 +17,14 @@ import (
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/service"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 func newAgentTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_agent_maint_%d", time.Now().UnixNano())
-	// NOTE: file-based, NOT in-memory. The get_open_alerts tool reaches the
-	// alerts table through env.Services.DB(), which is a *different* logical
-	// connection than the one migrations + seeding run on. SQLite's
-	// in-memory + shared-cache mode gives each connection its own private
-	// view of uncommitted/committed rows under WAL, so a tool query seeded
-	// through the test handle silently saw zero rows. A file DSN shares one
-	// on-disk database across both connections.
-	db, err := sql.Open("sqlite", "file:"+name+".db?mode=rwc&_pragma=journal_mode(WAL)&_pragma=foreign_keys(on)")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.Remove(name + ".db") })
-
-	cwd, _ := os.Getwd()
-	migrationsDir := "../../db/migrations"
-	if filepath.Base(cwd) == "basic" {
-		migrationsDir = "db/migrations"
-	}
-
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	// FK enforcement off to match the original helper (goose.Up left
+	// foreign_keys=OFF; alerts_tenant_test/money_tools_test seed partial rows).
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func TestAgentTools_ListAvailableVehicles_ExcludesMaintenanceDue(t *testing.T) {

@@ -4,35 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/entitlement/application"
 	"transport-app/internal/entitlement/domain"
+	"transport-app/internal/testutil"
 )
 
 func setupTestDB(t *testing.T) *sql.DB {
-	db, err := sql.Open("sqlite", ":memory:")
-	require.NoError(t, err)
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	db.SetMaxOpenConns(1)
 
-	_, filename, _, ok := runtime.Caller(0)
-	require.True(t, ok)
-	migrationsDir := filepath.Join(filepath.Dir(filename), "..", "..", "..", "db", "migrations")
-
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-
 	// Seed test tenants
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug, status) VALUES ('tenant-a', 'Tenant Alpha', 'tenant-a', 'active'), ('tenant-b', 'Tenant Beta', 'tenant-b', 'active'), ('tenant-pilot', 'Pilot Tenant', 'tenant-pilot', 'active');`)
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug, status) VALUES ('tenant-a', 'Tenant Alpha', 'tenant-a', 'active'), ('tenant-b', 'Tenant Beta', 'tenant-b', 'active'), ('tenant-pilot', 'Pilot Tenant', 'tenant-pilot', 'active');`)
 	require.NoError(t, err)
 
 	return db
