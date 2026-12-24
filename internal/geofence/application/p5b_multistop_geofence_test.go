@@ -3,20 +3,17 @@ package application_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/events"
 	geoApp "transport-app/internal/geofence/application"
+	"transport-app/internal/testutil"
 	tripagg "transport-app/internal/trip/domain/aggregate"
 	triprepo "transport-app/internal/trip/infrastructure/persistence/sql"
 )
@@ -39,20 +36,9 @@ func (m *p5bMockEventBus) Subscribe(eventType string, handler events.Handler) fu
 
 func setupP5BTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_p5b_geo_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 
-	cwd, _ := os.Getwd()
-	migrationsDir := "../../../db/migrations"
-	if filepath.Base(cwd) == "basic" {
-		migrationsDir = "db/migrations"
-	}
-
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('tenant-1', 'Tenant One', 'p5b-tenant-1')
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('tenant-1', 'Tenant One', 'p5b-tenant-1')
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, slug = excluded.slug`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES ('tenant-2', 'Tenant Two', 'p5b-tenant-2')

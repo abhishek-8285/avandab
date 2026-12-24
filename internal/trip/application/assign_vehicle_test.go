@@ -3,14 +3,10 @@ package application
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -18,26 +14,15 @@ import (
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/clock"
 	"transport-app/internal/shared/uow"
+	"transport-app/internal/testutil"
 	"transport-app/internal/trip/domain/aggregate"
 )
 
 func newTripTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_trip_app_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-
-	cwd, _ := os.Getwd()
-	migrationsDir := "../../../db/migrations"
-	if filepath.Base(cwd) == "basic" {
-		migrationsDir = "db/migrations"
-	}
-
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	// 00103 enforces tenant_id FK via triggers — seed test tenant used by helpers.
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('tenant-1','Test Tenant 1','tenant-1')`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

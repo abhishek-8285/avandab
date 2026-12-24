@@ -20,7 +20,7 @@ var (
 
 // ResolveMigrationsDir returns the first existing db/migrations directory.
 func ResolveMigrationsDir(preferred string) (string, error) {
-	cands := []string{preferred, "db/migrations", "../db/migrations", "../../db/migrations", "../../../db/migrations"}
+	cands := []string{preferred, "db/migrations", "../db/migrations", "../../db/migrations", "../../../db/migrations", "../../../../db/migrations", "../../../../../db/migrations", "../../../../../../db/migrations"}
 	for _, c := range cands {
 		if c == "" {
 			continue

@@ -10,28 +10,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
-// setupSequencesTestDB creates an in-memory SQLite DB with all migrations
-// applied, so the invoice_sequences table from 00048 exists.
+// setupSequencesTestDB creates an isolated SQLite DB from the cached migration
+// template, so the invoice_sequences table from 00048 exists.
 func setupSequencesTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_sequences_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	_, _ = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('tenant-seq','Tenant Seq','tenant-seq'), ('tenant-A','Tenant A Cap','tenant-a-cap'),
 		('tenant-B','Tenant B Cap','tenant-b2'), ('tenant-fmt','Test Tenant FMT','tenant-fmt'), ('tenant-loop','Test Tenant Loop','tenant-loop'),
 		('tenant-1','Test Tenant 1','tenant-1'), ('1','Default','default')`)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

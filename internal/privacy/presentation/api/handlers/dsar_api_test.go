@@ -7,13 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -22,25 +18,15 @@ import (
 	privacyapp "transport-app/internal/privacy/application"
 	"transport-app/internal/shared"
 	"transport-app/internal/shared/id"
+	"transport-app/internal/testutil"
 )
 
 func newDSARTestHandlers(t *testing.T) (*DSARHandlers, *sql.DB, string) {
 	t.Helper()
-	name := fmt.Sprintf("test_dsar_h_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-
-	cwd, _ := os.Getwd()
-	migrationsDir := "../../../../../db/migrations"
-	if filepath.Base(cwd) == "basic" {
-		migrationsDir = "db/migrations"
-	}
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, migrationsDir))
-	t.Cleanup(func() { _ = db.Close() })
+	db := testutil.OpenMigratedSQLite(t, "../../../../../db/migrations", false)
 
 	const tenant = "tenant_dsar_api"
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ($1, $2, $3)`,
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ($1, $2, $3)`,
 		tenant, tenant, tenant)
 	require.NoError(t, err)
 

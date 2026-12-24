@@ -3,31 +3,22 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"strings"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/domain"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
-// setupCompanyTenantTestDB builds an in-memory SQLite DB with all migrations
-// applied (including 00125 tenant_company_profiles).
+// setupCompanyTenantTestDB builds an isolated SQLite DB from the cached
+// migration template (including 00125 tenant_company_profiles).
 func setupCompanyTenantTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_company_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	conn, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(conn, "../../../db/migrations"))
-	t.Cleanup(func() { _ = conn.Close() })
-	return conn
+	return testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 }
 
 // TestCompanySettings_TenantIsolation proves per-tenant settings: writes in

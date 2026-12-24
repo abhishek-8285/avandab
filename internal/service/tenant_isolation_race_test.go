@@ -2,21 +2,19 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 
 	"transport-app/internal/events"
 	sqliterepo "transport-app/internal/repository/sqlite"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 	vehiclerepo "transport-app/internal/vehicle/infrastructure/persistence/sql"
 )
 
@@ -28,13 +26,7 @@ import (
 // instead); the parallel phase is pure reads, which must never cross tenant
 // boundaries no matter the load. Any foreign row here is a product bug.
 func TestTenantIsolation_ParallelReads(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "race.db")
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=rwc&cache=shared&_foreign_keys=on&_journal_mode=WAL")
-	assert.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	goose.SetLogger(goose.NopLogger())
-	assert.NoError(t, goose.SetDialect("sqlite"))
-	assert.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", true)
 
 	repo := sqliterepo.NewRepository(db)
 	svc := NewServices(repo, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), events.NewInMemoryBus())

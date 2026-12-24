@@ -3,33 +3,26 @@ package service
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"transport-app/internal/repository/sqlite"
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 func newPODOTPTestService(t *testing.T) (*TripService, *sql.DB) {
 	t.Helper()
-	name := fmt.Sprintf("test_podotp_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	dbConn, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(dbConn, "../../db/migrations"))
-	_, err = dbConn.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('t-otp','OTP Tenant','otp')`)
+	dbConn := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
+	_, err := dbConn.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ('t-otp','OTP Tenant','otp')`)
 	require.NoError(t, err)
 	_, err = dbConn.Exec(`INSERT INTO routes (id, source, destination, distance, estimated_hours, standard_fare, tenant_id)
 		VALUES ('rt-otp', 'Mumbai', 'Pune', 150, 4, 5000, 't-otp')`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = dbConn.Close() })
 	svc := &TripService{baseService: baseService{store: sqlite.NewRepository(dbConn)}}
 	return svc, dbConn
 }
