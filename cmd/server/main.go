@@ -42,6 +42,7 @@ import (
 	dbmigr "transport-app/db"
 	"transport-app/internal/auth"
 	"transport-app/internal/config"
+	contactapp "transport-app/internal/contact/application"
 	dispatchapp "transport-app/internal/dispatch/application"
 	dispatchweb "transport-app/internal/dispatch/presentation/web/handlers"
 	"transport-app/internal/domain"
@@ -804,6 +805,7 @@ func run() error {
 	}
 	fcmService := fcmnotifications.NewFCMService(database, fcmConfig, logger)
 	fcmService.SubscribeEvents(eventBus)
+	notifSvc.SetPushProvider(fcmService)
 
 	// Comm Event Subscriber: automatically queues transactional emails (invoices, POD receipts, auth)
 	commSubscriber := comm.NewEventSubscriber(database, logger).WithPublicBaseURL(cfg.PublicBaseURL)
@@ -931,7 +933,17 @@ func run() error {
 	}
 	integrationHandler := integration.NewHandler(integration.LoadConfig(), authSvc, database)
 	driverAppSvc := driverApp.NewDriverAppService(database)
-	driverLifecycleAPIHandler := driverAPIHandlers.NewDriverLifecycleAPIHandler(driverAppSvc)
+	// One OCR client for every receipt path: kharcha verification (S8) and the
+	// driver receipt-OCR upload endpoint share the same provider config.
+	ocrClient := intOCR.NewClient(intOCR.Config{
+		Provider:               cfg.OCRProvider,
+		HTTPURL:                cfg.OCRHTTPURL,
+		HTTPKey:                cfg.OCRHTTPKey,
+		AlibabaRegionID:        cfg.OCRAlibabaRegionID,
+		AlibabaAccessKeyID:     cfg.OCRAlibabaAccessKeyID,
+		AlibabaAccessKeySecret: cfg.OCRAlibabaAccessKeySecret,
+	}, logger)
+	driverLifecycleAPIHandler := driverAPIHandlers.NewDriverLifecycleAPIHandler(driverAppSvc, services.Files, contactapp.NewService(database), ocrClient)
 	customerRepo := customerSQL.NewSQLCustomerRepository(database)
 	customerAppSvc := customerApp.NewCustomerAppService(customerRepo, idGen)
 	customerAPIHandler := customerAPIHandlers.NewCustomerHandler(customerAppSvc)
@@ -1472,6 +1484,11 @@ func run() error {
 		r.Get("/api/v1/drivers/me/issues", app.Drivers.ListMyIssues)
 		r.Post("/api/v1/drivers/me/issues", app.Drivers.ReportIssue)
 		r.Post("/api/v1/trips/{id}/deliver-pod", app.Kharcha.DeliverWithPOD)
+		// E-Way Bill for the driver's own trip (mobile EWB surface). The web
+		// /trips/{id}/ewaybill page needs ewaybill:read, which drivers do not
+		// hold; this mount uses trips:read and self-scopes inside the handler.
+		r.With(middleware.ResourcePermission(authSvc, "trips", "read")).
+			Get("/api/v1/trips/{id}/ewaybill", app.EWayBill.GetForTripDriver)
 		r.With(middleware.ResourcePermission(authSvc, "trips", "update")).Post("/api/v1/driver/trips/{id}/stops/{stopId}/pod", app.Trips.SubmitStopPOD)
 		r.With(middleware.ResourcePermission(authSvc, "trips", "update")).Post("/api/v1/trips/{id}/stops/{stopId}/pod", app.Trips.SubmitStopPOD)
 		// Multistop reach/complete over the Bearer API: the mobile app posts
@@ -1560,15 +1577,7 @@ func run() error {
 		})
 		// Spec 22 S8 — kharcha verification: async verifier off the bus +
 		// on-demand OCR + flagged queue API.
-		kharchaVerifier := service.NewKharchaVerifyService(database, logger,
-			intOCR.NewClient(intOCR.Config{
-				Provider:               cfg.OCRProvider,
-				HTTPURL:                cfg.OCRHTTPURL,
-				HTTPKey:                cfg.OCRHTTPKey,
-				AlibabaRegionID:        cfg.OCRAlibabaRegionID,
-				AlibabaAccessKeyID:     cfg.OCRAlibabaAccessKeyID,
-				AlibabaAccessKeySecret: cfg.OCRAlibabaAccessKeySecret,
-			}, logger))
+		kharchaVerifier := service.NewKharchaVerifyService(database, logger, ocrClient)
 		kharchaVerifier.SubscribeExpenseCreated(eventBus)
 		kharchaVerifyHandlers := handlers.NewKharchaVerifyHandlers(app, kharchaVerifier)
 		r.With(middleware.RequirePermission(authSvc, "trips", "update")).

@@ -1,4 +1,5 @@
-import { getApiBaseURL, getBackendHost } from '../constants/network';
+import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
 
 export interface ChatMessage {
@@ -45,7 +46,7 @@ export class HttpChatProvider implements ChatProvider {
 
   async send(tripId: string, text: string) {
     const token = useAuthStore.getState().token;
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/issues`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/issues`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ trip_id: tripId, category: 'other', severity: 'medium', message: text }),
@@ -65,7 +66,7 @@ export class HttpChatProvider implements ChatProvider {
     // Best-effort: reuse issues as chat history fallback
     try {
       const token = useAuthStore.getState().token;
-      const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/issues?trip_id=${this.tripId}`, {
+      const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/issues?trip_id=${this.tripId}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) return;

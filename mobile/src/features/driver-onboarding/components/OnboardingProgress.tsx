@@ -1,6 +1,7 @@
 import React from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
 import { View, Text, StyleSheet } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { OnboardingStepName } from '../types/onboarding';
 
 interface Props {
@@ -42,7 +43,11 @@ export const OnboardingProgress: React.FC<Props> = ({ currentStep, completedStep
                     (isDone || isCurrent) && styles.circleTextActive,
                   ]}
                 >
-                  {isDone ? '✓' : index + 1}
+                  {isDone ? (
+                    <MaterialCommunityIcons name="check" size={14} color={Colors.textOnPrimary} accessible={false} />
+                  ) : (
+                    index + 1
+                  )}
                 </Text>
               </View>
               <Text

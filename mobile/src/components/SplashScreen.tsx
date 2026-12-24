@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, Animated, StatusBar } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { Colors, Font, Radius, FontSize} from '../constants/theme';
 
 interface SplashScreenProps {
@@ -8,10 +9,11 @@ interface SplashScreenProps {
 }
 
 export function SplashScreen({ onFinish }: SplashScreenProps) {
-  const logoOpacity = new Animated.Value(0);
-  const logoTranslateY = new Animated.Value(10);
-  const textOpacity = new Animated.Value(0);
-  const textTranslateY = new Animated.Value(10);
+  // Stable animation instances; recreated values would restart the effect.
+  const [logoOpacity] = useState(() => new Animated.Value(0));
+  const [logoTranslateY] = useState(() => new Animated.Value(10));
+  const [textOpacity] = useState(() => new Animated.Value(0));
+  const [textTranslateY] = useState(() => new Animated.Value(10));
 
   useEffect(() => {
     Animated.sequence([
@@ -46,7 +48,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     }, 250);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [logoOpacity, logoTranslateY, onFinish, textOpacity, textTranslateY]);
 
   return (
     <View style={styles.container}>
@@ -79,7 +81,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           <Text style={styles.brandSubtitle}>DRIVER OPS</Text>
         </Animated.View>
 
-        <Text style={styles.versionTag}>v2.4.1 · FLEET MOBILE</Text>
+        <Text style={styles.versionTag}>v{Constants.expoConfig?.version ?? '1.0.0'} · FLEET MOBILE</Text>
       </View>
     </View>
   );

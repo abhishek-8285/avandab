@@ -1,24 +1,66 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"transport-app/internal/auth"
+	contactapp "transport-app/internal/contact/application"
 	"transport-app/internal/domain"
 	"transport-app/internal/driver/application"
+	ocrint "transport-app/internal/integration/ocr"
 	"transport-app/internal/shared"
 )
 
-type DriverLifecycleAPIHandler struct {
-	appService *application.DriverAppService
+// documentFileStore is the slice of the Files service the driver document
+// endpoint needs; *service.FileService satisfies it.
+type documentFileStore interface {
+	UploadFile(ctx context.Context, header *multipart.FileHeader, uploadableType string, uploadableID string) (domain.File, error)
 }
 
-func NewDriverLifecycleAPIHandler(appService *application.DriverAppService) *DriverLifecycleAPIHandler {
-	return &DriverLifecycleAPIHandler{appService: appService}
+const maxDriverDocumentBytes = 15 << 20 // matches the mobile validator's 15MB cap
+
+// receiptImageBytes is the OCR upload cap; receipt images are also capped by
+// the same 15MB mobile validator.
+const receiptImageBytes = 15 << 20
+
+// receiptImageTypes are the only receipt formats the OCR path accepts.
+var receiptImageTypes = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/webp": true,
+}
+
+// uploadableTypeForDocument maps mobile document categories onto the Files
+// API's allowed polymorphic types.
+func uploadableTypeForDocument(docType string) string {
+	switch docType {
+	case "dl_front", "dl_back":
+		return "driver_license"
+	case "vehicle_insurance", "vehicle_permit", "vehicle_rc", "vehicle_fitness", "vehicle_puc":
+		return docType
+	default:
+		return "general"
+	}
+}
+
+type DriverLifecycleAPIHandler struct {
+	appService *application.DriverAppService
+	files      documentFileStore
+	contact    *contactapp.Service
+	ocr        ocrint.Client
+}
+
+func NewDriverLifecycleAPIHandler(appService *application.DriverAppService, files documentFileStore, contact *contactapp.Service, ocrClient ocrint.Client) *DriverLifecycleAPIHandler {
+	return &DriverLifecycleAPIHandler{appService: appService, files: files, contact: contact, ocr: ocrClient}
 }
 
 func (h *DriverLifecycleAPIHandler) RegisterRoutes(r chi.Router) {
@@ -34,6 +76,9 @@ func (h *DriverLifecycleAPIHandler) RegisterRoutes(r chi.Router) {
 		r.Post("/push-token", h.RegisterPushToken)
 		r.Get("/me/offers", h.GetPendingOffers)
 		r.Post("/me/commands", h.ProcessCommand)
+		r.Get("/me/support/tickets", h.ListSupportTickets)
+		r.Post("/me/support/tickets", h.CreateSupportTicket)
+		r.Post("/me/receipt-ocr", h.ReceiptOCR)
 
 		r.Post("/{id}/verify", h.VerifyDriverLicense)
 		r.Post("/{id}/vehicle-claims/{claimId}/verify", h.VerifyVehicleClaim)
@@ -178,19 +223,58 @@ func (h *DriverLifecycleAPIHandler) SubmitDocument(w http.ResponseWriter, r *htt
 		return
 	}
 
-	var req struct {
-		DocumentType  string `json:"document_type"`
-		StorageKey    string `json:"storage_key"`
-		MimeType      string `json:"mime_type"`
-		FileSizeBytes int64  `json:"file_size_bytes"`
-		DocumentHash  string `json:"document_hash"`
+	var docType, storageKey, mimeType, docHash string
+	var fileSize int64
+
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		// Mobile vault path: the file arrives here, so store it through the
+		// Files service and keep the same metadata row as the JSON path.
+		r.Body = http.MaxBytesReader(w, r.Body, maxDriverDocumentBytes+1<<20)
+		if err := r.ParseMultipartForm(maxDriverDocumentBytes); err != nil { //nolint:gosec // G120: body capped by MaxBytesReader above
+			http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
+			return
+		}
+		docType = r.FormValue("document_type")
+		docHash = r.FormValue("client_hash")
+
+		_, fh, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, `{"error":"file is required"}`, http.StatusBadRequest)
+			return
+		}
+		if h.files == nil {
+			http.Error(w, `{"error":"file storage unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+		stored, err := h.files.UploadFile(r.Context(), fh, uploadableTypeForDocument(docType), userID)
+		if err != nil {
+			http.Error(w, `{"error":"upload failed"}`, http.StatusBadRequest)
+			return
+		}
+		storageKey = "/files/" + string(stored.ID)
+		mimeType = stored.MimeType
+		fileSize = stored.Size
+	} else {
+		var req struct {
+			DocumentType  string `json:"document_type"`
+			StorageKey    string `json:"storage_key"`
+			MimeType      string `json:"mime_type"`
+			FileSizeBytes int64  `json:"file_size_bytes"`
+			DocumentHash  string `json:"document_hash"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
+			return
+		}
+		docType, storageKey, mimeType, fileSize, docHash = req.DocumentType, req.StorageKey, req.MimeType, req.FileSizeBytes, req.DocumentHash
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
+
+	if docType == "" || storageKey == "" {
+		http.Error(w, `{"error":"document_type and storage are required"}`, http.StatusBadRequest)
 		return
 	}
 
-	docID, err := h.appService.SubmitDocument(r.Context(), tenantID, userID, req.DocumentType, req.StorageKey, req.MimeType, req.FileSizeBytes, req.DocumentHash)
+	docID, err := h.appService.SubmitDocument(r.Context(), tenantID, userID, docType, storageKey, mimeType, fileSize, docHash)
 	if err != nil {
 		http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusInternalServerError)
 		return
@@ -200,6 +284,7 @@ func (h *DriverLifecycleAPIHandler) SubmitDocument(w http.ResponseWriter, r *htt
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"success":     true,
 		"document_id": docID,
+		"storage_key": storageKey,
 	})
 }
 
@@ -589,4 +674,155 @@ func (h *DriverLifecycleAPIHandler) RegisterPushToken(w http.ResponseWriter, r *
 		"success": true,
 		"message": "push token registered",
 	})
+}
+
+// ListSupportTickets serves GET /api/v1/drivers/me/support/tickets — only the
+// caller's own tickets, scoped by authenticated user + tenant.
+func (h *DriverLifecycleAPIHandler) ListSupportTickets(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	tenantID, userID, ok := h.getContextData(r)
+	if !ok {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	if h.contact == nil {
+		http.Error(w, `{"error":"support tickets unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+	tickets, err := h.contact.ListForUser(r.Context(), userID, tenantID, 100)
+	if err != nil {
+		http.Error(w, `{"error":"failed to load tickets"}`, http.StatusInternalServerError)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"tickets": tickets})
+}
+
+// CreateSupportTicket serves POST /api/v1/drivers/me/support/tickets with
+// JSON {subject, category, message}; the row is owned by the caller.
+func (h *DriverLifecycleAPIHandler) CreateSupportTicket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	tenantID, userID, ok := h.getContextData(r)
+	if !ok {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	if h.contact == nil {
+		http.Error(w, `{"error":"support tickets unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+
+	var req struct {
+		Subject  string `json:"subject"`
+		Category string `json:"category"`
+		Message  string `json:"message"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
+		return
+	}
+	req.Subject = strings.TrimSpace(req.Subject)
+	req.Message = strings.TrimSpace(req.Message)
+	if req.Subject == "" || req.Message == "" {
+		http.Error(w, `{"error":"subject and message are required"}`, http.StatusBadRequest)
+		return
+	}
+	if req.Category == "" {
+		req.Category = "general"
+	}
+
+	name := ""
+	if session, ok := r.Context().Value(auth.ContextUser).(*auth.SessionData); ok && session != nil {
+		name = session.Name
+	}
+	ticketNo, err := h.contact.SubmitForUser(r.Context(), contactapp.SubmitInput{
+		Name:     name,
+		Subject:  req.Subject,
+		Category: req.Category,
+		Message:  req.Message,
+	}, userID, tenantID)
+	if err != nil {
+		http.Error(w, `{"error":"failed to create ticket"}`, http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"ticket":  ticketNo,
+	})
+}
+
+// ReceiptOCR serves POST /api/v1/drivers/me/receipt-ocr: multipart image
+// "file" (jpeg/png/webp, max 15MB) → {"text": "..."} from the configured OCR
+// provider. Unconfigured providers get 503; no text is ever invented.
+func (h *DriverLifecycleAPIHandler) ReceiptOCR(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, userID, ok := h.getContextData(r)
+	if !ok {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, receiptImageBytes+1<<20)
+	if err := r.ParseMultipartForm(receiptImageBytes); err != nil { //nolint:gosec // G120: body capped by MaxBytesReader above
+		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
+		return
+	}
+	if r.MultipartForm != nil {
+		defer func() { _ = r.MultipartForm.RemoveAll() }()
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		http.Error(w, `{"error":"file is required"}`, http.StatusBadRequest)
+		return
+	}
+	defer func() { _ = file.Close() }()
+	if header.Size > receiptImageBytes {
+		http.Error(w, `{"error":"file too large (max 15MB)"}`, http.StatusRequestEntityTooLarge)
+		return
+	}
+
+	head := make([]byte, 512)
+	n, readErr := io.ReadFull(file, head)
+	if readErr != nil && readErr != io.ErrUnexpectedEOF && readErr != io.EOF {
+		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
+		return
+	}
+	if n == 0 || !receiptImageTypes[http.DetectContentType(head[:n])] {
+		http.Error(w, `{"error":"unsupported image type (jpeg, png or webp required)"}`, http.StatusBadRequest)
+		return
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
+		return
+	}
+
+	if h.ocr == nil {
+		http.Error(w, `{"error":"receipt OCR is not configured"}`, http.StatusServiceUnavailable)
+		return
+	}
+	if h.files == nil {
+		http.Error(w, `{"error":"file storage unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+	stored, err := h.files.UploadFile(r.Context(), header, "expense_receipt", userID)
+	if err != nil {
+		http.Error(w, `{"error":"upload failed"}`, http.StatusBadRequest)
+		return
+	}
+
+	text, err := ocrint.ExtractText(r.Context(), h.ocr, "/files/"+string(stored.ID))
+	if err != nil {
+		if errors.Is(err, ocrint.ErrNotConfigured) || errors.Is(err, ocrint.ErrMockNoExtraction) {
+			http.Error(w, `{"error":"receipt OCR is not configured"}`, http.StatusServiceUnavailable)
+			return
+		}
+		http.Error(w, `{"error":"OCR failed: `+err.Error()+`"}`, http.StatusBadGateway)
+		return
+	}
+	if strings.TrimSpace(text) == "" {
+		http.Error(w, `{"error":"OCR returned no text"}`, http.StatusBadGateway)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"text": text})
 }

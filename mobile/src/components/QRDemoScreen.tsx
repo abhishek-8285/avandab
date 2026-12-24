@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -16,7 +16,7 @@ export function QRDemoScreen() {
 
   useEffect(() => {
     if (tab === 'scan' && !perm?.granted) requestPerm();
-  }, [tab]);
+  }, [tab, perm?.granted, requestPerm]);
 
   const onScan = (e: { type: string; data: string }) => {
     if (e.type === 'qr') setScanned(e.data);
@@ -26,7 +26,7 @@ export function QRDemoScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>QR DEMO</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">QR DEMO</Text>
       </View>
 
       <View style={styles.tabRow} accessibilityRole="tablist">
@@ -57,7 +57,7 @@ export function QRDemoScreen() {
             </View>
           ) : (
             <View style={styles.cameraWrap}>
-              <CameraView style={StyleSheet.absoluteFill} facing="back" onBarcodeScanned={scanned ? undefined : onScan} />
+              <CameraView style={StyleSheet.absoluteFill} facing="back" onBarcodeScanned={scanned ? undefined : onScan} accessibilityLabel="Camera preview for scanning QR codes" />
               <View style={styles.scanTarget} />
               <Text style={styles.scanHint}>Point camera at a QR code</Text>
             </View>
@@ -85,6 +85,10 @@ export function QRDemoScreen() {
               accessibilityLabel="QR code value"
               autoComplete="url"
               textContentType="URL"
+              keyboardType="url"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
             />
           </View>
           <View style={styles.qrCenter}>

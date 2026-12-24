@@ -1,4 +1,5 @@
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
 
 // Automated compliance checks for vehicle documents (RC/fitness/insurance/PUC/permit/tax)
@@ -91,7 +92,7 @@ export async function fetchCompliance(vehicleId: string): Promise<ComplianceResu
   const token = useAuthStore.getState().token;
   // NOTE: there is no /api/v1/documents/vehicle route (never mounted).
   // Compliance expiries live on the vehicle row: GET /api/v1/vehicles/{id}.
-  const res = await fetch(`${getApiBaseURL()}/api/v1/vehicles/${encodeURIComponent(vehicleId)}`, {
+  const res = await apiFetch(`${getApiBaseURL()}/api/v1/vehicles/${encodeURIComponent(vehicleId)}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },

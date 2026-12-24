@@ -92,6 +92,7 @@ class MQTTTelemetryService {
       // socket instead of orphaning a live client nothing can publish through.
       this.client?.end(true);
       this.isConnected = false;
+      console.log(`[MQTT] connecting to ${brokerUrl} as ${options.username}`);
       this.client = mqtt.connect(brokerUrl, options);
       // One identity for publish and subscribe: the broker ACL binds the
       // credential to a topic level (`%u`), so subscribing under the app

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LicenseFormData } from '../types/onboarding';
 import { validateLicenseNumber } from '../schemas/onboardingSchemas';
+import { notify } from '../../../stores/noticeStore';
 
 interface Props {
   initialLicense?: Partial<LicenseFormData>;
@@ -18,8 +20,8 @@ export const KycDocumentsStep: React.FC<Props> = ({
   onBack,
 }) => {
   const [dlNumber, setDlNumber] = useState(initialLicense?.licenseNumber || '');
-  const [authority, setAuthority] = useState(initialLicense?.issuingAuthority || 'Delhi RTO');
-  const [expiry, setExpiry] = useState(initialLicense?.expiresOn || '2032-12-31');
+  const [authority, setAuthority] = useState(initialLicense?.issuingAuthority || '');
+  const [expiry, setExpiry] = useState(initialLicense?.expiresOn || '');
   const [selectedClasses, setSelectedClasses] = useState<string[]>(
     initialLicense?.classes && initialLicense.classes.length > 0 ? initialLicense.classes : ['LMV', 'TRANS']
   );
@@ -35,14 +37,22 @@ export const KycDocumentsStep: React.FC<Props> = ({
 
   const handleSave = () => {
     if (!validateLicenseNumber(dlNumber)) {
-      Alert.alert('Invalid Driving License', 'Please enter a valid DL number (e.g. DL-0420110012345).');
+      notify({ title: 'Invalid Driving License', message: 'Please enter a valid DL number (e.g. DL-0420110012345).', tone: 'warning' });
+      return;
+    }
+    if (!authority.trim()) {
+      notify({ title: 'Issuing Authority Required', message: 'Enter the RTO that issued the licence.', tone: 'warning' });
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry.trim())) {
+      notify({ title: 'Invalid Expiry', message: 'Enter the licence expiry as YYYY-MM-DD.', tone: 'warning' });
       return;
     }
 
     onNext({
       licenseNumber: dlNumber.trim().toUpperCase(),
-      issuingAuthority: authority,
-      issuedOn: '2020-01-01',
+      issuingAuthority: authority.trim(),
+      issuedOn: initialLicense?.issuedOn || '',
       expiresOn: expiry,
       classes: selectedClasses,
     });
@@ -58,6 +68,7 @@ export const KycDocumentsStep: React.FC<Props> = ({
       <Text style={styles.label}>Driving License Number</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Driving licence number"
         value={dlNumber}
         onChangeText={(t) => setDlNumber(t.toUpperCase())}
         placeholder="e.g. DL-1420110012345"
@@ -68,6 +79,7 @@ export const KycDocumentsStep: React.FC<Props> = ({
       <Text style={styles.label}>Issuing Authority / RTO</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Licensing authority"
         value={authority}
         onChangeText={setAuthority}
         placeholder="e.g. Delhi RTO (DL04)"
@@ -77,6 +89,7 @@ export const KycDocumentsStep: React.FC<Props> = ({
       <Text style={styles.label}>License Expiry Date (YYYY-MM-DD)</Text>
       <TextInput
         style={styles.input}
+        accessibilityLabel="Licence expiry date"
         value={expiry}
         onChangeText={setExpiry}
         placeholder="YYYY-MM-DD"
@@ -88,24 +101,28 @@ export const KycDocumentsStep: React.FC<Props> = ({
         {AVAILABLE_CLASSES.map((cls) => {
           const isSelected = selectedClasses.includes(cls);
           return (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="checkbox"
               key={cls}
+              accessibilityState={{ checked: isSelected }}
               style={[styles.classChip, isSelected && styles.classChipActive]}
               onPress={() => toggleClass(cls)}
             >
               <Text style={[styles.classText, isSelected && styles.classTextActive]}>
-                {cls} {isSelected ? '✓' : ''}
+                {cls}
               </Text>
+              {isSelected ? (
+                <MaterialCommunityIcons name="check" size={14} color={Colors.onboardingText} accessible={false} />
+              ) : null}
             </TouchableOpacity>
           );
         })}
       </View>
 
       <View style={styles.btnRow}>
-        <TouchableOpacity style={styles.btnSecondary} onPress={onBack}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnSecondary} onPress={onBack}>
           <Text style={styles.btnSecondaryText}>← Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.btnPrimary} onPress={handleSave}>
+        <TouchableOpacity accessibilityRole="button" style={styles.btnPrimary} onPress={handleSave}>
           <Text style={styles.btnPrimaryText}>Continue to Banking →</Text>
         </TouchableOpacity>
       </View>
@@ -157,6 +174,9 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   classChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,

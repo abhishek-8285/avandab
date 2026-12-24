@@ -1,4 +1,5 @@
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from './apiClient';
 import { useAuthStore } from '../stores/authStore';
 import { RetryableOperation } from '../utils/retry';
 import { NotificationService } from './notificationService';
@@ -125,13 +126,19 @@ class TripPollerService {
     this.isPolling = true;
     try {
       const token = useAuthStore.getState().token;
-      const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/offers`, {
+      const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/offers`, {
         headers: {
           Accept: 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
       if (!res.ok) {
+        if (res.status === 401) {
+          // Bearer rejected: the session is dead. Drop to login instead of
+          // polling a dead token forever behind an "Online" badge.
+          useAuthStore.getState().logout();
+          return;
+        }
         console.warn(`[TRIP POLLER] Offer poll failed: HTTP ${res.status}`);
         return;
       }
@@ -174,7 +181,7 @@ class TripPollerService {
     });
     try {
       const tripId = await op.execute(async () => {
-        const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/commands`, {
+        const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/commands`, {
           method: 'POST',
           headers: {
             Accept: 'application/json',

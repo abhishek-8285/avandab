@@ -1,10 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View, ActivityIndicator, TouchableOpacity, Linking, Alert } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, Linking } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
+import { Colors, Font, FontSize} from '../constants/theme';
 import { useLanguageStore } from '../stores/languageStore';
 import { NotificationService } from '../services/notificationService';
 import { t } from '../i18n';
+import { formatTripTime } from '../utils/tripMapper';
 
 interface TripCardProps {
   tripNumber: string;
@@ -63,21 +64,21 @@ const TripCardBase: React.FC<TripCardProps> = ({
         return {
           bg: Colors.primarySubtle,
           text: Colors.primary,
-          label: t('duty.available', 'IN TRANSIT', locale),
+          label: 'IN TRANSIT',
           dot: Colors.accent,
         };
       case 'PENDING':
         return {
           bg: Colors.warningBg,
           text: Colors.warningText,
-          label: t('duty.break', 'READY', locale),
+          label: 'READY',
           dot: Colors.warning,
         };
       case 'COMPLETED':
         return {
           bg: Colors.infoBg,
           text: Colors.info,
-          label: t('docs.under_review', 'DELIVERED', locale),
+          label: 'DELIVERED',
           dot: Colors.info,
         };
       default:
@@ -102,7 +103,7 @@ const TripCardBase: React.FC<TripCardProps> = ({
           </View>
           <View>
             <Text style={styles.tripNumber} numberOfLines={1} ellipsizeMode="tail" accessibilityLabel={`Trip ${tripNumber}`}>#{tripNumber}</Text>
-            <Text style={styles.subMeta} numberOfLines={1} ellipsizeMode="tail">{startTime ? `${startTime}` : t('duty.available_desc', 'Ready for Dispatch', locale)}</Text>
+            <Text style={styles.subMeta} numberOfLines={1} ellipsizeMode="tail">{startTime ? formatTripTime(startTime) : t('duty.available_desc', 'Ready for Dispatch', locale)}</Text>
           </View>
         </View>
 
@@ -160,7 +161,8 @@ const TripCardBase: React.FC<TripCardProps> = ({
       {cargoWeight ? (
       <View style={styles.summaryStrip}>
         <View style={styles.cargoChip}>
-          <Text style={styles.weightText} accessibilityLabel={cargoWeight} numberOfLines={1} ellipsizeMode="tail">{`📦 ${cargoWeight}`}</Text>
+          <MaterialCommunityIcons name="package-variant-closed" size={13} color={Colors.textSecondary} accessible={false} />
+          <Text style={styles.weightText} accessibilityLabel={cargoWeight} numberOfLines={1} ellipsizeMode="tail">{cargoWeight}</Text>
         </View>
         <View style={styles.routeStatusBadge}>
           <View style={styles.statusPulseDot} />
@@ -173,30 +175,7 @@ const TripCardBase: React.FC<TripCardProps> = ({
       <View style={styles.actionStrip}>
         <View style={styles.leftActions}>
           {/* Dispatcher contact: the trip record carries no phone number,
-          so never dial a hardcoded one — say so honestly. */}
-          <TouchableOpacity
-            style={styles.actionIconBtn}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Call Dispatcher"
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            onPress={() => Alert.alert('Dispatcher', 'Dispatcher contact is not available for this trip.')}
-          >
-            <MaterialCommunityIcons name="phone" size={17} color={Colors.primary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.actionIconBtn}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="WhatsApp Hub"
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            onPress={() => {
-              Alert.alert('WhatsApp Hub', 'Dispatcher contact is not available for this trip.');
-            }}
-          >
-            <MaterialCommunityIcons name="whatsapp" size={19} color={Colors.accent} />
-          </TouchableOpacity>
+          so there is no call button to offer. */}
 
           <TouchableOpacity
             style={styles.actionIconBtn}
@@ -433,6 +412,9 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.borderLight,
   },
   cargoChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: Colors.surfaceSecondary,
     paddingHorizontal: 8,
     paddingVertical: 4,

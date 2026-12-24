@@ -22,7 +22,8 @@ type recognizedLine struct {
 // alibabaClient extracts the receipt total via Alibaba Cloud OCR.
 // recognize is a seam so parsing can be tested without live credentials.
 type alibabaClient struct {
-	recognize func(context.Context, string) ([]recognizedLine, error)
+	recognize  func(context.Context, string) ([]recognizedLine, error)
+	configured bool
 }
 
 func newAlibabaClient(cfg Config, logger *slog.Logger) Client {
@@ -37,7 +38,7 @@ func newAlibabaClient(cfg Config, logger *slog.Logger) Client {
 			return nil, fmt.Errorf("alibaba OCR init: %w", err)
 		}}
 	}
-	return &alibabaClient{recognize: func(ctx context.Context, imageRef string) ([]recognizedLine, error) {
+	return &alibabaClient{configured: true, recognize: func(ctx context.Context, imageRef string) ([]recognizedLine, error) {
 		if !strings.HasPrefix(imageRef, "http://") && !strings.HasPrefix(imageRef, "https://") {
 			return nil, fmt.Errorf("alibaba OCR needs a public image URL, got %q", imageRef)
 		}
@@ -74,6 +75,31 @@ func (a *alibabaClient) Extract(ctx context.Context, imageRef string) (Result, e
 		return Result{}, fmt.Errorf("alibaba OCR: %w", err)
 	}
 	return amountFromLines(lines)
+}
+
+// ExtractText returns the raw recognized lines joined with newlines. No lines
+// is an error, never an empty success.
+func (a *alibabaClient) ExtractText(ctx context.Context, imageRef string) (string, error) {
+	if !a.configured {
+		return "", ErrNotConfigured
+	}
+	if imageRef == "" {
+		return "", fmt.Errorf("no receipt on file")
+	}
+	lines, err := a.recognize(ctx, imageRef)
+	if err != nil {
+		return "", fmt.Errorf("alibaba OCR: %w", err)
+	}
+	texts := make([]string, 0, len(lines))
+	for _, ln := range lines {
+		if t := strings.TrimSpace(ln.text); t != "" {
+			texts = append(texts, t)
+		}
+	}
+	if len(texts) == 0 {
+		return "", errors.New("alibaba OCR: no text recognized")
+	}
+	return strings.Join(texts, "\n"), nil
 }
 
 var (

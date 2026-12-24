@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from '../services/apiClient';
+import { filePart } from '../services/formDataFile';
 import { useAuthStore } from '../stores/authStore';
+import { notify } from '../stores/noticeStore';
 
 const CATEGORIES = [
   { id: 'vehicle', label: 'VEHICLE', icon: 'truck-alert' },
@@ -36,7 +39,7 @@ interface IssuesScreenProps {
 
 async function fetchIssuesList(token: string | null): Promise<IssueRow[] | null> {
   try {
-    const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/issues`, {
+    const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/issues`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (res.ok) {
@@ -76,7 +79,7 @@ export function IssuesScreen({ tripId, onBack }: IssuesScreenProps) {
   const pickPhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Required', 'Camera permission needed for issue photos.');
+      notify({ title: 'Permission Required', message: 'Camera permission needed for issue photos.', tone: 'warning' });
       return;
     }
     const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
@@ -85,7 +88,7 @@ export function IssuesScreen({ tripId, onBack }: IssuesScreenProps) {
 
   const submit = async () => {
     if (!message.trim()) {
-      Alert.alert('Missing', 'Describe the issue first.');
+      notify({ title: 'Missing', message: 'Describe the issue first.', tone: 'warning' });
       return;
     }
     setSubmitting(true);
@@ -96,9 +99,9 @@ export function IssuesScreen({ tripId, onBack }: IssuesScreenProps) {
       form.append('severity', severity);
       if (tripId) form.append('trip_id', tripId);
       if (photoUri) {
-        form.append('photo', { uri: photoUri, name: 'issue.jpg', type: 'image/jpeg' } as any);
+        form.append('photo', await filePart(photoUri));
       }
-      const res = await fetch(`${getApiBaseURL()}/api/v1/drivers/me/issues`, {
+      const res = await apiFetch(`${getApiBaseURL()}/api/v1/drivers/me/issues`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: form,
@@ -109,10 +112,10 @@ export function IssuesScreen({ tripId, onBack }: IssuesScreenProps) {
       }
       setMessage('');
       setPhotoUri(null);
-      Alert.alert('Reported', 'Issue submitted to operations.');
+      notify({ title: 'Reported', message: 'Issue submitted to operations.', tone: 'success' });
       loadIssues();
     } catch (e: any) {
-      Alert.alert('Failed', e?.message || 'Could not submit issue.');
+      notify({ title: 'Failed', message: e?.message || 'Could not submit issue.', tone: 'danger' });
     } finally {
       setSubmitting(false);
     }
@@ -181,8 +184,8 @@ export function IssuesScreen({ tripId, onBack }: IssuesScreenProps) {
         />
 
         <TouchableOpacity style={styles.photoBtn} onPress={pickPhoto}>
-          <MaterialCommunityIcons name="camera-plus" size={15} color={Colors.primary} />
-          <Text style={styles.photoBtnText}>{photoUri ? 'PHOTO ATTACHED ✓' : 'ATTACH PHOTO (OPTIONAL)'}</Text>
+          <MaterialCommunityIcons name={photoUri ? 'check-circle' : 'camera-plus'} size={15} color={Colors.primary} />
+          <Text style={styles.photoBtnText}>{photoUri ? 'PHOTO ATTACHED' : 'ATTACH PHOTO (OPTIONAL)'}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.submitBtn} onPress={submit} disabled={submitting}>

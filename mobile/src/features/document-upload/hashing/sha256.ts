@@ -1,4 +1,5 @@
-import * as FileSystem from 'expo-file-system';
+// ponytail: legacy namespace; migrate to File/Directory/Paths if expo drops it.
+import * as FileSystem from 'expo-file-system/legacy';
 
 // Pure JavaScript SHA-256 implementation for mobile environments
 function sha256Sync(ascii: string): string {
@@ -66,7 +67,6 @@ function sha256Sync(ascii: string): string {
     hash = hash.slice(0, 8);
 
     for (i = 0; i < 64; i++) {
-      const i2 = i + j;
       const w15 = w[i - 15],
         w2 = w[i - 2];
 
@@ -109,13 +109,11 @@ function sha256Sync(ascii: string): string {
 }
 
 export async function computeFileSha256(uri: string): Promise<string> {
-  try {
-    const content = await FileSystem.readAsStringAsync(uri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    return sha256Sync(content);
-  } catch (err) {
-    // Fallback hash based on uri + timestamp if read fails in tests
-    return sha256Sync(`${uri}_${Date.now()}`);
-  }
+  // Integrity hash must be real: a made-up fallback would let the server
+  // accept a hash it can never verify.
+  const content = await FileSystem.readAsStringAsync(uri, {
+    encoding: 'base64',
+  });
+  // Hash the file BYTES, not the base64 text (atob yields a Latin-1 byte string).
+  return sha256Sync(atob(content));
 }

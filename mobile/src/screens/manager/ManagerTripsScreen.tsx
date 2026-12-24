@@ -85,9 +85,13 @@ export function ManagerTripsScreen() {
                 <View style={styles.cardHeader}>
                   <View>
                     <Text style={styles.tripNumber}>{item.trip_number || item.trip_id}</Text>
-                    <Text style={styles.driverText}>
-                      👤 {item.driver?.name || 'Driver Assigned'} • 🚛 {item.vehicle?.registration_number || 'Vehicle'}
-                    </Text>
+                    <View style={styles.driverRow}>
+                      <MaterialCommunityIcons name="account-outline" size={12} color="#64748b" accessible={false} />
+                      <Text style={styles.driverText}>{item.driver?.name || 'Driver Assigned'}</Text>
+                      <Text style={styles.driverText}>•</Text>
+                      <MaterialCommunityIcons name="truck-outline" size={12} color="#64748b" accessible={false} />
+                      <Text style={styles.driverText}>{item.vehicle?.registration_number || 'Vehicle'}</Text>
+                    </View>
                   </View>
                   <View style={styles.statusBadge}>
                     <Text style={styles.statusBadgeText}>{(item.status || 'IN TRANSIT').toUpperCase()}</Text>
@@ -240,10 +244,15 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0f172a',
   },
+  driverRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
   driverText: {
     fontSize: 12,
     color: '#64748b',
-    marginTop: 2,
   },
   statusBadge: {
     backgroundColor: '#e0f2fe',

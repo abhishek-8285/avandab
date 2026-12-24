@@ -154,8 +154,8 @@ func (s *FCMService) SendToToken(ctx context.Context, token, title, body string,
 		return ErrPushNotConfigured
 	}
 
-	// Dispatch via HTTP v1 or Legacy FCM
-	if s.cfg.ProjectID != "" {
+	// Dispatch via HTTP v1 (project id or service account present) or Legacy FCM
+	if s.resolveProjectID() != "" {
 		return s.sendHTTPv1(ctx, token, title, body, data)
 	}
 
@@ -272,9 +272,9 @@ func (s *FCMService) sendHTTPv1(ctx context.Context, token, title, body string, 
 		return fmt.Errorf("failed to marshal FCM v1 payload: %w", err)
 	}
 
-	projectID := s.cfg.ProjectID
+	projectID := s.resolveProjectID()
 	if projectID == "" {
-		projectID = "message-97140"
+		return errors.New("fcm: project id not configured (set FCM_PROJECT_ID or service account JSON)")
 	}
 
 	reqURL := fmt.Sprintf("%s/v1/projects/%s/messages:send", s.baseURL, projectID)
@@ -318,6 +318,30 @@ type googleServiceAccount struct {
 	ClientEmail string `json:"client_email"`
 }
 
+// resolveProjectID returns FCM_PROJECT_ID or, when unset, the project_id from
+// the service account JSON (file path or inline).
+func (s *FCMService) resolveProjectID() string {
+	if s.cfg.ProjectID != "" {
+		return s.cfg.ProjectID
+	}
+	raw := strings.TrimSpace(s.cfg.ServiceAccountJSON)
+	if raw == "" {
+		return ""
+	}
+	if !strings.HasPrefix(raw, "{") {
+		content, err := os.ReadFile(raw)
+		if err != nil {
+			return ""
+		}
+		raw = string(content)
+	}
+	var sa googleServiceAccount
+	if err := json.Unmarshal([]byte(raw), &sa); err != nil {
+		return ""
+	}
+	return sa.ProjectID
+}
+
 func (s *FCMService) getOAuth2AccessToken(ctx context.Context) (string, error) {
 	s.tokenMu.Lock()
 	defer s.tokenMu.Unlock()
@@ -342,10 +366,6 @@ func (s *FCMService) getOAuth2AccessToken(ctx context.Context) (string, error) {
 	var sa googleServiceAccount
 	if err := json.Unmarshal([]byte(rawJSON), &sa); err != nil {
 		return "", fmt.Errorf("failed to parse service account JSON: %w", err)
-	}
-
-	if s.cfg.ProjectID == "" && sa.ProjectID != "" {
-		s.cfg.ProjectID = sa.ProjectID
 	}
 
 	block, _ := pem.Decode([]byte(sa.PrivateKey))

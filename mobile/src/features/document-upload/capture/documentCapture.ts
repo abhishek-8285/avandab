@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
-import * as FileSystem from 'expo-file-system';
+// ponytail: legacy namespace; migrate to File/Directory/Paths if expo drops it.
+import * as FileSystem from 'expo-file-system/legacy';
 
 export interface CapturedDocument {
   uri: string;
@@ -16,11 +17,18 @@ export async function captureDocumentFromCamera(): Promise<CapturedDocument | nu
     throw new Error('Camera permission is required to capture documents.');
   }
 
-  const result = await ImagePicker.launchCameraAsync({
-    mediaTypes: ['images'],
-    allowsEditing: true,
-    quality: 0.8,
-  });
+  let result: Awaited<ReturnType<typeof ImagePicker.launchCameraAsync>>;
+  try {
+    result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.8,
+    });
+  } catch {
+    // Some OEM camera apps don't resolve the IMAGE_CAPTURE intent; the
+    // gallery picker is the same document pipeline with a working source.
+    return pickDocumentFromGallery();
+  }
 
   if (result.canceled || !result.assets || result.assets.length === 0) {
     return null;

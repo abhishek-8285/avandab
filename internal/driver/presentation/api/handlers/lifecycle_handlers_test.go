@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"io/fs"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -20,7 +22,10 @@ import (
 
 	transportdb "transport-app/db"
 	"transport-app/internal/auth"
+	contactapp "transport-app/internal/contact/application"
+	"transport-app/internal/domain"
 	"transport-app/internal/driver/application"
+	ocrint "transport-app/internal/integration/ocr"
 	"transport-app/internal/shared"
 )
 
@@ -46,8 +51,16 @@ func setupLifecycleTestDB(t *testing.T) *sql.DB {
 }
 
 func lifecycleRouter(db *sql.DB) chi.Router {
+	return lifecycleRouterWith(db, nil, nil)
+}
+
+func lifecycleRouterWithFiles(db *sql.DB, files documentFileStore) chi.Router {
+	return lifecycleRouterWith(db, files, nil)
+}
+
+func lifecycleRouterWith(db *sql.DB, files documentFileStore, ocrClient ocrint.Client) chi.Router {
 	r := chi.NewRouter()
-	NewDriverLifecycleAPIHandler(application.NewDriverAppService(db)).RegisterRoutes(r)
+	NewDriverLifecycleAPIHandler(application.NewDriverAppService(db), files, contactapp.NewService(db), ocrClient).RegisterRoutes(r)
 	return r
 }
 
@@ -261,4 +274,230 @@ func TestSubmitForVerification_RouteWired(t *testing.T) {
 	state, err := svc.GetOnboardingState(ctx, "t-lc", "drv-1")
 	require.NoError(t, err)
 	assert.Equal(t, "submitted", state.OverallStatus)
+}
+
+type fakeDocumentFileStore struct {
+	gotType string
+	gotID   string
+	file    domain.File
+	err     error
+}
+
+func (f *fakeDocumentFileStore) UploadFile(_ context.Context, _ *multipart.FileHeader, uploadableType, uploadableID string) (domain.File, error) {
+	f.gotType, f.gotID = uploadableType, uploadableID
+	return f.file, f.err
+}
+
+func TestUploadableTypeForDocument(t *testing.T) {
+	assert.Equal(t, "driver_license", uploadableTypeForDocument("dl_front"))
+	assert.Equal(t, "driver_license", uploadableTypeForDocument("dl_back"))
+	assert.Equal(t, "vehicle_rc", uploadableTypeForDocument("vehicle_rc"))
+	assert.Equal(t, "general", uploadableTypeForDocument("aadhaar_front"))
+	assert.Equal(t, "general", uploadableTypeForDocument("profile_photo"))
+}
+
+// Ratchet: the mobile vault posts multipart (file + document_type + client_hash).
+// Pre-fix the handler only decoded JSON and answered 400 "invalid body".
+func TestSubmitDocument_MultipartStoresFileAndMetadata(t *testing.T) {
+	db := setupLifecycleTestDB(t)
+	store := &fakeDocumentFileStore{
+		file: domain.File{ID: "file-1", MimeType: "image/png", Size: 42},
+	}
+	r := lifecycleRouterWithFiles(db, store)
+	require.NoError(t, application.NewDriverAppService(db).RegisterDriver(context.Background(), "t-lc", "drv-1", "Route Driver", "route@test.com", "9000000001"))
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, err := mw.CreateFormFile("file", "dl.png")
+	require.NoError(t, err)
+	_, err = fw.Write([]byte("not-a-real-png"))
+	require.NoError(t, err)
+	require.NoError(t, mw.WriteField("document_type", "dl_front"))
+	require.NoError(t, mw.WriteField("client_hash", "abc123"))
+	require.NoError(t, mw.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/drivers/me/documents", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	ctx := context.WithValue(req.Context(), auth.ContextUser, &auth.SessionData{UserID: "drv-1", Role: "driver"})
+	ctx = shared.ContextWithTenantID(ctx, shared.TenantID("t-lc"))
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req.WithContext(ctx))
+
+	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
+	assert.Equal(t, "driver_license", store.gotType)
+	assert.Equal(t, "drv-1", store.gotID)
+
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, true, resp["success"])
+	assert.NotEmpty(t, resp["document_id"])
+	assert.Equal(t, "/files/file-1", resp["storage_key"])
+
+	var storageKey, mimeType string
+	var size int64
+	require.NoError(t, db.QueryRow(`SELECT storage_key, mime_type, file_size_bytes FROM driver_compliance_documents WHERE driver_id = 'drv-1'`).Scan(&storageKey, &mimeType, &size))
+	assert.Equal(t, "/files/file-1", storageKey)
+	assert.Equal(t, "image/png", mimeType)
+	assert.EqualValues(t, 42, size)
+}
+
+func TestSubmitDocument_MultipartRequiresFileStore(t *testing.T) {
+	db := setupLifecycleTestDB(t)
+	r := lifecycleRouter(db)
+	require.NoError(t, application.NewDriverAppService(db).RegisterDriver(context.Background(), "t-lc", "drv-1", "Route Driver", "route@test.com", "9000000001"))
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_, err := mw.CreateFormFile("file", "dl.png")
+	require.NoError(t, err)
+	require.NoError(t, mw.WriteField("document_type", "dl_front"))
+	require.NoError(t, mw.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/drivers/me/documents", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	ctx := context.WithValue(req.Context(), auth.ContextUser, &auth.SessionData{UserID: "drv-1", Role: "driver"})
+	ctx = shared.ContextWithTenantID(ctx, shared.TenantID("t-lc"))
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req.WithContext(ctx))
+
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+}
+
+func TestSupportTickets_Unauthenticated(t *testing.T) {
+	r := lifecycleRouter(setupLifecycleTestDB(t))
+
+	rr := lifecycleRequest(t, r, http.MethodGet, "/api/v1/drivers/me/support/tickets", "", "")
+	assert.Equal(t, http.StatusUnauthorized, rr.Code)
+
+	rr = lifecycleRequest(t, r, http.MethodPost, "/api/v1/drivers/me/support/tickets", "", "")
+	assert.Equal(t, http.StatusUnauthorized, rr.Code)
+}
+
+func TestSupportTickets_DriverCreatesAndListsOwn(t *testing.T) {
+	db := setupLifecycleTestDB(t)
+	r := lifecycleRouter(db)
+
+	rr := lifecycleRequestAs(t, r, http.MethodPost, "/api/v1/drivers/me/support/tickets", "t-lc", "drv-1", "driver",
+		`{"subject":"Fuel card blocked","category":"kharcha","message":"Card declined at pump"}`)
+	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
+
+	var created map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &created))
+	ticket, _ := created["ticket"].(string)
+	require.NotEmpty(t, ticket)
+
+	rr = lifecycleRequest(t, r, http.MethodGet, "/api/v1/drivers/me/support/tickets", "t-lc", "drv-1")
+	require.Equal(t, http.StatusOK, rr.Code)
+
+	var list struct {
+		Tickets []contactapp.MyTicketRow `json:"tickets"`
+	}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &list))
+	require.Len(t, list.Tickets, 1)
+	assert.Equal(t, ticket, list.Tickets[0].TicketNumber)
+	assert.Equal(t, "kharcha", list.Tickets[0].Category)
+
+	// A second driver in the same tenant must not see the first driver's ticket.
+	rr = lifecycleRequest(t, r, http.MethodGet, "/api/v1/drivers/me/support/tickets", "t-lc", "drv-2")
+	require.Equal(t, http.StatusOK, rr.Code)
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &list))
+	assert.Empty(t, list.Tickets)
+
+	// Same user under another tenant: still invisible.
+	rr = lifecycleRequest(t, r, http.MethodGet, "/api/v1/drivers/me/support/tickets", "t-other", "drv-1")
+	require.Equal(t, http.StatusOK, rr.Code)
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &list))
+	assert.Empty(t, list.Tickets)
+}
+
+func TestSupportTickets_RequiresSubjectAndMessage(t *testing.T) {
+	r := lifecycleRouter(setupLifecycleTestDB(t))
+
+	rr := lifecycleRequestAs(t, r, http.MethodPost, "/api/v1/drivers/me/support/tickets", "t-lc", "drv-1", "driver",
+		`{"subject":"","message":"no subject"}`)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+// fakeTextOCR proves the handler returns exactly what the provider extracted
+// and nothing it invented.
+type fakeTextOCR struct {
+	text   string
+	err    error
+	gotRef string
+}
+
+func (f *fakeTextOCR) Extract(context.Context, string) (ocrint.Result, error) {
+	return ocrint.Result{}, f.err
+}
+
+func (f *fakeTextOCR) ExtractText(_ context.Context, ref string) (string, error) {
+	f.gotRef = ref
+	return f.text, f.err
+}
+
+var pngImage = []byte("\x89PNG\r\n\x1a\nfake-image-body")
+
+func receiptRequest(t *testing.T, r chi.Router, image []byte, tenantID, userID string) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, err := mw.CreateFormFile("file", "receipt.bin")
+	require.NoError(t, err)
+	_, err = fw.Write(image)
+	require.NoError(t, err)
+	require.NoError(t, mw.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/drivers/me/receipt-ocr", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	ctx := req.Context()
+	if userID != "" {
+		ctx = context.WithValue(ctx, auth.ContextUser, &auth.SessionData{UserID: userID, Role: "driver"})
+	}
+	if tenantID != "" {
+		ctx = shared.ContextWithTenantID(ctx, shared.TenantID(tenantID))
+	}
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req.WithContext(ctx))
+	return rr
+}
+
+func TestReceiptOCR_Unauthenticated(t *testing.T) {
+	r := lifecycleRouter(setupLifecycleTestDB(t))
+	rr := receiptRequest(t, r, pngImage, "", "")
+	assert.Equal(t, http.StatusUnauthorized, rr.Code)
+}
+
+func TestReceiptOCR_UnconfiguredIs503(t *testing.T) {
+	db := setupLifecycleTestDB(t)
+
+	// Mock provider = no real extraction: 503, never fake text.
+	r := lifecycleRouterWith(db, &fakeDocumentFileStore{}, ocrint.NewMockClient())
+	rr := receiptRequest(t, r, pngImage, "t-lc", "drv-1")
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	// No provider wired at all is also 503.
+	r = lifecycleRouter(db)
+	rr = receiptRequest(t, r, pngImage, "t-lc", "drv-1")
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+}
+
+func TestReceiptOCR_NonImageIs400(t *testing.T) {
+	r := lifecycleRouter(setupLifecycleTestDB(t))
+	rr := receiptRequest(t, r, []byte("definitely not an image"), "t-lc", "drv-1")
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+func TestReceiptOCR_ReturnsProviderText(t *testing.T) {
+	db := setupLifecycleTestDB(t)
+	store := &fakeDocumentFileStore{file: domain.File{ID: "file-9", MimeType: "image/png", Size: int64(len(pngImage))}}
+	provider := &fakeTextOCR{text: "TOTAL 450.00"}
+	r := lifecycleRouterWith(db, store, provider)
+
+	rr := receiptRequest(t, r, pngImage, "t-lc", "drv-1")
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	var resp map[string]string
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, "TOTAL 450.00", resp["text"])
+	assert.Equal(t, "/files/file-9", provider.gotRef)
 }

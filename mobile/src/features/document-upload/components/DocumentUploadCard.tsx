@@ -1,6 +1,7 @@
 import React from 'react';
 import { Colors, FontSize} from '../../../constants/theme';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { DocumentCategory, DocumentUploadTask } from '../types/document';
 
 interface Props {
@@ -46,7 +47,7 @@ export const DocumentUploadCard: React.FC<Props> = ({
               isError && styles.badgeTextError,
             ]}
           >
-            {isComplete ? 'UPLOADED ✓' : isUploading ? 'UPLOADING...' : isError ? 'RETRYING' : 'PENDING'}
+            {isComplete ? 'UPLOADED' : isUploading ? 'UPLOADING...' : isError ? 'RETRYING' : 'PENDING'}
           </Text>
         </View>
       </View>
@@ -60,12 +61,12 @@ export const DocumentUploadCard: React.FC<Props> = ({
 
       {/* Error text if any */}
       {isError && task?.errorMessage && (
-        <Text style={styles.errorText}>⚠️ {task.errorMessage}</Text>
+        <Text style={styles.errorText}>{task.errorMessage}</Text>
       )}
 
       {/* Action Buttons */}
       <View style={styles.btnRow}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[styles.actionBtn, isBusy && styles.btnDisabled]}
           onPress={() => onCapture('camera')}
           disabled={isBusy}
@@ -73,16 +74,22 @@ export const DocumentUploadCard: React.FC<Props> = ({
           {isBusy ? (
             <ActivityIndicator size="small" color={Colors.textSecondary} />
           ) : (
-            <Text style={styles.actionBtnText}>📷 Camera Scan</Text>
+            <View style={styles.btnInner}>
+              <MaterialCommunityIcons name="camera-outline" size={16} color={Colors.textOnPrimary} accessible={false} />
+              <Text style={styles.actionBtnText}>Camera Scan</Text>
+            </View>
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[styles.actionBtnSecondary, isBusy && styles.btnDisabled]}
           onPress={() => onCapture('gallery')}
           disabled={isBusy}
         >
-          <Text style={styles.actionBtnSecondaryText}>📁 Upload File</Text>
+          <View style={styles.btnInner}>
+            <MaterialCommunityIcons name="folder-upload-outline" size={16} color={Colors.textSecondary} accessible={false} />
+            <Text style={styles.actionBtnSecondaryText}>Upload File</Text>
+          </View>
         </TouchableOpacity>
       </View>
     </View>
@@ -91,11 +98,11 @@ export const DocumentUploadCard: React.FC<Props> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.mapDark,
+    backgroundColor: Colors.surface,
     borderRadius: 14,
     padding: 16,
     borderWidth: 1,
-    borderColor: Colors.modalBg,
+    borderColor: Colors.border,
     marginBottom: 12,
   },
   headerRow: {
@@ -111,58 +118,58 @@ const styles = StyleSheet.create({
   title: {
     fontSize: FontSize.titleLarge,
     fontWeight: '700',
-    color: Colors.textSecondary,
+    color: Colors.textPrimary,
     marginBottom: 2,
   },
   desc: {
     fontSize: FontSize.body,
-    color: Colors.modalSub,
+    color: Colors.textMuted,
     lineHeight: 16,
   },
   badge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
-    backgroundColor: Colors.modalBg,
+    backgroundColor: Colors.surfaceSecondary,
     borderWidth: 1,
-    borderColor: Colors.modalBorder,
+    borderColor: Colors.border,
   },
   badgeSuccess: {
-    backgroundColor: Colors.onboardingOkBg,
-    borderColor: Colors.onboardingOkBorder,
+    backgroundColor: Colors.successBg,
+    borderColor: Colors.primaryBorder,
   },
   badgeProgress: {
-    backgroundColor: Colors.onboardingBg,
-    borderColor: Colors.onboardingBorder,
+    backgroundColor: Colors.primarySubtle,
+    borderColor: Colors.primaryBorder,
   },
   badgeError: {
-    backgroundColor: Colors.onboardingErrBg,
+    backgroundColor: Colors.dangerBg,
     borderColor: Colors.danger,
   },
   badgeText: {
     fontSize: FontSize.small,
     fontWeight: '700',
-    color: Colors.modalSub,
+    color: Colors.textSecondary,
   },
   badgeTextSuccess: {
-    color: Colors.accent,
+    color: Colors.primary,
   },
   badgeTextProgress: {
-    color: Colors.onboardingText,
+    color: Colors.primary,
   },
   badgeTextError: {
     color: Colors.danger,
   },
   progressContainer: {
     height: 4,
-    backgroundColor: Colors.modalBg,
+    backgroundColor: Colors.surfaceSecondary,
     borderRadius: 2,
     overflow: 'hidden',
     marginBottom: 10,
   },
   progressBar: {
     height: '100%',
-    backgroundColor: Colors.onboardingBorder,
+    backgroundColor: Colors.primary,
   },
   errorText: {
     fontSize: FontSize.label,
@@ -175,7 +182,7 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     flex: 1,
-    backgroundColor: Colors.onboardingBtn,
+    backgroundColor: Colors.primary,
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
@@ -187,19 +194,24 @@ const styles = StyleSheet.create({
   },
   actionBtnSecondary: {
     flex: 1,
-    backgroundColor: Colors.modalBg,
+    backgroundColor: Colors.surfaceSecondary,
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.modalBorder,
+    borderColor: Colors.border,
   },
   actionBtnSecondaryText: {
-    color: Colors.textSecondary,
+    color: Colors.textPrimary,
     fontSize: FontSize.body,
     fontWeight: '600',
   },
   btnDisabled: {
     opacity: 0.6,
+  },
+  btnInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
 });

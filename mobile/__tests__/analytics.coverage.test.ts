@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- jest.isolateModules needs runtime require */
 // Coverage strengthening for AnalyticsService (was 0%).
 //
 // babel-preset-expo INLINES process.env.EXPO_PUBLIC_* at transform time, so

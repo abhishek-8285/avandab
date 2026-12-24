@@ -7,18 +7,22 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Font, Radius, Spacing, FontSize} from '../constants/theme';
 import { getApiBaseURL } from '../constants/network';
+import { apiFetch } from '../services/apiClient';
+import { filePart } from '../services/formDataFile';
+import { scanReceipt, ServerReceiptOcrProvider } from '../services/receiptScan';
 import { useAuthStore } from '../stores/authStore';
 import { OfflineQueue } from '../services/offlineQueue';
 import { DB } from '../services/storage';
+import { confirm, notify } from '../stores/noticeStore';
 
 const EXPENSE_TYPES = [
   { id: 'fuel', label: 'FUEL', icon: 'fuel' },
@@ -36,18 +40,37 @@ interface ExpenseScreenProps {
   onBack?: () => void;
 }
 
-export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScreenProps) {
+export function ExpenseScreen({ tripId, onComplete, onBack }: ExpenseScreenProps) {
+  const insets = useSafeAreaInsets();
   const [expenseType, setExpenseType] = useState<ExpenseType>('fuel');
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Best-effort receipt prefill; OCR being unavailable must never block attach.
+  const applyReceiptOcr = async (uri: string) => {
+    try {
+      const parsed = await scanReceipt(uri, new ServerReceiptOcrProvider(useAuthStore.getState().token));
+      if (parsed.amount && parsed.amount > 0 && !amount) setAmount(String(parsed.amount));
+      if (!notes.trim()) {
+        const label = [parsed.vendor, parsed.category !== 'other' ? parsed.category : null].filter(Boolean).join(' · ');
+        if (label) setNotes(label);
+      }
+    } catch {
+      // OCR not configured or unreadable receipt: the photo still attaches.
+    }
+  };
+
   const pickReceipt = async () => {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('Permission Required', 'Gallery permission needed to attach receipt.');
+        notify({
+          title: 'Permission Required',
+          message: 'Gallery permission needed to attach receipt.',
+          tone: 'warning',
+        });
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -57,9 +80,10 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
       });
       if (!result.canceled && result.assets[0]) {
         setReceiptUri(result.assets[0].uri);
+        void applyReceiptOcr(result.assets[0].uri);
       }
     } catch (e: any) {
-      Alert.alert('Image Error', e.message || 'Failed to pick receipt');
+      notify({ title: 'Image Error', message: e.message || 'Failed to pick receipt', tone: 'danger' });
     }
   };
 
@@ -67,7 +91,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('Permission Required', 'Camera permission needed.');
+        notify({ title: 'Permission Required', message: 'Camera permission needed.', tone: 'warning' });
         return;
       }
       const result = await ImagePicker.launchCameraAsync({
@@ -76,20 +100,21 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
       });
       if (!result.canceled && result.assets[0]) {
         setReceiptUri(result.assets[0].uri);
+        void applyReceiptOcr(result.assets[0].uri);
       }
     } catch (e: any) {
-      Alert.alert('Camera Error', e.message || 'Failed to capture receipt');
+      notify({ title: 'Camera Error', message: e.message || 'Failed to capture receipt', tone: 'danger' });
     }
   };
 
   const submit = async () => {
     const amt = parseFloat(amount);
     if (!amt || isNaN(amt) || amt <= 0) {
-      Alert.alert('Validation Error', 'Please enter a valid amount.');
+      notify({ title: 'Validation Error', message: 'Please enter a valid amount.', tone: 'warning' });
       return;
     }
     if (!tripId) {
-      Alert.alert('Validation Error', 'Trip ID is required.');
+      notify({ title: 'Validation Error', message: 'Trip ID is required.', tone: 'warning' });
       return;
     }
 
@@ -115,11 +140,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
     form.append('notes', notes.trim());
     form.append('idempotency_key', idempotencyKey);
     if (receiptUri) {
-      form.append('receipt_photo', {
-        uri: receiptUri,
-        name: 'receipt.jpg',
-        type: 'image/jpeg',
-      } as any);
+      form.append('receipt_photo', await filePart(receiptUri));
     }
     if (gps.latitude != null && gps.longitude != null) {
       form.append('latitude', String(gps.latitude));
@@ -128,7 +149,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
 
     try {
       const token = useAuthStore.getState().token;
-      const res = await fetch(`${getApiBaseURL()}/api/v1/kharcha/expense`, {
+      const res = await apiFetch(`${getApiBaseURL()}/api/v1/kharcha/expense`, {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -147,7 +168,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
       let ocrNote = '';
       if (json?.id && receiptUri) {
         try {
-          const ocrRes = await fetch(`${getApiBaseURL()}/api/expenses/${json.id}/ocr`, {
+          const ocrRes = await apiFetch(`${getApiBaseURL()}/api/expenses/${json.id}/ocr`, {
             method: 'POST',
             headers: {
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -157,28 +178,28 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
             const ocr = await ocrRes.json();
             const ocrAmt = Number(ocr?.ocr_amount);
             if (ocrAmt > 0 && Math.abs(ocrAmt - amt) > 0.01 * Math.max(amt, 1)) {
-              const useOcr = await new Promise<boolean>((resolve) => {
-                Alert.alert(
-                  'Receipt amount looks different',
-                  `Receipt shows ₹${ocrAmt.toFixed(0)} but you entered ₹${amt.toFixed(0)}. Keep which?`,
-                  [
-                    { text: 'Keep mine', style: 'cancel', onPress: () => resolve(false) },
-                    { text: 'Use receipt', onPress: () => resolve(true) },
-                  ],
-                );
+              const useOcr = await confirm({
+                title: 'Receipt amount looks different',
+                message: `Receipt shows ₹${ocrAmt.toFixed(0)} but you entered ₹${amt.toFixed(0)}. Keep which?`,
+                confirmLabel: 'Use receipt',
+                cancelLabel: 'Keep mine',
               });
               ocrNote = useOcr ? ' (receipt amount noted for review)' : '';
             } else {
-              ocrNote = ' (matches receipt ✓)';
+              ocrNote = ' (matches receipt)';
             }
           }
         } catch {}
       }
-      Alert.alert('Expense Submitted', `Expense ${json.id || ''} recorded${ocrNote}!`, [
-        { text: 'OK', onPress: onComplete },
-      ]);
+      notify({
+        title: 'Expense Submitted',
+        message: `Expense ${json.id || ''} recorded${ocrNote}!`,
+        tone: 'success',
+      });
+      onComplete?.();
     } catch {
-      // Offline fallback — queue locally
+      // Offline fallback — queue locally. Only claim it was saved once a
+      // local write actually succeeded.
       try {
         await OfflineQueue.enqueueExpense({
           trip_id: tripId,
@@ -200,10 +221,20 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
           latitude: gps.latitude,
           longitude: gps.longitude,
         });
-      } catch {}
-      Alert.alert('Saved Offline', 'Expense queued offline. Will sync when back online.', [
-        { text: 'OK', onPress: onComplete },
-      ]);
+        notify({
+          title: 'Saved Offline',
+          message: 'Expense queued offline. Will sync when back online.',
+          tone: 'warning',
+        });
+        onComplete?.();
+      } catch (e) {
+        notify({
+          title: 'Not Saved',
+          message:
+            e instanceof Error ? e.message : 'Could not save the expense on this device. Try again.',
+          tone: 'danger',
+        });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -226,7 +257,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
         <View style={styles.titleSection}>
           <Text style={styles.title}>LOG EXPENSE</Text>
           <View style={styles.titleUnderline} />
-          <Text style={styles.subtitle}>TRIP REF · #{tripId}</Text>
+          <Text style={styles.subtitle}>{tripId ? `TRIP REF · #${tripId}` : 'NO TRIP LINKED'}</Text>
         </View>
 
         {/* Expense Type Picker */}
@@ -289,7 +320,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
             <Text style={styles.cardHeader}>RECEIPT PHOTO</Text>
             {receiptUri ? <Text style={styles.cardMetaSuccess}>ATTACHED</Text> : <Text style={styles.cardMeta}>OPTIONAL</Text>}
           </View>
-          <Text style={styles.cardSubtitle}>Attach receipt image for verification. Uses expo-image-picker.</Text>
+          <Text style={styles.cardSubtitle}>Attach a clear photo of the receipt for faster verification.</Text>
           {receiptUri ? (
             <View style={styles.photoPreviewContainer}>
               <Image source={{ uri: receiptUri }} style={styles.photoPreview} />
@@ -297,7 +328,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
                 <TouchableOpacity style={styles.secondaryBtn} onPress={pickReceipt} accessibilityRole="button" accessibilityLabel="Change receipt photo" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                   <Text style={styles.secondaryBtnText}>CHANGE</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => Alert.alert('Remove receipt?', 'Remove the attached receipt photo?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => setReceiptUri(null) }])} accessibilityRole="button" accessibilityLabel="Remove receipt photo" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <TouchableOpacity style={styles.secondaryBtn} onPress={() => { void confirm({ title: 'Remove receipt?', message: 'Remove the attached receipt photo?', confirmLabel: 'Remove', cancelLabel: 'Cancel', destructive: true }).then((ok) => { if (ok) setReceiptUri(null); }); }} accessibilityRole="button" accessibilityLabel="Remove receipt photo" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                   <Text style={styles.secondaryBtnText}>REMOVE</Text>
                 </TouchableOpacity>
               </View>
@@ -315,7 +346,10 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
             </View>
           )}
         </View>
+      </ScrollView>
 
+      {/* Pinned CTA: always above the system navigation bar. */}
+      <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.sm }]}>
         <TouchableOpacity
           style={[styles.submitBtn, isDisabled && styles.submitBtnDisabled]}
           activeOpacity={0.88}
@@ -337,7 +371,7 @@ export function ExpenseScreen({ tripId = '1', onComplete, onBack }: ExpenseScree
             </>
           )}
         </TouchableOpacity>
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -517,6 +551,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   submitBtnDisabled: { opacity: 0.5, backgroundColor: Colors.border },
+  footer: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    backgroundColor: Colors.background,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
   submitBtnText: {
     color: Colors.textOnPrimary,
     fontSize: FontSize.body,

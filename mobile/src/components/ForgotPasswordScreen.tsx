@@ -95,13 +95,13 @@ export function ForgotPasswordScreen({ onBackToLogin }: ForgotPasswordScreenProp
                   setLinkError('Could not open the reset link. Copy it manually.')
                 )}
                 accessibilityRole="button"
-                accessibilityLabel="Open reset link (development)"
+                accessibilityLabel="Open reset link"
               >
-                <Text style={styles.submitBtnText}>OPEN RESET LINK (DEV)</Text>
+                <Text style={styles.submitBtnText}>OPEN RESET LINK</Text>
               </TouchableOpacity>
             )}
             {linkError ? (
-              <Text style={styles.formError} accessibilityLiveRegion="polite">{linkError}</Text>
+              <Text style={styles.formError} accessibilityRole="alert" accessibilityLiveRegion="polite">{linkError}</Text>
             ) : null}
             <TouchableOpacity style={styles.submitBtn} onPress={onBackToLogin} accessibilityRole="button" accessibilityLabel="Return to sign in">
               <Text style={styles.submitBtnText}>RETURN TO SIGN IN</Text>
@@ -121,15 +121,18 @@ export function ForgotPasswordScreen({ onBackToLogin }: ForgotPasswordScreenProp
                   onChangeText={setEmail}
                   keyboardType="email-address"
                   autoCapitalize="none"
+                  autoCorrect={false}
                   autoComplete="email"
                   textContentType="emailAddress"
                   accessibilityLabel="Registered email"
+                  returnKeyType="send"
+                  onSubmitEditing={handleResetPassword}
                 />
               </View>
             </View>
 
             {formError ? (
-              <Text style={styles.formError} accessibilityLiveRegion="polite">{formError}</Text>
+              <Text style={styles.formError} accessibilityRole="alert" accessibilityLiveRegion="polite">{formError}</Text>
             ) : null}
 
             <TouchableOpacity

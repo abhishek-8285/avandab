@@ -6,7 +6,7 @@ imports per screen, zero-TODO check. ROADMAP's "only 2 .tsx" note is stale:
 // `src/screens/*.ts` are one-line re-export shims; implementations live in
 // `src/components/*Screen.tsx` (plus `src/features/*/screens/`).
 
-## Result: 4 stubs, 13 wired
+## Result: 4 stubs, 15 wired (2026-12-22: DocumentVault + Support added)
 
 | Screen | Status | API binding |
 |---|---|---|
@@ -28,6 +28,8 @@ imports per screen, zero-TODO check. ROADMAP's "only 2 .tsx" note is stale:
 | Issues | wired | `GET/POST /api/v1/drivers/me/issues` |
 | Profile | wired (920 lines) | `GET/PUT /api/v1/drivers/me`, `POST me/status` |
 | Expenses | wired | `POST /api/v1/kharcha/expense` |
+| DocumentVault | wired (2026-12-22) | `POST /api/v1/drivers/me/documents` (multipart), encrypted local queue |
+| Support | wired (2026-12-22) | `GET/POST /api/v1/drivers/me/support/tickets` |
 
 Notes:
 - No TODO/FIXME in any screen file. Stub-word hits elsewhere are asset names
