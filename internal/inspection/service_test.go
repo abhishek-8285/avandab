@@ -3,32 +3,19 @@ package inspection
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
+
+	"transport-app/internal/testutil"
 )
 
 // newInspectionTestDB runs the real migrations so the 00194 partial unique
 // index and the 00219 tenant triggers are part of every test.
 func newInspectionTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", fmt.Sprintf("file:inspection_%d?mode=memory&cache=shared&_pragma=journal_mode(WAL)", time.Now().UnixNano()))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-
-	dir := "../../db/migrations"
-	if _, err := os.Stat(dir); err != nil {
-		dir = "db/migrations"
-	}
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, dir))
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func seedOrg(t *testing.T, db *sql.DB, tenantID string) {

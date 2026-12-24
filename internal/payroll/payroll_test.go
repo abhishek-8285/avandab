@@ -3,34 +3,24 @@ package payroll
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"strings"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/secure"
 	settlementApp "transport-app/internal/settlement/application"
 	settlementSQL "transport-app/internal/settlement/infrastructure/persistence/sql"
 	"transport-app/internal/settlement/payout"
+	"transport-app/internal/testutil"
 )
 
-// newPayrollTestDB applies the whole migration chain on a fresh in-memory
-// SQLite database, so payroll tables, the settlement rail and its ledger all
+// newPayrollTestDB applies the whole migration chain on a fresh SQLite
+// database, so payroll tables, the settlement rail and its ledger all
 // exist together.
 func newPayrollTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("payroll_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 }
 
 func seedPayrollDriver(t *testing.T, db *sql.DB, tenantID, driverID, first, last string) {

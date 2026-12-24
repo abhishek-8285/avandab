@@ -95,6 +95,12 @@
     "parse5": "^8.1.1",
     "xcode": {
       "uuid": "^11.1.1"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "11.0.22"
+    },
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.22"
     }
   },
   "expo": {

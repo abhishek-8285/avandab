@@ -3,27 +3,21 @@ package simtracking_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/simtracking"
+	"transport-app/internal/testutil"
 )
 
 func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_sim_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
 		('t-sim-a', 'SIM A', 't-sim-a'),
 		('t-sim-b', 'SIM B', 't-sim-b')`)
 	require.NoError(t, err)
@@ -36,7 +30,6 @@ func newTestDB(t *testing.T) *sql.DB {
 		('veh-sim-b', 't-sim-b', 'KA-01-SIM-B', 'SIM-B', 'truck', 15,
 		 date('now','+1 year'), date('now','+1 year'), date('now','+1 year'), 1000)`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

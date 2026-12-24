@@ -5,34 +5,20 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/shared"
+	"transport-app/internal/testutil"
 )
 
 func sapTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	cwd, _ := os.Getwd()
-	if filepath.Base(cwd) == "sap" {
-		t.Chdir("../../..")
-	}
-	name := fmt.Sprintf("test_sap_%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	require.NoError(t, goose.SetDialect("sqlite"))
-	require.NoError(t, goose.Up(db, "db/migrations"))
-	t.Cleanup(func() { _ = db.Close() })
+	db := testutil.OpenMigratedSQLite(t, "../../../db/migrations", false)
 	for _, tid := range []string{"tenant-a", "tenant-b"} {
 		_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES (?, ?, ?)`, tid, tid, tid)
 		require.NoError(t, err)

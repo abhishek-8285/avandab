@@ -3,9 +3,7 @@ package realtime_test
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,8 +12,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/events"
 	"transport-app/internal/realtime"
@@ -23,6 +19,7 @@ import (
 	"transport-app/internal/shared/id"
 	"transport-app/internal/shared/uow"
 	"transport-app/internal/telemetry"
+	"transport-app/internal/testutil"
 )
 
 type sseRecorder struct {
@@ -53,21 +50,11 @@ func (r *sseRecorder) Write(b []byte) (int, error) {
 }
 
 func TestBusIntegration_SnapshotToSSE(t *testing.T) {
-	// 1. Setup in-memory DB and migrations
-	name := fmt.Sprintf("test_realtime_e2e_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	if err != nil {
-		t.Fatalf("failed to open sqlite memory db: %v", err)
-	}
-	defer db.Close()
-
-	_ = goose.SetDialect("sqlite")
-	if err := goose.Up(db, "../../db/migrations"); err != nil {
-		t.Fatalf("failed to run migrations: %v", err)
-	}
+	// 1. Setup migrated DB
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	// 2. Setup vehicle and device
-	_, err = db.Exec(`INSERT INTO vehicles
+	_, err := db.Exec(`INSERT INTO vehicles
 		(id, registration_number, vehicle_number, vehicle_type, capacity, insurance_expiry, fitness_expiry, permit_expiry)
 		VALUES ('v-e2e-1', 'REG-E2E-1', 'MH-01-AB-1234', 'truck', 15, date('now','+1 year'), date('now','+1 year'), date('now','+1 year'))`)
 	if err != nil {

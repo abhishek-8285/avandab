@@ -3,28 +3,21 @@ package inventory_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"testing"
-	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/inventory"
+	"transport-app/internal/testutil"
 )
 
 func newTestInventoryDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_inv_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
 	// Seed test tenants, facilities, and vehicle
-	_, err = db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT OR IGNORE INTO tenants (id, name, slug) VALUES
 		('tenant-a', 'Tenant A', 'tenant-a'),
 		('tenant-b', 'Tenant B', 'tenant-b')`)
 	require.NoError(t, err)
@@ -39,7 +32,6 @@ func newTestInventoryDB(t *testing.T) *sql.DB {
 		('veh-1', 'tenant-a', 'DL-01-AA-1111', 'V-001', 'truck', 20.0, date('now','+1 year'), date('now','+1 year'), date('now','+1 year'), 50000.0)`)
 	require.NoError(t, err)
 
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

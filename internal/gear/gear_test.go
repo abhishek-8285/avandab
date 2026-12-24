@@ -7,23 +7,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 
 	"transport-app/internal/gear"
+	"transport-app/internal/testutil"
 )
 
 func newGearTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	name := fmt.Sprintf("test_gear_%d", time.Now().UnixNano())
-	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared&_pragma=journal_mode(WAL)")
-	require.NoError(t, err)
-	_ = goose.SetDialect("sqlite")
-	require.NoError(t, goose.Up(db, "../../db/migrations"))
+	db := testutil.OpenMigratedSQLite(t, "../../db/migrations", false)
 
-	_, err = db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
+	_, err := db.Exec(`INSERT INTO tenants (id, name, slug) VALUES
 		('tenant-A', 'Gear Tenant A', 'tenant-A'),
 		('tenant-B', 'Gear Tenant B', 'tenant-B')`)
 	require.NoError(t, err)
@@ -45,7 +40,6 @@ func newGearTestDB(t *testing.T) *sql.DB {
 		('user-B', 'gear-b@example.com', 'x', 'Gear Admin B', 1, 'tenant-B')`)
 	require.NoError(t, err)
 
-	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 
