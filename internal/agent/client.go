@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -89,10 +90,14 @@ func NewClient(apiKey, baseURL, model string) *Client {
 // Model returns the configured model name (metadata for AI-generated records).
 func (c *Client) Model() string { return c.model }
 
+// ErrLLMUnavailable marks configuration, auth, rate-limit, or upstream outage
+// errors so HTTP handlers return 503 instead of 500.
+var ErrLLMUnavailable = errors.New("LLM provider unavailable")
+
 // Complete sends messages + tools and returns the model's reply.
 func (c *Client) Complete(ctx context.Context, messages []Message, tools []Tool) (Message, error) {
 	if c.apiKey == "" {
-		return Message{}, fmt.Errorf("agent LLM not configured: set AGENT_API_KEY to enable model calls")
+		return Message{}, fmt.Errorf("%w: set AGENT_API_KEY to enable model calls", ErrLLMUnavailable)
 	}
 	body, err := json.Marshal(chatRequest{
 		Model:    c.model,
@@ -112,7 +117,7 @@ func (c *Client) Complete(ctx context.Context, messages []Message, tools []Tool)
 
 	resp, err := c.http.Do(req) //nolint:gosec // G704: baseURL is operator-configured LLM endpoint, never request input
 	if err != nil {
-		return Message{}, fmt.Errorf("send request: %w", err)
+		return Message{}, fmt.Errorf("%w: send request: %v", ErrLLMUnavailable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -122,6 +127,12 @@ func (c *Client) Complete(ctx context.Context, messages []Message, tools []Tool)
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode == http.StatusUnauthorized ||
+			resp.StatusCode == http.StatusForbidden ||
+			resp.StatusCode == http.StatusTooManyRequests ||
+			resp.StatusCode >= http.StatusInternalServerError {
+			return Message{}, fmt.Errorf("%w: API error %d: %s", ErrLLMUnavailable, resp.StatusCode, truncate(string(raw), 500))
+		}
 		return Message{}, fmt.Errorf("API error %d: %s", resp.StatusCode, truncate(string(raw), 500))
 	}
 

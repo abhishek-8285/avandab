@@ -2148,7 +2148,7 @@ func run() error {
 			// Live fleet tracking map (Spec 04 §1.3) & Preventive Maintenance (Spec 04 §6, §12) with opt-in CSP (Spec 04 §2)
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.ContentSecurityPolicy(cfg.LiveMap.CSPEnabled))
-				r.Route("/tracking", app.Tracking.Routes)
+				r.With(featureGate("telemetry")).Route("/tracking", app.Tracking.Routes)
 				r.Route("/maintenance", app.Maintenance.Routes)
 				r.Route("/inspections", app.Inspections.Routes)
 			})

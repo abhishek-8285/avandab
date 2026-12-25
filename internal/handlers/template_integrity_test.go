@@ -44,6 +44,7 @@ func TestTemplates_NoFindReplaceCorruption(t *testing.T) {
 	reScriptBlock := regexp.MustCompile(`(?is)<script[^>]*>(.*?)</script>`)
 	reClassAttr := regexp.MustCompile(`class="[^"]*"`)
 	rePatternAttr := regexp.MustCompile(`pattern="([^"]*)"`)
+	rePatternDict := regexp.MustCompile(`"Pattern"\s+(?:\x60([^\x60]*)\x60|"([^"]*)")`)
 	const needle = "w-full rounded-lg border border-border-subtle"
 	root := filepath.Join("..", "templates")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -70,6 +71,15 @@ func TestTemplates_NoFindReplaceCorruption(t *testing.T) {
 		for _, m := range rePatternAttr.FindAllStringSubmatch(content, -1) {
 			if hasInvalidVFlagHyphen(m[1]) {
 				t.Errorf("%s: pattern=%q has unescaped hyphen invalid under HTML5 /v regex flag", path, m[1])
+			}
+		}
+		for _, m := range rePatternDict.FindAllStringSubmatch(content, -1) {
+			pat := m[1]
+			if pat == "" {
+				pat = m[2]
+			}
+			if hasInvalidVFlagHyphen(pat) {
+				t.Errorf("%s: Pattern=%q has unescaped hyphen invalid under HTML5 /v regex flag", path, pat)
 			}
 		}
 		return nil
