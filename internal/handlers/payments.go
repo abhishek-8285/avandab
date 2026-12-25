@@ -253,7 +253,7 @@ func (h *PaymentHandlers) View(w http.ResponseWriter, r *http.Request) {
 func (h *PaymentHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	paymentID := domain.PaymentID(chi.URLParam(r, "id"))
 	if err := h.Services.Payments.DeletePayment(r.Context(), paymentID); err != nil {
-		http.Error(w, "Failed to delete payment", http.StatusInternalServerError)
+		h.failDelete(w, r, "Payment", err)
 		return
 	}
 	http.Redirect(w, r, "/payments", http.StatusSeeOther)

@@ -357,7 +357,7 @@ func (s *EtaService) writeAuditLog(ctx context.Context, tripID string, action st
 	auditID := "eta-" + s.idGen.GenerateUUID()
 	newValues := fmt.Sprintf(`{"reason":"%s"}`, reason)
 	tenant := shared.TenantOrPlatform(ctx)
-	if tenant == shared.DefaultTenant && s.db != nil {
+	if tenant == shared.DefaultTenant && s.db != nil { //nolint:tenant-default // identity branch to upgrade bootstrap ctx to trip's owning tenant
 		var tripTenant sql.NullString
 		if err := s.db.QueryRowContext(ctx,
 			`SELECT tenant_id FROM trips WHERE id = ?`, tripID).Scan(&tripTenant); err == nil &&

@@ -309,7 +309,7 @@ func (h *UserHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Services.Users.DeleteUser(r.Context(), id); err != nil {
-		h.failPage(w, r, err, http.StatusInternalServerError, "Could Not Delete User")
+		h.failDelete(w, r, "User", err)
 		return
 	}
 	http.Redirect(w, r, "/users", http.StatusSeeOther)

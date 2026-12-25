@@ -267,7 +267,7 @@ func (h *DriverHandlers) Update(w http.ResponseWriter, r *http.Request) {
 func (h *DriverHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	driverID := domain.DriverID(chi.URLParam(r, "id"))
 	if err := h.Services.Drivers.DeleteDriver(r.Context(), driverID); err != nil {
-		http.Error(w, "Failed to delete driver", http.StatusInternalServerError)
+		h.failDelete(w, r, "Driver", err)
 		return
 	}
 	if isDatastarRequest(r) {
