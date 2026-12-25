@@ -17,7 +17,7 @@
             <section>
                 <h2 class="text-eyebrow text-text-muted border-b border-border-subtle pb-1 mb-3">{{t "fl.identity"}}</h2>
                 <div class="grid grid-cols-1 gap-4">
-                    {{template "field.html" (dict "Label" (t "fl.vehicle_registration_number") "Name" "registration_number" "Value" (and $vehicle $vehicle.RegistrationNumber) "Required" "true" "Pattern" `[A-Za-z0-9\s-]{4,15}` "Title" "e.g. DL1LAH8783, MH12AB1234, or 22BH1234AA" "Placeholder" "e.g. DL1LAH8783" "Hint" "Official vehicle registration plate (e.g. DL1LAH8783, MH12AB1234, 22BH1234AA)")}}
+                    {{template "field.html" (dict "Label" (t "fl.vehicle_registration_number") "Name" "registration_number" "Value" (and $vehicle $vehicle.RegistrationNumber) "Required" "true" "Pattern" `[A-Za-z0-9\s\-]{4,15}` "Title" "e.g. DL1LAH8783, MH12AB1234, or 22BH1234AA" "Placeholder" "e.g. DL1LAH8783" "Hint" "Official vehicle registration plate (e.g. DL1LAH8783, MH12AB1234, 22BH1234AA)")}}
                 </div>
             </section>
 

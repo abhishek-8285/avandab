@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -108,6 +109,10 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			slog.String("episode_id", episodeID),
 			slog.String("user_id", userID),
 			slog.Any("error", err))
+		if errors.Is(err, ErrLLMUnavailable) {
+			writeErr(w, http.StatusServiceUnavailable, "assistant AI service is temporarily unavailable or not configured")
+			return
+		}
 		writeErr(w, http.StatusInternalServerError, "assistant request failed, please try again")
 		return
 	}

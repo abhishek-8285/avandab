@@ -61,6 +61,6 @@ func ValidGSTINChecksum(s string) bool {
 const (
 	GSTINPattern      = `\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]`
 	PANPattern        = `[A-Z]{5}\d{4}[A-Z]`
-	PhonePattern      = `(\+?91[\s-]?|0)?[6-9][0-9]{4}[\s-]?[0-9]{5}`
+	PhonePattern      = `(\+?91[\s\-]?|0)?[6-9][0-9]{4}[\s\-]?[0-9]{5}`
 	VehicleRegPattern = `[A-Z]{2}\s?\d{1,2}\s?[A-Z]{0,3}\s?\d{4}`
 )

@@ -19,7 +19,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {{template "field.html" (dict "Label" (t "fl.first_name") "Name" "first_name" "Value" (and $driver $driver.FirstName) "Required" "true")}}
                     {{template "field.html" (dict "Label" (t "fl.last_name") "Name" "last_name" "Value" (and $driver $driver.LastName) "Required" "true")}}
-                    {{template "field.html" (dict "Label" (t "fl.phone") "Name" "phone" "Type" "tel" "Value" (and $driver $driver.Phone) "Required" "true" "Pattern" `(\+?91[\s-]?|0)?[6-9][0-9]{4}[\s-]?[0-9]{5}` "Title" (t "fl.indian_mobile_9876543210_or_91_98765_43210"))}}
+                    {{template "field.html" (dict "Label" (t "fl.phone") "Name" "phone" "Type" "tel" "Value" (and $driver $driver.Phone) "Required" "true" "Pattern" `(\+?91[\s\-]?|0)?[6-9][0-9]{4}[\s\-]?[0-9]{5}` "Title" (t "fl.indian_mobile_9876543210_or_91_98765_43210"))}}
                     {{template "field.html" (dict "Label" (t "fl.email") "Name" "email" "Type" "email" "Value" (and $driver (nullString $driver.Email)))}}
                 </div>
                 <div class="mt-4">
