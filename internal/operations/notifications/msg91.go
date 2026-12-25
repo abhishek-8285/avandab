@@ -14,10 +14,14 @@ import (
 // Config drives SMS provider selection in NewSMSSenderFromConfig; empty
 // Provider keeps the provider-agnostic webhook sender.
 type SMSConfig struct {
-	Provider string // "" | "webhook" | "msg91" | "twilio" | "fast2sms"
+	Provider string // "" | "webhook" | "msg91" | "twilio" | "fast2sms" | "avandab"
 
 	WebhookURL   string
 	WebhookToken string
+
+	AvandabBaseURL string
+	AvandabAPIKey  string
+	AvandabSimSlot string
 
 	MSG91AuthKey  string
 	MSG91SenderID string
@@ -62,6 +66,12 @@ func NewSMSSenderFromConfig(cfg SMSConfig) SMSSender {
 			Route:    cfg.Fast2SMSRoute,
 			Endpoint: cfg.Fast2SMSEndpoint,
 		})
+	case "avandab":
+		return NewAvandabSMSSender(AvandabSMSConfig{
+			BaseURL: cfg.AvandabBaseURL,
+			APIKey:  cfg.AvandabAPIKey,
+			SimSlot: cfg.AvandabSimSlot,
+		})
 	case "", "webhook":
 		return NewWebhookSMSSender(cfg.WebhookURL, cfg.WebhookToken)
 	default:
@@ -78,7 +88,7 @@ type unknownSMSSender struct {
 func (u *unknownSMSSender) Configured() bool { return false }
 
 func (u *unknownSMSSender) Send(_ context.Context, _ string, _ string) error {
-	return fmt.Errorf("sms delivery: unknown SMS_PROVIDER %q — supported: webhook, msg91, twilio, fast2sms", u.provider)
+	return fmt.Errorf("sms delivery: unknown SMS_PROVIDER %q — supported: webhook, msg91, twilio, fast2sms, avandab", u.provider)
 }
 
 // MSG91SMSSender delivers SMS through the MSG91 HTTP API v5

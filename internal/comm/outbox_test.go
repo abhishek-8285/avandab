@@ -197,6 +197,40 @@ func TestWorker_SMSDelivery(t *testing.T) {
 	require.Equal(t, []string{"+919876543210|Your coaching link"}, smsSender.sent())
 }
 
+type fakeKeyedSMSSender struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (f *fakeKeyedSMSSender) Send(_ context.Context, to, message string) error {
+	return f.SendWithKey(context.Background(), to, message, "")
+}
+
+func (f *fakeKeyedSMSSender) SendWithKey(_ context.Context, to, message, key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, to+"|"+message+"|"+key)
+	return nil
+}
+
+func TestWorker_SMSDelivery_UsesIdempotencyKeyWhenSupported(t *testing.T) {
+	db := newOutboxTestDB(t)
+	smsSender := &fakeKeyedSMSSender{}
+	w := NewWorker(db, nil, nil, nil)
+	w.SetSMSSender(smsSender)
+	w.interval = time.Hour
+
+	id, err := EnqueueSMS(context.Background(), db, "t1", "+919876543210", "trip_otp", "OTP 112233")
+	require.NoError(t, err)
+
+	w.process(context.Background())
+
+	status, _, _, lastErr := outboxRow(t, db, id)
+	require.Equal(t, "sent", status)
+	require.False(t, lastErr.Valid)
+	require.Equal(t, []string{"+919876543210|OTP 112233|comm-outbox-" + id}, smsSender.calls)
+}
+
 func TestWorker_HappyPath_EmailAndWhatsApp(t *testing.T) {
 	db := newOutboxTestDB(t)
 	emailSender := &fakeEmailSender{}

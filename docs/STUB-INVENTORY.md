@@ -24,7 +24,7 @@ Last reviewed: 2026-12-21 (after the FleetX parity program).
 | Area | Gate | Unconfigured behaviour | To complete |
 |---|---|---|---|
 | WhatsApp | `WHATSAPP_PROVIDER` (default `mock`), provider keys | Messages are recorded in `comm_outbox` as mock-sent; nothing leaves the server | BSP account (Gupshup/Meta/Evolution) |
-| SMS | `comm_outbox.channel = 'sms'` (widened in 00229) | Rows queue; no SMS provider is wired | SMS gateway account + sender ID |
+| SMS | `SMS_PROVIDER=avandab` (`https://sms.avandab.com/v1/sms`, `SMS_GATEWAY_API_KEY`, optional `SMS_GATEWAY_SIM_SLOT`) or `msg91`/`twilio`/`fast2sms`/`webhook` | Rows queue in `comm_outbox` (`channel = 'sms'`); fails closed until `SMS_GATEWAY_API_KEY` (or another provider's creds) is set | Set `SMS_PROVIDER=avandab` + `SMS_GATEWAY_API_KEY` in env (and verify SIM balance) |
 | Email | SMTP settings | Email rows queue/fail with a logged error; in-app notifications still work | SMTP credentials |
 | AI voice calls / IVR | Telephony provider credentials | `calljobs` provider stub returns `ErrProviderNotConfigured`; no call is placed | Twilio-compatible account + number + TTS voice |
 | In-cab voice / push-to-talk | Device firmware | Queue and delivery ledger work; no device plays audio | Devices with speaker/mic firmware |

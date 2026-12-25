@@ -578,7 +578,7 @@ func (w *Worker) deliver(ctx context.Context, idv string) error {
 
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	sendErr := w.send(sendCtx, channel, to, template, payload)
+	sendErr := w.sendWithID(sendCtx, idv, channel, to, template, payload)
 
 	if sendErr == nil {
 		if _, uerr := w.db.ExecContext(ctx, `
@@ -635,13 +635,17 @@ func (w *Worker) deliver(ctx context.Context, idv string) error {
 
 // send renders the payload and hands it to the appropriate channel sender.
 func (w *Worker) send(ctx context.Context, channel, to, template, payload string) error {
+	return w.sendWithID(ctx, "", channel, to, template, payload)
+}
+
+func (w *Worker) sendWithID(ctx context.Context, rowID, channel, to, template, payload string) error {
 	switch channel {
 	case "email":
 		return w.sendEmail(ctx, to, template, payload)
 	case "whatsapp":
 		return w.sendWhatsApp(ctx, to, template, payload)
 	case "sms":
-		return w.sendSMS(ctx, to, template, payload)
+		return w.sendSMSWithKey(ctx, rowID, to, template, payload)
 	default:
 		return fmt.Errorf("comm outbox: unsupported channel %q", channel)
 	}
@@ -704,7 +708,7 @@ func (w *Worker) sendWhatsApp(ctx context.Context, to, template, payload string)
 	return w.whatsapp.SendWhatsApp(ctx, to, text)
 }
 
-func (w *Worker) sendSMS(ctx context.Context, to, template, payload string) error {
+func (w *Worker) sendSMSWithKey(ctx context.Context, rowID, to, template, payload string) error {
 	var p SMSPayload
 	if err := json.Unmarshal([]byte(payload), &p); err != nil {
 		return fmt.Errorf("render sms payload: %w", err)
@@ -718,6 +722,13 @@ func (w *Worker) sendSMS(ctx context.Context, to, template, payload string) erro
 	}
 	if w.sms == nil {
 		return fmt.Errorf("sms sender not wired (set SMS_PROVIDER)")
+	}
+	if rowID != "" {
+		if ks, ok := w.sms.(interface {
+			SendWithKey(ctx context.Context, to, message, idempotencyKey string) error
+		}); ok {
+			return ks.SendWithKey(ctx, to, text, "comm-outbox-"+rowID)
+		}
 	}
 	return w.sms.Send(ctx, to, text)
 }

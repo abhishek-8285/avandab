@@ -508,12 +508,15 @@ func run() error {
 		})
 	}
 	// Config-driven SMS gateway (Plan P2 item 2.5): SMS_PROVIDER selects
-	// webhook (default) vs msg91 / twilio / fast2sms; unknown values fail closed. Unconfigured
+	// webhook (default) vs avandab / msg91 / twilio / fast2sms; unknown values fail closed. Unconfigured
 	// stays 503-fail-closed on the OTP path.
 	smsSender := notifications.NewSMSSenderFromConfig(notifications.SMSConfig{
 		Provider:         cfg.Notify.SMSProvider,
 		WebhookURL:       cfg.Notify.SMSWebhookURL,
 		WebhookToken:     cfg.Notify.SMSWebhookToken,
+		AvandabBaseURL:   cfg.Notify.SMSGatewayURL,
+		AvandabAPIKey:    cfg.Notify.SMSGatewayAPIKey,
+		AvandabSimSlot:   cfg.Notify.SMSGatewaySimSlot,
 		MSG91AuthKey:     cfg.Notify.SMSMSG91AuthKey,
 		MSG91SenderID:    cfg.Notify.SMSMSG91SenderID,
 		MSG91Route:       cfg.Notify.SMSMSG91Route,
