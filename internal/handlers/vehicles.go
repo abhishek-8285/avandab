@@ -429,7 +429,7 @@ func (h *VehicleHandlers) Edit(w http.ResponseWriter, r *http.Request) {
 func (h *VehicleHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 	vehicleID := domain.VehicleID(chi.URLParam(r, "id"))
 	if err := h.Services.Vehicles.DeleteVehicle(r.Context(), vehicleID); err != nil {
-		h.failPage(w, r, err, http.StatusInternalServerError, "Vehicle Action Failed")
+		h.failDelete(w, r, "Vehicle", err)
 		return
 	}
 	if isDatastarRequest(r) {

@@ -48,8 +48,7 @@ func (r *SQLRepository) resolveAuditTenant(ctx context.Context, log domain.Audit
 			return tenant.String
 		}
 	}
-	//nolint:tenant-default // platform attribution for unattributable system rows: admin-visible only, never cross-org
-	return string(shared.DefaultTenant)
+	return string(shared.DefaultTenant) //nolint:tenant-default // platform attribution for unattributable system rows: admin-visible only, never cross-org
 }
 
 func (r *SQLRepository) CreateAuditLog(ctx context.Context, log domain.AuditLog) (domain.AuditLog, error) {

@@ -289,7 +289,7 @@ func (h *InvoiceHandlers) Delete(w http.ResponseWriter, r *http.Request) {
 		if invoiceGuardError(w, err) {
 			return
 		}
-		http.Error(w, "Failed to delete invoice", http.StatusInternalServerError)
+		h.failDelete(w, r, "Invoice", err)
 		return
 	}
 	http.Redirect(w, r, "/invoices", http.StatusSeeOther)
