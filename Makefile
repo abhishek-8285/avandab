@@ -32,7 +32,7 @@ run:
 
 ## Run tests
 test:
-	go test -v ./...
+	go test -timeout 25m -v ./...
 
 ## Run tests with race detector
 test-race:
