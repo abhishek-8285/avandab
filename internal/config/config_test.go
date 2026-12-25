@@ -65,6 +65,29 @@ func TestLoad_SMSProviderConfig(t *testing.T) {
 	}
 }
 
+func TestLoad_SMSGatewayConfig(t *testing.T) {
+	t.Setenv("SMS_PROVIDER", "avandab")
+	t.Setenv("SMS_GATEWAY_URL", "https://sms.avandab.com")
+	t.Setenv("SMS_GATEWAY_API_KEY", "gw-key-123")
+	t.Setenv("SMS_GATEWAY_SIM_SLOT", "1")
+
+	cfg := config.Load()
+	n := cfg.Notify
+
+	if n.SMSProvider != "avandab" {
+		t.Fatalf("expected SMSProvider avandab, got %q", n.SMSProvider)
+	}
+	if n.SMSGatewayURL != "https://sms.avandab.com" {
+		t.Fatalf("expected SMSGatewayURL https://sms.avandab.com, got %q", n.SMSGatewayURL)
+	}
+	if n.SMSGatewayAPIKey != "gw-key-123" {
+		t.Fatalf("expected SMSGatewayAPIKey gw-key-123, got %q", n.SMSGatewayAPIKey)
+	}
+	if n.SMSGatewaySimSlot != "1" {
+		t.Fatalf("expected SMSGatewaySimSlot 1, got %q", n.SMSGatewaySimSlot)
+	}
+}
+
 // TestLoad_SMSTwilioAndFast2SMSConfig verifies that Twilio and Fast2SMS credentials survive
 // the config boundary (Plan P2 item 2.5).
 func TestLoad_SMSTwilioAndFast2SMSConfig(t *testing.T) {

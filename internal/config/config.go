@@ -214,6 +214,9 @@ type NotifyConfig struct {
 	SMSProvider         string
 	SMSWebhookURL       string
 	SMSWebhookToken     string
+	SMSGatewayURL       string
+	SMSGatewayAPIKey    string
+	SMSGatewaySimSlot   string
 	SMSMSG91AuthKey     string
 	SMSMSG91SenderID    string
 	SMSMSG91Route       string
@@ -675,6 +678,9 @@ func Load() *Config {
 		SMSProvider:         os.Getenv("SMS_PROVIDER"),
 		SMSWebhookURL:       os.Getenv("SMS_WEBHOOK_URL"),
 		SMSWebhookToken:     os.Getenv("SMS_WEBHOOK_TOKEN"),
+		SMSGatewayURL:       os.Getenv("SMS_GATEWAY_URL"),
+		SMSGatewayAPIKey:    os.Getenv("SMS_GATEWAY_API_KEY"),
+		SMSGatewaySimSlot:   os.Getenv("SMS_GATEWAY_SIM_SLOT"),
 		SMSMSG91AuthKey:     os.Getenv("SMS_MSG91_AUTH_KEY"),
 		SMSMSG91SenderID:    os.Getenv("SMS_MSG91_SENDER_ID"),
 		SMSMSG91Route:       os.Getenv("SMS_MSG91_ROUTE"),

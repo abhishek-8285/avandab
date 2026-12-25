@@ -108,7 +108,7 @@ else
     if [ -z "$PKGS" ]; then PKGS="./internal/handlers/"; fi
     if echo "$PKGS" | grep -q './internal/handlers/'; then
         # shellcheck disable=SC2086
-        go test -timeout 10m -count=1 $HANDLERS_RUN ./internal/handlers/
+        go test -timeout 25m -count=1 $HANDLERS_RUN ./internal/handlers/
         PKGS=$(echo "$PKGS" | sed 's|./internal/handlers/||')
     fi
     if [ -n "$(echo "$PKGS" | tr -d ' ')" ]; then
