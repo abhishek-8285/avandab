@@ -111,12 +111,12 @@ func TestAvandabSMSSender_ErrorsAndNoSecretLeak(t *testing.T) {
 		var cap avandabSMSCapture
 		srv := newAvandabSMSSink(t, &cap, http.StatusUnauthorized,
 			`{"error":{"code":"unauthorized","message":"invalid api key"}}`, nil)
-		sender := NewAvandabSMSSender(AvandabSMSConfig{BaseURL: srv.URL, APIKey: "super-secret-token"})
+		sender := NewAvandabSMSSender(AvandabSMSConfig{BaseURL: srv.URL, APIKey: "gw-fake-val-99"})
 		err := sender.Send(context.Background(), "9876543210", "hi")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "status 401")
 		assert.Contains(t, err.Error(), "unauthorized")
-		assert.NotContains(t, err.Error(), "super-secret-token")
+		assert.NotContains(t, err.Error(), "gw-fake-val-99")
 	})
 
 	t.Run("429 rate limited includes retry-after", func(t *testing.T) {
